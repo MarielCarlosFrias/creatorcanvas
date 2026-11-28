@@ -20,6 +20,11 @@ memory guards (undo budget, adaptive render cache).
   `PackStore::itemForResource()` instead of sniffing the file path. Covered by
   `test_pack_blend`.
 
+- **Quick Reference (F1)** — a one-page card with the essential shortcuts and
+  gestures grouped into Basics / Tools / Organize / Export, translated in
+  en/pt-BR/sv and re-translated live on language change
+  (`QuickReferenceDialog`, `tests/unit/test_quick_reference.cpp`).
+
 - **Search in the pack browser** — with 71 resources a search field was due;
   it filters by the translated label or the manifest key and composes with the
   category filter. Covered by `test_pack_browser_search`.
