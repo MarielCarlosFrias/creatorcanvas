@@ -20,6 +20,14 @@ memory guards (undo budget, adaptive render cache).
   `PackStore::itemForResource()` instead of sniffing the file path. Covered by
   `test_pack_blend`.
 
+- **Proactive idle coach** — 45 s in the editor without touching anything and
+  the user gets ONE next-step hint (drag an image / press T when the document
+  is empty; Ctrl+K and F1 when it has layers). It never repeats until the next
+  interaction (`IdleCoach`, `tests/unit/test_idle_coach.cpp`).
+- **One-click PNG export** — `Ctrl+Shift+E` now writes directly when the
+  remembered folder still exists and the file is not there yet (confirmed in
+  the status bar); otherwise it opens the file dialog as before.
+
 - **Quick Reference (F1)** — a one-page card with the essential shortcuts and
   gestures grouped into Basics / Tools / Organize / Export, translated in
   en/pt-BR/sv and re-translated live on language change
