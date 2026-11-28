@@ -489,12 +489,11 @@
     "mergeVisibleNeed": "Minst två synliga olåsta lager krävs.",
     "flatten": "Utplattad bild",
     "flattenLocked": "Alla lager är låsta — inget att utplatta.",
-    "mergeDown": "Sammanlagd nedåt",
+    "mergeDown": "Sammanfogat nedåt",
     "mergeDownBelow": "Inget nedanför att slå ihop med.",
     "rasterizeUnsupported": "Endast text-, form-, vektor-, fyllnads- eller justeringslager kan rastreras.",
     "rasterizeLocked": "Lagret är låst (bildpixlar).",
     "rasterizeFailed": "Rastreringen misslyckades.",
-    "mergeDown": "Sammanfogat nedåt",
     "mergeDownNothing": "Inget under att sammanfoga med.",
     "rasterizeType": "Endast text-, form-, vektor-, fyllnings- eller justeringslager kan rasteriseras.",
     "rasterizedSuffix": " rasteriserat",
@@ -510,7 +509,9 @@
     "adjust.invert": "Invertera",
     "adjust.posterize": "Färgreduktion",
     "adjust.threshold": "Tröskelvärde",
-    "adjust.gradientMap": "Gradient-mappning"
+    "adjust.gradientMap": "Gradient-mappning",
+    "flattenedToast": "Lager utplattade",
+    "deletedToast": "Lager borttaget"
   },
   "adjustment.brightness": "Ljusstyrka:",
   "adjustment.contrast": "Kontrast:",
@@ -857,5 +858,8 @@
     "hintNone": "Det finns ingen bana ännu. Använd pennan (P) för att rita en, då visas den här.",
     "hintCount": "%1 bana(or) tillgänglig(a) — välj en ovan.",
     "defaultPathName": "Bana"
+  },
+  "history": {
+    "undoShortcut": "Ångra (Ctrl+Z)"
   }
 }

@@ -142,6 +142,8 @@ private:
     void openQuickReference();
     /// Confirmação curta e não-modal (tosta) para acções concluídas.
     void showToast(const QString& text, int msec = 2500);
+    /// Tosta com botao DESFAZER (accoes destrutivas, 6 s por omissao).
+    void showUndoToast(const QString& text, int msec = 6000);
     void applyPackItem(const QString& resource, const QSize& naturalSize);
     /// Texto i18n do namespace "editor" com recaída quando não há serviço.
     QString i18nText(const QString& key, const QString& fallback) const;
@@ -474,6 +476,7 @@ private:
     QLabel* m_savedStateLabel = nullptr;
     // Tosta de confirmação (chip próprio na barra de estado).
     QLabel* m_toastLabel = nullptr;
+    QToolButton* m_toastUndo = nullptr;
     QTimer m_toastTimer;
     QLabel* m_positionLabel = nullptr;
     QLabel* m_versionLabel = nullptr;

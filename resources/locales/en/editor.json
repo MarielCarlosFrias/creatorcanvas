@@ -495,7 +495,6 @@
     "rasterizeUnsupported": "Only text, shape, vector, fill or adjustment layers can be rasterized.",
     "rasterizeLocked": "The layer is locked (image pixels).",
     "rasterizeFailed": "Rasterize failed.",
-    "mergeDown": "Merged down",
     "mergeDownNothing": "Nothing below to merge with.",
     "rasterizeType": "Only text, shape, vector, fill or adjustment layers can be rasterized.",
     "rasterizedSuffix": " rasterized",
@@ -511,7 +510,9 @@
     "adjust.invert": "Invert",
     "adjust.posterize": "Posterize",
     "adjust.threshold": "Threshold",
-    "adjust.gradientMap": "Gradient Map"
+    "adjust.gradientMap": "Gradient Map",
+    "flattenedToast": "Layers flattened",
+    "deletedToast": "Layer deleted"
   },
   "adjustment.brightness": "Brightness:",
   "adjustment.contrast": "Contrast:",
@@ -795,6 +796,7 @@
     "restartHint": "You can replay the tour any time from Help ▸ Quick tour."
   },
   "history": {
+    "undoShortcut": "Undo (Ctrl+Z)",
     "undo": "Undo",
     "redo": "Redo",
     "undoNamed": "Undo: %1",

@@ -2123,9 +2123,30 @@ void MainWindow::buildStatusBar()
     // Estado de gravação visível: um asterisco no título é fácil de perder.
     m_savedStateLabel = new QLabel(this);
     m_savedStateLabel->setObjectName(QStringLiteral("StatusChip"));
+    // Ordem semantica: estado do documento · posicao do cursor · escala ||
+    // sistema (idioma, versao). O espaçador separa os dois grupos.
     statusBar()->addPermanentWidget(m_savedStateLabel);
-    statusBar()->addPermanentWidget(m_zoomLabel);
     statusBar()->addPermanentWidget(m_positionLabel);
+    statusBar()->addPermanentWidget(m_zoomLabel);
+    auto* statusGap = new QLabel(this);
+    statusGap->setObjectName(QStringLiteral("StatusGap"));
+    statusBar()->addPermanentWidget(statusGap);
+
+    // Tosta: chip de confirmação proprio, criado desde o início (e não na
+    // primeira mensagem) para estar sempre disponível.
+    m_toastLabel = new QLabel(this);
+    m_toastLabel->setObjectName(QStringLiteral("ToastLabel"));
+    m_toastLabel->clear();
+    m_toastTimer.setSingleShot(true);
+    connect(&m_toastTimer, &QTimer::timeout, this, [this] {
+        if (m_toastUndo) {
+            m_toastUndo->deleteLater();
+            m_toastUndo = nullptr;
+        }
+        if (m_toastLabel)
+            m_toastLabel->clear();
+    });
+    statusBar()->insertPermanentWidget(0, m_toastLabel);
     statusBar()->addPermanentWidget(m_languageLabel);
     statusBar()->addPermanentWidget(m_versionLabel);
 }
@@ -2644,6 +2665,8 @@ void MainWindow::flattenDocument()
     m_canvas->setSelectedLayer(flatId);
     if (m_layersPanel)
         m_layersPanel->refresh();
+    // Achatar junta tudo numa so camada: confirma com DESFAZER a um clique.
+    showUndoToast(i18nText("layer.flattenedToast", "Layers flattened"));
 }
 
 void MainWindow::duplicateSelectedLayer()
@@ -3645,6 +3668,7 @@ void MainWindow::deleteSelectedLayer()
     }
     if (LayerOperations::deleteLayer(*m_document, m_history.get(), m_selectedId)) {
         m_canvas->clearSelection();
+        showUndoToast(i18nText("layer.deletedToast", "Layer deleted"));
     } else {
         if (!m_document->findLayer(m_selectedId)) {
             m_selectedId = LayerId();
@@ -4018,22 +4042,43 @@ void MainWindow::openSettings()
 
 void MainWindow::showToast(const QString& text, int msec)
 {
+    if (text.isEmpty() || !m_toastLabel)
+        return;
+    // Chip proprio (nao a area de mensagens): nao colide com as dicas longas
+    // de ferramentas e do idle coach.
+    m_toastLabel->setText(text);
+    m_toastTimer.start(qMax(500, msec));
+}
+
+void MainWindow::showUndoToast(const QString& text, int msec)
+{
     if (text.isEmpty())
         return;
-    // Tosta: chip proprio com timer, para nao colidir com as dicas longas
-    // (ferramentas, idle coach) que usam a mesma barra.
-    if (!m_toastLabel) {
-        m_toastLabel = new QLabel(this);
-        m_toastLabel->setObjectName(QStringLiteral("ToastLabel"));
-        m_toastTimer.setSingleShot(true);
-        connect(&m_toastTimer, &QTimer::timeout, this, [this] {
-            if (m_toastLabel)
-                m_toastLabel->clear();
-        });
-        if (statusBar())
-            statusBar()->insertPermanentWidget(0, m_toastLabel);
-    }
+    // Tosta destrutiva: confirma o que aconteceu E oferece DESFAZER, em vez
+    // de um dialogo modal que interrompe. Desaparece sozinho.
+
     m_toastLabel->setText(text);
+    if (m_toastUndo) {
+        m_toastUndo->deleteLater();
+        m_toastUndo = nullptr;
+    }
+    m_toastUndo = new QToolButton(this);
+    m_toastUndo->setObjectName(QStringLiteral("ToastUndo"));
+    m_toastUndo->setText(i18nText("history.undo", "Undo"));
+    m_toastUndo->setToolTip(i18nText("history.undoShortcut", "Undo (Ctrl+Z)"));
+    connect(m_toastUndo, &QToolButton::clicked, this, [this] {
+        if (m_history)
+            m_history->undo();
+        m_toastTimer.stop();
+        if (m_toastUndo) {
+            m_toastUndo->deleteLater();
+            m_toastUndo = nullptr;
+        }
+        if (m_toastLabel)
+            m_toastLabel->clear();
+    });
+    if (statusBar())
+        statusBar()->insertPermanentWidget(1, m_toastUndo);
     m_toastTimer.start(qMax(500, msec));
 }
 
