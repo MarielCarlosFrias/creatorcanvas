@@ -277,6 +277,20 @@ MainWindow::MainWindow(SettingsService* settings, I18nService* i18n,
     // Primeiros passos + tutorial guiado (só fazem sentido com o editor).
     buildOnboardingDock();
     m_tour = std::make_unique<cc::OnboardingTour>(m_i18n, m_settings, this, this);
+    m_idleCoach = std::make_unique<cc::IdleCoach>(nullptr, m_i18n, this, this);
+    if (m_idleCoach) {
+        connect(m_idleCoach.get(), &cc::IdleCoach::hint, this, [this](const QString& text) {
+            if (m_idleCoach && !text.isEmpty())
+                statusBar()->showMessage(text, 8000);
+        });
+    }
+    m_idleCoach = std::make_unique<cc::IdleCoach>(nullptr, m_i18n, this, this);
+    if (m_idleCoach) {
+        connect(m_idleCoach.get(), &cc::IdleCoach::hint, this, [this](const QString& text) {
+            if (m_idleCoach && !text.isEmpty())
+                statusBar()->showMessage(text, 8000);
+        });
+    }
     // Navigator e Swatches só existem depois de buildSidePanels(); regista-os
     // agora na política responsiva (a chamada anterior tinha nullptr nestes dois).
     if (m_dockVisibility) {
@@ -2118,6 +2132,10 @@ void MainWindow::enterEditor()
     showBeginnerTipsBar();
     updateCanvasEmptyHint();
     updateOnboarding();
+    if (m_idleCoach) {
+        m_idleCoach->setDocument(m_document);
+        m_idleCoach->poke();
+    }
     if (m_layersDock) m_layersDock->show();
     if (m_textDock) m_textDock->show();
     if (m_shapeDock) m_shapeDock->show();
@@ -2556,14 +2574,19 @@ void MainWindow::ungroupSelectedLayer()
     }
 }
 
+QString MainWindow::i18nText(const QString& key, const QString& fallback) const
+{
+    return m_i18n ? m_i18n->t("editor", key) : fallback;
+}
+
 void MainWindow::mergeSelectedLayers()
 {
     if (!m_document || !m_canvas)
         return;
     const QList<LayerId> ids = m_canvas->selectedLayers();
-    const LayerId mergedId = LayerOperations::mergeSelected(*m_document, m_history.get(), ids, tr("Merged layers"));
+    const LayerId mergedId = LayerOperations::mergeSelected(*m_document, m_history.get(), ids, i18nText("layer.merge", "Merged layers"));
     if (mergedId.isNull()) {
-        statusBar()->showMessage(tr("Select two or more layers in the same group, or a layer above another, to merge."), 3500);
+        statusBar()->showMessage(i18nText("layer.mergeNeedSelection", "Select two or more layers in the same group, or a layer above another, to merge."), 3500);
         return;
     }
     m_canvas->setSelectedLayer(mergedId);
@@ -2575,9 +2598,9 @@ void MainWindow::mergeVisibleLayers()
 {
     if (!m_document || !m_canvas)
         return;
-    const LayerId mergedId = LayerOperations::mergeVisible(*m_document, m_history.get(), tr("Visible merge"));
+    const LayerId mergedId = LayerOperations::mergeVisible(*m_document, m_history.get(), i18nText("layer.mergeVisible", "Visible merge"));
     if (mergedId.isNull()) {
-        statusBar()->showMessage(tr("At least two visible unlocked layers are required."), 3500);
+        statusBar()->showMessage(i18nText("layer.mergeVisibleNeedLayers", "At least two visible unlocked layers are required."), 3500);
         return;
     }
     m_canvas->setSelectedLayer(mergedId);
@@ -2589,9 +2612,9 @@ void MainWindow::flattenDocument()
 {
     if (!m_document || !m_canvas || !m_history)
         return;
-    const LayerId flatId = LayerOperations::flatten(*m_document, m_history.get(), tr("Flattened image"));
+    const LayerId flatId = LayerOperations::flatten(*m_document, m_history.get(), i18nText("layer.flatten", "Flattened image"));
     if (flatId.isNull()) {
-        statusBar()->showMessage(tr("All layers are locked — nothing to flatten."), 3500);
+        statusBar()->showMessage(i18nText("layer.flattenAllLocked", "All layers are locked — nothing to flatten."), 3500);
         return;
     }
     m_canvas->setSelectedLayer(flatId);
@@ -2623,11 +2646,11 @@ void MainWindow::mergeDownSelectedLayer()
     // (mescla com a camada imediatamente abaixo, no mesmo grupo).
     const LayerId mergedId = LayerOperations::mergeSelected(
         *m_document, m_history.get(), {m_selectedId},
-        m_i18n ? m_i18n->t("editor", "layer.mergeDown") : tr("Merged down"));
+        m_i18n ? m_i18n->t("editor", "layer.mergeDown") : i18nText("layer.mergeDown", "Merged down"));
     if (mergedId.isNull()) {
         statusBar()->showMessage(
             m_i18n ? m_i18n->t("editor", "layer.mergeDownNothing")
-                   : tr("Nothing below to merge with."), 3500);
+                   : i18nText("layer.mergeDownNothingBelow", "Nothing below to merge with."), 3500);
         return;
     }
     m_canvas->setSelectedLayer(mergedId);
@@ -2646,24 +2669,24 @@ void MainWindow::rasterizeSelectedLayer()
         || layer->type() == LayerType::Background) {
         statusBar()->showMessage(
             m_i18n ? m_i18n->t("editor", "layer.rasterizeType")
-                   : tr("Only text, shape, vector, fill or adjustment layers can be rasterized."), 3500);
+                   : i18nText("layer.rasterizeUnsupported", "Only text, shape, vector, fill or adjustment layers can be rasterized."), 3500);
         return;
     }
     const auto locks = m_document->effectiveLocks(m_selectedId);
     if (locks.pixels || locks.all) {
         statusBar()->showMessage(
             m_i18n ? m_i18n->t("editor", "canvas.status.layerLocked")
-                   : tr("The layer is locked (image pixels)."), 3500);
+                   : i18nText("layer.rasterizeLocked", "The layer is locked (image pixels)."), 3500);
         return;
     }
     auto raster = LayerOperations::rasterLayerFor(*m_document, {m_selectedId},
                                                   layer->name
                                                       + (m_i18n ? m_i18n->t("editor", "layer.rasterizedSuffix")
-                                                                : tr(" rasterized")));
+                                                                : QStringLiteral(" rasterized")));
     if (!raster) {
         statusBar()->showMessage(
             m_i18n ? m_i18n->t("editor", "layer.rasterizeFailed")
-                   : tr("Rasterize failed."), 3500);
+                   : i18nText("layer.rasterizeFailed", "Rasterize failed."), 3500);
         return;
     }
     const LayerId rasterId = raster->id();
@@ -3302,6 +3325,32 @@ void MainWindow::quickExportDocumentPng()
     defaultName.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]")), QStringLiteral("_"));
 
     const QString exportDir = initialExportDir();
+
+    // 1 clique: se a pasta lembrada ainda existe e o ficheiro ainda nao
+    // foi escrito, exporta directamente. Para outro destino, o
+    // utilizador usa o dialogo completo (Ctrl+E).
+    const QString directPath = QDir(exportDir).filePath(defaultName + QStringLiteral(".png"));
+    if (!QFileInfo::exists(directPath)) {
+        QString directError;
+        bool directOk = false;
+        {
+            QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+            directOk = exportDocumentToImage(*m_document, directPath,
+                                             QStringLiteral("png"), 95, 1.0,
+                                             &directError, true);
+            QGuiApplication::restoreOverrideCursor();
+        }
+        if (directOk) {
+            if (m_settings)
+                m_settings->setLastExportDir(QFileInfo(directPath).absolutePath());
+            markExported();
+            if (statusBar())
+                statusBar()->showMessage(
+                    i18nText("export.savedTo", "Saved to %1").arg(directPath), 6000);
+            return;
+        }
+        qWarning() << "Quick export directo falhou:" << directError;
+    }
 
     const QString defaultPath = QDir(exportDir).filePath(defaultName + QStringLiteral(".png"));
     const QString path = QFileDialog::getSaveFileName(

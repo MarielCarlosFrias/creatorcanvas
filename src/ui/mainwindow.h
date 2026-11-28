@@ -19,6 +19,7 @@
 #include "services/autosaveservice.h"
 #include "services/recentfiles.h"
 #include "tools/CanvasTool.h"
+#include "ui/idlecoach.h"
 
 class QCloseEvent;
 class QResizeEvent;
@@ -139,6 +140,8 @@ private:
     void openPackBrowser();
     void openQuickReference();
     void applyPackItem(const QString& resource, const QSize& naturalSize);
+    /// Texto i18n do namespace "editor" com recaída quando não há serviço.
+    QString i18nText(const QString& key, const QString& fallback) const;
     /// Pasta inicial dos diálogos de exportação: a última usada, senão a do
     /// projecto, senão a home. Evita caçar a pasta em cada exportação.
     QString initialExportDir(const QString& suggestedDir = QString()) const;
@@ -281,6 +284,8 @@ private:
     cc::OnboardingPanel* m_onboardingPanel = nullptr;
     cc::PackBrowser* m_packBrowser = nullptr;
     std::unique_ptr<cc::OnboardingTour> m_tour;
+    /// Sugestão proativa quando o utilizador fica parado no editor.
+    std::unique_ptr<cc::IdleCoach> m_idleCoach;
     bool m_hasExported = false;
     bool m_onboardingDismissed = false;
     bool m_tourScheduled = false;

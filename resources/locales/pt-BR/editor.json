@@ -129,6 +129,7 @@
     "kind.explosion": "Explosão (Burst)"
   },
   "export": {
+    "savedTo": "Guardado em %1",
     "quickPng": "Guardar cópia PNG...",
     "quickPng.tooltip": "Exporta o documento inteiro como PNG num só passo (Ctrl+Shift+E)",
     "transparentVectorHint": "PDF/SVG preserva a transparência da origem",
@@ -483,11 +484,21 @@
     "subjectAiTooltip": "Usa o modelo de IA local para selecionar o sujeito — não-destrutivo, o fundo é mantido"
   },
   "layer": {
+    "merge": "Camadas combinadas",
+    "mergeNeed": "Seleciona duas ou mais camadas no mesmo grupo, ou uma camada acima de outra, para combinar.",
+    "mergeVisible": "Combinação visível",
+    "mergeVisibleNeed": "São necessárias pelo menos duas camadas visíveis desbloqueadas.",
+    "flatten": "Imagem achatada",
+    "flattenLocked": "Todas as camadas estão bloqueadas — nada para achatar.",
+    "mergeDown": "Combinado para baixo",
+    "mergeDownBelow": "Nada abaixo para combinar.",
+    "rasterizeUnsupported": "Só camadas de texto, forma, vector, preenchimento ou ajuste podem ser rasterizadas.",
+    "rasterizeLocked": "A camada está bloqueada (píxeis de imagem).",
+    "rasterizeFailed": "A rasterização falhou.",
     "mergeDown": "Mesclado para baixo",
     "mergeDownNothing": "Não há nada abaixo para mesclar.",
     "rasterizeType": "Só camadas de texto, forma, vetor, preenchimento ou ajuste podem ser rasterizadas.",
     "rasterizedSuffix": " rasterizada",
-    "rasterizeFailed": "Falha ao rasterizar.",
     "group": "Agrupar",
     "newFillLayer": "Nova Camada de Preenchimento...",
     "newFillLayer.name": "Camada de Preenchimento",
@@ -782,6 +793,10 @@
     "layers": "As tuas camadas ficam aqui. Arrasta para reordenar; o ícone do olho esconde uma camada.",
     "export": "Terminaste? Ctrl+Shift+E guarda uma cópia PNG num só passo.",
     "restartHint": "Podes repetir o tour quando quiseres em Ajuda ▸ Tour rápido."
+  },
+  "idleCoach": {
+    "empty": "Arrasta uma imagem para a tela ou prime T para adicionar um título.",
+    "working": "Encalhado? O Ctrl+K encontra qualquer comando e o F1 mostra os atalhos."
   },
   "quickRef": {
     "menu": "Referência Rápida...",

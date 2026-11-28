@@ -129,6 +129,7 @@
     "kind.explosion": "Explosion (Brisering)"
   },
   "export": {
+    "savedTo": "Sparad till %1",
     "quickPng": "Spara PNG-kopia...",
     "quickPng.tooltip": "Exportera hela dokumentet som PNG i ett steg (Ctrl+Shift+E)",
     "transparentVectorHint": "PDF/SVG bevarar källans transparens",
@@ -482,11 +483,21 @@
     "subjectAiTooltip": "Använder den lokala AI-modellen för att markera motivet — icke-destruktivt, bakgrunden behålls"
   },
   "layer": {
+    "merge": "Sammanlagda lager",
+    "mergeNeed": "Markera två eller fler lager i samma grupp, eller ett lager ovanför ett annat, för att slå ihop.",
+    "mergeVisible": "Synlig sammanslagning",
+    "mergeVisibleNeed": "Minst två synliga olåsta lager krävs.",
+    "flatten": "Utplattad bild",
+    "flattenLocked": "Alla lager är låsta — inget att utplatta.",
+    "mergeDown": "Sammanlagd nedåt",
+    "mergeDownBelow": "Inget nedanför att slå ihop med.",
+    "rasterizeUnsupported": "Endast text-, form-, vektor-, fyllnads- eller justeringslager kan rastreras.",
+    "rasterizeLocked": "Lagret är låst (bildpixlar).",
+    "rasterizeFailed": "Rastreringen misslyckades.",
     "mergeDown": "Sammanfogat nedåt",
     "mergeDownNothing": "Inget under att sammanfoga med.",
     "rasterizeType": "Endast text-, form-, vektor-, fyllnings- eller justeringslager kan rasteriseras.",
     "rasterizedSuffix": " rasteriserat",
-    "rasterizeFailed": "Rasterisering misslyckades.",
     "group": "Grupp",
     "newFillLayer": "Nytt fyllningslager...",
     "newFillLayer.name": "Fyllningslager",
@@ -781,6 +792,10 @@
     "layers": "Dina lager finns här. Dra för att ordna om, och ögonikonen döljer ett lager.",
     "export": "Klart? Ctrl+Shift+E sparar en PNG-kopia i ett steg.",
     "restartHint": "Du kan köra turen igen via Hjälp ▸ Snabbtur."
+  },
+  "idleCoach": {
+    "empty": "Dra en bild till arbetsytan eller tryck T för att lägga till en titel.",
+    "working": "Fast? Ctrl+K hittar vilket kommando som helst och F1 visar kortkommandona."
   },
   "quickRef": {
     "menu": "Snabbreferens...",

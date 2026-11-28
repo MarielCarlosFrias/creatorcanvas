@@ -129,6 +129,7 @@
     "kind.explosion": "Explosion (Burst)"
   },
   "export": {
+    "savedTo": "Saved to %1",
     "quickPng": "Save PNG Copy...",
     "quickPng.tooltip": "Export the whole document as PNG in one step (Ctrl+Shift+E)",
     "transparentVectorHint": "PDF/SVG preserve the source transparency",
@@ -483,11 +484,21 @@
     "subjectAiTooltip": "Uses the local AI model to select the subject — non-destructive, the background is kept"
   },
   "layer": {
+    "merge": "Merged layers",
+    "mergeNeed": "Select two or more layers in the same group, or a layer above another, to merge.",
+    "mergeVisible": "Visible merge",
+    "mergeVisibleNeed": "At least two visible unlocked layers are required.",
+    "flatten": "Flattened image",
+    "flattenLocked": "All layers are locked — nothing to flatten.",
+    "mergeDown": "Merged down",
+    "mergeDownBelow": "Nothing below to merge with.",
+    "rasterizeUnsupported": "Only text, shape, vector, fill or adjustment layers can be rasterized.",
+    "rasterizeLocked": "The layer is locked (image pixels).",
+    "rasterizeFailed": "Rasterize failed.",
     "mergeDown": "Merged down",
     "mergeDownNothing": "Nothing below to merge with.",
     "rasterizeType": "Only text, shape, vector, fill or adjustment layers can be rasterized.",
     "rasterizedSuffix": " rasterized",
-    "rasterizeFailed": "Rasterize failed.",
     "group": "Group",
     "newFillLayer": "New Fill Layer...",
     "newFillLayer.name": "Fill Layer",
@@ -782,6 +793,10 @@
     "layers": "Your layers live here. Drag to reorder, and the eye icon hides a layer.",
     "export": "Done? Ctrl+Shift+E saves a PNG copy in a single step.",
     "restartHint": "You can replay the tour any time from Help ▸ Quick tour."
+  },
+  "idleCoach": {
+    "empty": "Drag an image onto the canvas, or press T to add a title.",
+    "working": "Stuck? Ctrl+K finds any command, and F1 shows the shortcuts."
   },
   "quickRef": {
     "menu": "Quick Reference...",

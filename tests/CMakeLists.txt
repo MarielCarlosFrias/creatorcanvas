@@ -104,6 +104,9 @@ cc_add_test(test_pack_browser_search unit/test_pack_browser_search.cpp
 cc_add_test(test_pack_browser_activation unit/test_pack_browser_activation.cpp
             ../src/ui/packbrowser.cpp)
 
+cc_add_test(test_idle_coach unit/test_idle_coach.cpp
+            ../src/ui/idlecoach.cpp)
+
 cc_add_test(test_quick_reference unit/test_quick_reference.cpp
             ../src/ui/quickreferencedialog.cpp)
 
@@ -172,6 +175,7 @@ cc_add_test(test_stress unit/test_stress.cpp
             ${PROJECT_SOURCE_DIR}/src/ui/recoverydialog.cpp
             ${PROJECT_SOURCE_DIR}/src/ui/inlinetexteditor.cpp
             ${PROJECT_SOURCE_DIR}/src/ui/quickreferencedialog.cpp
+            ${PROJECT_SOURCE_DIR}/src/ui/idlecoach.cpp
 )
 
 cc_add_test(test_sample_projects unit/test_sample_projects.cpp)
@@ -348,6 +352,7 @@ cc_add_test(test_mainwindow_tabs unit/test_mainwindow_tabs.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/swatchpanel.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/mainwindow_selection.cpp
             ${PROJECT_SOURCE_DIR}/src/ui/quickreferencedialog.cpp
+            ${PROJECT_SOURCE_DIR}/src/ui/idlecoach.cpp
 )
 
 add_executable(generate_sample_projects ${PROJECT_SOURCE_DIR}/tools/generate_sample_projects.cpp)

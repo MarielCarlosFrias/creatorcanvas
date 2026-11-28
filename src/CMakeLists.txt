@@ -263,6 +263,8 @@ add_executable(creatorcanvas
     ui/packbrowser.cpp
     ui/quickreferencedialog.h
     ui/quickreferencedialog.cpp
+    ui/idlecoach.h
+    ui/idlecoach.cpp
     ui/tooloptionsbar.h
     ui/tooloptionsbar.cpp
     ui/canvasoverlayrenderer.h
