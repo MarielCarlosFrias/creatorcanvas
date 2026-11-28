@@ -512,7 +512,10 @@
     "adjust.threshold": "Limiar",
     "adjust.gradientMap": "Mapa de Gradiente",
     "flattenedToast": "Camadas achatadas",
-    "deletedToast": "Camada eliminada"
+    "deletedToast": "Camada eliminada",
+    "mergedToast": "Camadas combinadas",
+    "mergeDownToast": "Combinado para baixo",
+    "rasterizedToast": "Camada rasterizada"
   },
   "adjustment.brightness": "Brilho:",
   "adjustment.contrast": "Contraste:",

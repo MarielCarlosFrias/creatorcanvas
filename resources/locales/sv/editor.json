@@ -511,7 +511,10 @@
     "adjust.threshold": "Tröskelvärde",
     "adjust.gradientMap": "Gradient-mappning",
     "flattenedToast": "Lager utplattade",
-    "deletedToast": "Lager borttaget"
+    "deletedToast": "Lager borttaget",
+    "mergedToast": "Lager sammanlagda",
+    "mergeDownToast": "Sammanlagd nedat",
+    "rasterizedToast": "Lager rastrerat"
   },
   "adjustment.brightness": "Ljusstyrka:",
   "adjustment.contrast": "Kontrast:",

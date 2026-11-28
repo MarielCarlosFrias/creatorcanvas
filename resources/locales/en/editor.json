@@ -512,7 +512,10 @@
     "adjust.threshold": "Threshold",
     "adjust.gradientMap": "Gradient Map",
     "flattenedToast": "Layers flattened",
-    "deletedToast": "Layer deleted"
+    "deletedToast": "Layer deleted",
+    "mergedToast": "Layers merged",
+    "mergeDownToast": "Merged down",
+    "rasterizedToast": "Layer rasterized"
   },
   "adjustment.brightness": "Brightness:",
   "adjustment.contrast": "Contrast:",

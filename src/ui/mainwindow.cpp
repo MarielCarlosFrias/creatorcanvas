@@ -2637,6 +2637,7 @@ void MainWindow::mergeSelectedLayers()
     m_canvas->setSelectedLayer(mergedId);
     if (m_layersPanel)
         m_layersPanel->refresh();
+    showUndoToast(i18nText("layer.mergedToast", "Layers merged"));
 }
 
 void MainWindow::mergeVisibleLayers()
@@ -2651,6 +2652,7 @@ void MainWindow::mergeVisibleLayers()
     m_canvas->setSelectedLayer(mergedId);
     if (m_layersPanel)
         m_layersPanel->refresh();
+    showUndoToast(i18nText("layer.mergedToast", "Layers merged"));
 }
 
 void MainWindow::flattenDocument()
@@ -2703,6 +2705,7 @@ void MainWindow::mergeDownSelectedLayer()
     m_canvas->setSelectedLayer(mergedId);
     if (m_layersPanel)
         m_layersPanel->refresh();
+    showUndoToast(i18nText("layer.mergeDownToast", "Merged down"));
 }
 
 void MainWindow::rasterizeSelectedLayer()
@@ -2748,6 +2751,7 @@ void MainWindow::rasterizeSelectedLayer()
         m_canvas->setSelectedLayer(rasterId);
     if (m_layersPanel)
         m_layersPanel->refresh();
+    showUndoToast(i18nText("layer.rasterizedToast", "Layer rasterized"));
 }
 
 void MainWindow::addAdjustmentLayer(cc::AdjustmentType type)
