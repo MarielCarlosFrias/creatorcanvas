@@ -39,6 +39,7 @@ class QSlider;
 class QLabel;
 class QFrame;
 class QToolButton;
+class QTimer;
 
 namespace cc {
 
@@ -139,6 +140,8 @@ private:
     void markExported();
     void openPackBrowser();
     void openQuickReference();
+    /// Confirmação curta e não-modal (tosta) para acções concluídas.
+    void showToast(const QString& text, int msec = 2500);
     void applyPackItem(const QString& resource, const QSize& naturalSize);
     /// Texto i18n do namespace "editor" com recaída quando não há serviço.
     QString i18nText(const QString& key, const QString& fallback) const;
@@ -468,6 +471,10 @@ private:
     TransformBar* m_transformBar = nullptr;
 
     QLabel* m_zoomLabel = nullptr;
+    QLabel* m_savedStateLabel = nullptr;
+    // Tosta de confirmação (chip próprio na barra de estado).
+    QLabel* m_toastLabel = nullptr;
+    QTimer m_toastTimer;
     QLabel* m_positionLabel = nullptr;
     QLabel* m_versionLabel = nullptr;
     QLabel* m_languageLabel = nullptr;

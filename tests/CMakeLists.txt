@@ -104,6 +104,11 @@ cc_add_test(test_pack_browser_search unit/test_pack_browser_search.cpp
 cc_add_test(test_pack_browser_activation unit/test_pack_browser_activation.cpp
             ../src/ui/packbrowser.cpp)
 
+cc_add_test(test_palette_detail unit/test_palette_detail.cpp
+            ../src/ui/commandpalette.cpp
+            ../src/ui/actionmanager.cpp
+            ../src/ui/themeicons.cpp)
+
 cc_add_test(test_idle_coach unit/test_idle_coach.cpp
             ../src/ui/idlecoach.cpp)
 

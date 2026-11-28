@@ -794,6 +794,14 @@
     "export": "Done? Ctrl+Shift+E saves a PNG copy in a single step.",
     "restartHint": "You can replay the tour any time from Help ▸ Quick tour."
   },
+  "history": {
+    "undo": "Undo",
+    "redo": "Redo",
+    "undoNamed": "Undo: %1",
+    "redoNamed": "Redo: %1",
+    "saved": "Saved",
+    "unsaved": "Unsaved changes"
+  },
   "idleCoach": {
     "empty": "Drag an image onto the canvas, or press T to add a title.",
     "working": "Stuck? Ctrl+K finds any command, and F1 shows the shortcuts."

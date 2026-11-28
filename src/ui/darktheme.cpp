@@ -148,6 +148,10 @@ QString buildQss(const Skin& k)
 
     // -- Chips de status bar modernos --
     s += "QLabel#StatusChip { background-color: " + k.base2 + "; color: " + k.textMd + "; border: 1px solid " + k.line + "; border-radius: 4px; padding: 2px 8px; font-size: 11px; margin-left: 4px; }";
+    s += "QLabel#ToastLabel { color: " + k.accent + "; border: none; font-size: 11px; font-weight: 600; margin-right: 6px; }";
+    s += "QLabel#PaletteDetail { color: " + k.textLo + "; border: none; font-size: 11px; }";
+    s += "QLabel#QuickRefHeader { color: " + k.accent + "; font-size: 12px; font-weight: 700; border: none; }";
+    s += "QLabel#QuickRefRow { color: " + k.textMd + "; font-size: 11px; border: none; }";
     s += "QLabel#StatusChip:hover { color: " + k.textHi + "; border-color: " + k.hov + "; }";
 
     // -- Labels de secao e Start Screen --

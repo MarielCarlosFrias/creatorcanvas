@@ -1348,6 +1348,24 @@ void MainWindow::connectActionSignals()
     if (m_history) {
         connect(m_history.get(), &CommandStack::canUndoChanged, m_undoAction, &QAction::setEnabled);
         connect(m_history.get(), &CommandStack::canRedoChanged, m_redoAction, &QAction::setEnabled);
+        // O tooltip passa a dizer O QUE sera desfeito/refeito -- sem isso
+        // o utilizador nao sabe o que o Ctrl+Z vai fazer.
+        connect(m_history.get(), &CommandStack::stateChanged, this, [this] {
+            const QString undoName = m_history && m_history->canUndo()
+                ? m_history->nextUndoName() : QString();
+            const QString redoName = m_history && m_history->canRedo()
+                ? m_history->nextRedoName() : QString();
+            if (m_undoAction) {
+                m_undoAction->setToolTip(undoName.isEmpty()
+                    ? i18nText("history.undo", "Undo")
+                    : i18nText("history.undoNamed", "Undo: %1").arg(undoName));
+            }
+            if (m_redoAction) {
+                m_redoAction->setToolTip(redoName.isEmpty()
+                    ? i18nText("history.redo", "Redo")
+                    : i18nText("history.redoNamed", "Redo: %1").arg(redoName));
+            }
+        });
     }
 
     // --- Zoom & Visualização ---
@@ -1915,6 +1933,8 @@ void MainWindow::buildToolBars()
     m_quickToolBar->setIconSize(QSize(20, 20));
     addToolBar(Qt::TopToolBarArea, m_quickToolBar);
 
+    // Grupos separados: documento | histórico | vista. Sem separadores a
+    // barra lê-se como uma sopa de ícones.
     m_quickToolBar->addAction(m_newAction);
     m_quickToolBar->addAction(m_openAction);
     m_quickToolBar->addAction(m_saveAction);
@@ -2100,6 +2120,10 @@ void MainWindow::buildStatusBar()
     m_languageLabel->setObjectName(QStringLiteral("StatusChip"));
     m_versionLabel = new QLabel(this);
     m_versionLabel->setObjectName(QStringLiteral("StatusChip"));
+    // Estado de gravação visível: um asterisco no título é fácil de perder.
+    m_savedStateLabel = new QLabel(this);
+    m_savedStateLabel->setObjectName(QStringLiteral("StatusChip"));
+    statusBar()->addPermanentWidget(m_savedStateLabel);
     statusBar()->addPermanentWidget(m_zoomLabel);
     statusBar()->addPermanentWidget(m_positionLabel);
     statusBar()->addPermanentWidget(m_languageLabel);
@@ -3344,9 +3368,7 @@ void MainWindow::quickExportDocumentPng()
             if (m_settings)
                 m_settings->setLastExportDir(QFileInfo(directPath).absolutePath());
             markExported();
-            if (statusBar())
-                statusBar()->showMessage(
-                    i18nText("export.savedTo", "Saved to %1").arg(directPath), 6000);
+            showToast(i18nText("export.savedTo", "Saved to %1").arg(directPath), 6000);
             return;
         }
         qWarning() << "Quick export directo falhou:" << directError;
@@ -3994,6 +4016,27 @@ void MainWindow::openSettings()
     dialog.exec();
 }
 
+void MainWindow::showToast(const QString& text, int msec)
+{
+    if (text.isEmpty())
+        return;
+    // Tosta: chip proprio com timer, para nao colidir com as dicas longas
+    // (ferramentas, idle coach) que usam a mesma barra.
+    if (!m_toastLabel) {
+        m_toastLabel = new QLabel(this);
+        m_toastLabel->setObjectName(QStringLiteral("ToastLabel"));
+        m_toastTimer.setSingleShot(true);
+        connect(&m_toastTimer, &QTimer::timeout, this, [this] {
+            if (m_toastLabel)
+                m_toastLabel->clear();
+        });
+        if (statusBar())
+            statusBar()->insertPermanentWidget(0, m_toastLabel);
+    }
+    m_toastLabel->setText(text);
+    m_toastTimer.start(qMax(500, msec));
+}
+
 void MainWindow::updateWindowTitle()
 {
     QString title = m_i18n ? m_i18n->t("common", "app.title")
@@ -4004,6 +4047,13 @@ void MainWindow::updateWindowTitle()
     if (m_modified)
         title += QStringLiteral(" *");
     setWindowTitle(title);
+
+    if (m_savedStateLabel) {
+        const bool saved = !m_modified;
+        m_savedStateLabel->setText(m_i18n
+            ? m_i18n->t("common", saved ? "statusbar.saved" : "statusbar.unsaved")
+            : QString());
+    }
 }
 
 void MainWindow::updateZoomLabel()

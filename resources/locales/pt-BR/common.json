@@ -65,6 +65,8 @@
   "statusbar": {
     "version": "Versão %1",
     "language": "Idioma: %1",
+    "saved": "Guardado",
+    "unsaved": "Alterações não guardadas",
     "zoom": "Zoom: %1%",
     "position": "Pos: %1, %2"
   },

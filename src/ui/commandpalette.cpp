@@ -50,6 +50,13 @@ CommandPalette::CommandPalette(ActionManager* actions, I18nService* i18n,
     m_hint->setObjectName(QStringLiteral("PaletteHint"));
     layout->addWidget(m_hint);
 
+    // Uma linha de detalhe: o que o comando seleccionado faz antes de o
+    // executar -- em vez de obrigar a tentar.
+    m_detail = new QLabel(this);
+    m_detail->setObjectName(QStringLiteral("PaletteDetail"));
+    m_detail->setWordWrap(false);
+    layout->addWidget(m_detail);
+
     buildEntries();
     rebuildResults();
 
@@ -60,6 +67,11 @@ CommandPalette::CommandPalette(ActionManager* actions, I18nService* i18n,
     });
     connect(m_results, &QListWidget::itemActivated,
             this, &CommandPalette::onItemActivated);
+    connect(m_results, &QListWidget::currentItemChanged, this,
+            [this](QListWidgetItem* current, QListWidgetItem*) {
+                Q_UNUSED(current);
+                onSelectionChanged();
+            });
 
     // Sem ligacao a languageChanged: o popup e transitorio e o MainWindow
     // chama refresh() antes de cada abertura, pelo que re-traduzir em tempo
@@ -171,6 +183,26 @@ void CommandPalette::onQueryChanged(const QString&)
 void CommandPalette::onItemActivated(QListWidgetItem* item)
 {
     activate(item);
+}
+
+void CommandPalette::onSelectionChanged()
+{
+    if (!m_detail)
+        return;
+    QListWidgetItem* item = m_results ? m_results->currentItem() : nullptr;
+    QString text;
+    if (item) {
+        const int base = item->data(Qt::UserRole).toInt();
+        if (base >= 0 && base < m_entries.size()) {
+            const QAction* action = m_entries.at(base).action;
+            if (action) {
+                text = cleanLabel(action->toolTip());
+                if (text.isEmpty())
+                    text = m_entries.at(base).label;
+            }
+        }
+    }
+    m_detail->setText(text);
 }
 
 void CommandPalette::activate(QListWidgetItem* item)

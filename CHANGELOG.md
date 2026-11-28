@@ -20,6 +20,16 @@ memory guards (undo budget, adaptive render cache).
   `PackStore::itemForResource()` instead of sniffing the file path. Covered by
   `test_pack_blend`.
 
+- **UX polish round** — four small things that make the interface read better:
+  - **Named undo/redo** — the tooltip now says *what* will be undone/redone
+    ("Undo: Duplicate layer") instead of just "Undo";
+  - **Save-state chip** in the status bar ("Saved" / "Unsaved changes") so the
+    dirty state is not only an asterisk in the title bar;
+  - **Group separators** in the quick-access toolbar (document / history /
+    view) so it no longer reads as a soup of icons;
+  - **Detail line in the command palette** — the tooltip of the selected
+    command is shown before running it (covered by `test_palette_detail`).
+
 - **Proactive idle coach** — 45 s in the editor without touching anything and
   the user gets ONE next-step hint (drag an image / press T when the document
   is empty; Ctrl+K and F1 when it has layers). It never repeats until the next

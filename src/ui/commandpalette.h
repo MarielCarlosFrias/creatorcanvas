@@ -43,6 +43,8 @@ protected:
 private slots:
     void onQueryChanged(const QString& text);
     void onItemActivated(QListWidgetItem* item);
+    /// Mostra o que o comando seleccionado faz (dica antes de executar).
+    void onSelectionChanged();
 
 private:
     struct Entry {
@@ -67,6 +69,7 @@ private:
     QLineEdit* m_query = nullptr;
     QListWidget* m_results = nullptr;
     QLabel* m_hint = nullptr;
+    QLabel* m_detail = nullptr; /// uma linha: o que o comando faz
 };
 
 } // namespace cc
