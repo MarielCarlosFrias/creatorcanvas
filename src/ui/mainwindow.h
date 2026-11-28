@@ -137,6 +137,7 @@ private:
     void startOnboardingTour();
     void markExported();
     void openPackBrowser();
+    void openQuickReference();
     void applyPackItem(const QString& resource, const QSize& naturalSize);
     /// Pasta inicial dos diálogos de exportação: a última usada, senão a do
     /// projecto, senão a home. Evita caçar a pasta em cada exportação.

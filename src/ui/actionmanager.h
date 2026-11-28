@@ -166,6 +166,7 @@ public:
     QAction* commandPaletteAction = nullptr;
     QAction* quickTourAction = nullptr;
     QAction* backgroundsAction = nullptr;
+    QAction* quickReferenceAction = nullptr;
     QAction* layerCompsAction = nullptr;
     QAction* toggleAdvancedModeAction = nullptr;
     QAction* refineEdgeAction = nullptr;

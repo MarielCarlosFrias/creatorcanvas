@@ -71,13 +71,31 @@ static MenuActions populateMenu(QMenu* menu,
     if (layer->type() == LayerType::Image) {
         if (!document.pixelSelection().isNull()) {
             menu->addSeparator();
-            a.maskInsideAction = menu->addAction(QStringLiteral("Mask: keep inside selection"));
-            a.maskOutsideAction = menu->addAction(QStringLiteral("Mask: keep outside selection"));
-            a.copySelectionAction = menu->addAction(QStringLiteral("Copy selection to new layer"));
-            a.cutSelectionAction = menu->addAction(QStringLiteral("Cut selection to new layer"));
+            const QString maskInsideText = i18n
+                ? i18n->t("editor", "canvas.context.maskInside")
+                : QStringLiteral("Mask: keep inside selection");
+            const QString maskOutsideText = i18n
+                ? i18n->t("editor", "canvas.context.maskOutside")
+                : QStringLiteral("Mask: keep outside selection");
+            const QString copySelectionText = i18n
+                ? i18n->t("editor", "canvas.context.copySelection")
+                : QStringLiteral("Copy selection to new layer");
+            const QString cutSelectionText = i18n
+                ? i18n->t("editor", "canvas.context.cutSelection")
+                : QStringLiteral("Cut selection to new layer");
+            const QString invertSelectionText = i18n
+                ? i18n->t("editor", "canvas.context.invertSelection")
+                : QStringLiteral("Invert selection");
+            const QString cancelSelectionText = i18n
+                ? i18n->t("editor", "canvas.context.cancelSelection")
+                : QStringLiteral("Cancel selection");
+            a.maskInsideAction = menu->addAction(maskInsideText);
+            a.maskOutsideAction = menu->addAction(maskOutsideText);
+            a.copySelectionAction = menu->addAction(copySelectionText);
+            a.cutSelectionAction = menu->addAction(cutSelectionText);
             menu->addSeparator();
-            a.invertSelectionAction = menu->addAction(QStringLiteral("Invert selection"));
-            a.clearSelectionAction = menu->addAction(QStringLiteral("Cancel selection"));
+            a.invertSelectionAction = menu->addAction(invertSelectionText);
+            a.clearSelectionAction = menu->addAction(cancelSelectionText);
         }
         menu->addSeparator();
         const QString aiDialogText = i18n ? i18n->t("editor", "canvas.context.aiDialog")

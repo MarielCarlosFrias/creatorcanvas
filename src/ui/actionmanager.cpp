@@ -426,6 +426,9 @@ void ActionManager::createActions(I18nService* i18n)
     // os dois dispararem. Ctrl+Shift+B fica livre.
     backgroundsAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+B")));
 
+    quickReferenceAction = new QAction(this);
+    quickReferenceAction->setShortcut(QKeySequence(QStringLiteral("F1")));
+
     layerCompsAction = new QAction(this);
     webSlicesAction = new QAction(this);
     toggleAdvancedModeAction = new QAction(this);
@@ -710,6 +713,8 @@ void ActionManager::retranslate(I18nService* i18n)
     quickTourAction->setToolTip(i18n->t("editor", "tour.restartHint"));
     backgroundsAction->setText(i18n->t("editor", "pack.action.browse"));
     backgroundsAction->setToolTip(i18n->t("editor", "pack.action.browse.tooltip"));
+    quickReferenceAction->setText(i18n->t("editor", "quickRef.menu"));
+    quickReferenceAction->setToolTip(i18n->t("editor", "quickRef.menuTooltip"));
     layerCompsAction->setText(i18n->t("editor", "comps.menuOpen"));
     toggleAdvancedModeAction->setText(i18n->t("editor", "advancedMode.menu"));
     refineEdgeAction->setText(i18n->t("editor", "refineEdge.menuOpen"));
@@ -881,6 +886,7 @@ void ActionManager::registerShortcutActions()
     add("help.commandPalette", commandPaletteAction);
     add("help.quickTour", quickTourAction);
     add("layer.backgrounds", backgroundsAction);
+    add("help.quickReference", quickReferenceAction);
 
     // Acções que ficavam de fora do registo (e portanto sem atalho
     // configurável nem pesquisa): formas extra, filtros artísticos/tonais,

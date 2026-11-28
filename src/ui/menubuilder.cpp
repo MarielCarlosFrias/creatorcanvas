@@ -260,6 +260,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
 
     helpMenu = m_menuBar->addMenu(QString());
     helpMenu->addAction(m_actions->commandPaletteAction);
+    helpMenu->addAction(m_actions->quickReferenceAction);
     helpMenu->addAction(m_actions->quickTourAction);
     helpMenu->addAction(m_actions->startScreenAction);
     helpMenu->addAction(m_actions->sampleProjectsAction);

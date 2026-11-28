@@ -31,6 +31,7 @@
 #include "ui/webslicesdialog.h"
 #include "ui/canvasview.h"
 #include "ui/commandpalette.h"
+#include "ui/quickreferencedialog.h"
 #include "ui/onboardingpanel.h"
 #include "ui/onboardingtour.h"
 #include "ui/packbrowser.h"
@@ -1315,6 +1316,8 @@ void MainWindow::connectActionSignals()
     });
     connect(m_actions->commandPaletteAction, &QAction::triggered,
             this, &MainWindow::openCommandPalette);
+    connect(m_actions->quickReferenceAction, &QAction::triggered,
+            this, &MainWindow::openQuickReference);
     // Tour rápido: repetir a partir da Ajuda limpa o "já visto".
     connect(m_actions->quickTourAction, &QAction::triggered, this, [this] {
         if (m_settings)
@@ -3240,6 +3243,12 @@ void MainWindow::quickExportSelectedLayerPng()
 {
     if (!m_selectedId.isNull())
         quickExportLayerPng(m_selectedId);
+}
+
+void MainWindow::openQuickReference()
+{
+    QuickReferenceDialog dialog(m_i18n, this);
+    dialog.exec();
 }
 
 void MainWindow::openCommandPalette()

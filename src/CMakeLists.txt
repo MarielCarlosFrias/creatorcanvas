@@ -261,6 +261,8 @@ add_executable(creatorcanvas
     ui/onboardingtour.cpp
     ui/packbrowser.h
     ui/packbrowser.cpp
+    ui/quickreferencedialog.h
+    ui/quickreferencedialog.cpp
     ui/tooloptionsbar.h
     ui/tooloptionsbar.cpp
     ui/canvasoverlayrenderer.h
