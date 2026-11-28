@@ -644,11 +644,8 @@ void MainWindow::buildCentralWidget()
     connect(m_startScreen, &StartScreen::backgroundsRequested,
             this, &MainWindow::openPackBrowser);
     // Estado vazio do ecrã inicial: atalhos directos para iniciantes.
-    connect(m_startScreen, &StartScreen::shortcutsRequested, this, [this] {
-        ShortcutDialog dialog(m_actions, this);
-        dialog.exec();
-        warnDuplicateShortcuts(this);
-    });
+    connect(m_startScreen, &StartScreen::shortcutsRequested, this,
+            &MainWindow::openShortcutsDialog);
     connect(m_startScreen, &StartScreen::sampleProjectsRequested, this,
             &MainWindow::openSampleProjects);
 
@@ -1323,11 +1320,8 @@ void MainWindow::connectActionSignals()
             this, &MainWindow::quickExportSelectedLayerPng);
     connect(m_actions->batchAction, &QAction::triggered, this, &MainWindow::openBatchDialog);
     connect(m_actions->workspaceLayoutAction, &QAction::triggered, this, &MainWindow::openWorkspaceLayoutDialog);
-    connect(m_actions->shortcutsAction, &QAction::triggered, this, [this] {
-        ShortcutDialog dialog(m_actions, this);
-        dialog.exec();
-        warnDuplicateShortcuts(this);
-    });
+    connect(m_actions->shortcutsAction, &QAction::triggered,
+            this, &MainWindow::openShortcutsDialog);
     connect(m_actions->commandPaletteAction, &QAction::triggered,
             this, &MainWindow::openCommandPalette);
     connect(m_actions->quickReferenceAction, &QAction::triggered,
@@ -3317,6 +3311,21 @@ void MainWindow::quickExportSelectedLayerPng()
 {
     if (!m_selectedId.isNull())
         quickExportLayerPng(m_selectedId);
+}
+
+void MainWindow::openShortcutsDialog()
+{
+    // Janela de consulta (nao decisao): reutilizavel e NAO modal, para se
+    // poder consultar enquanto se trabalha -- em vez de bloquear o editor.
+    if (!m_shortcutsDialog) {
+        m_shortcutsDialog = new ShortcutDialog(m_actions, this);
+        m_shortcutsDialog->setModal(false);
+        connect(m_shortcutsDialog, &QDialog::finished, this, [this] {
+            warnDuplicateShortcuts(this);
+        });
+    }
+    m_shortcutsDialog->show();
+    m_shortcutsDialog->raise();
 }
 
 void MainWindow::openQuickReference()

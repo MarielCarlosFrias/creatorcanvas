@@ -63,6 +63,7 @@ class CommandPalette;
 class MenuBuilder;
 class OnboardingPanel;
 class OnboardingTour;
+class ShortcutDialog;
 class PackBrowser;
 class DockVisibilityPolicy;
 
@@ -140,6 +141,8 @@ private:
     void markExported();
     void openPackBrowser();
     void openQuickReference();
+    /// Janelas de consulta (atalhos, referencia) reutilizaveis.
+    void openShortcutsDialog();
     /// Confirmação curta e não-modal (tosta) para acções concluídas.
     void showToast(const QString& text, int msec = 2500);
     /// Tosta com botao DESFAZER (accoes destrutivas, 6 s por omissao).
@@ -288,6 +291,8 @@ private:
     QDockWidget* m_onboardingDock = nullptr;
     cc::OnboardingPanel* m_onboardingPanel = nullptr;
     cc::PackBrowser* m_packBrowser = nullptr;
+    /// Janela de consulta de atalhos (reutilizavel, nao modal).
+    QPointer<ShortcutDialog> m_shortcutsDialog;
     std::unique_ptr<cc::OnboardingTour> m_tour;
     /// Sugestão proativa quando o utilizador fica parado no editor.
     std::unique_ptr<cc::IdleCoach> m_idleCoach;

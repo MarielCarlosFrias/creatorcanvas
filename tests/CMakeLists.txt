@@ -104,6 +104,76 @@ cc_add_test(test_pack_browser_search unit/test_pack_browser_search.cpp
 cc_add_test(test_pack_browser_activation unit/test_pack_browser_activation.cpp
             ../src/ui/packbrowser.cpp)
 
+cc_add_test(test_shortcuts_window unit/test_shortcuts_window.cpp
+            ../src/ui/mainwindow.cpp
+            ../src/ui/actionmanager.cpp
+            ../src/ui/commandpalette.cpp
+            ../src/ui/onboardingpanel.cpp
+            ../src/ui/onboardingtour.cpp
+            ../src/ui/welcomedialog.cpp
+            ../src/ui/quickreferencedialog.cpp
+            ../src/ui/idlecoach.cpp
+            ../src/ui/packbrowser.cpp
+            ../src/ui/themeicons.cpp
+            ../src/ui/dockvisibilitypolicy.cpp
+            ../src/ui/transformselectiondialog.cpp
+            ../src/ui/imagesizedialog.cpp
+            ../src/ui/smartfilterdialog.cpp
+            ../src/ui/newdocumentdialog.cpp
+            ../src/ui/exportdialog.cpp
+            ../src/ui/settingsdialog.cpp
+            ../src/ui/collapsiblesection.cpp
+            ../src/ui/startscreen.cpp
+            ../src/ui/layerspanel.cpp
+            ../src/ui/historypanel.cpp
+            ../src/ui/textinspector.cpp
+            ../src/ui/shapeinspector.cpp
+            ../src/ui/imageinspector.cpp
+            ../src/ui/puppetwarpdialog.cpp
+            ../src/ui/darktheme.cpp
+            ../src/ui/canvasview.cpp
+            ../src/ui/canvastransform.cpp
+            ../src/ui/canvasoverlayrenderer.cpp
+            ../src/ui/canvasgesturehandler.cpp
+            ../src/ui/canvascontextmenu.cpp
+            ../src/ui/inlinetexteditor.cpp
+            ../src/ui/maskeditcanvas.cpp
+            ../src/ui/menubuilder.cpp
+            ../src/ui/mainwindow_selection.cpp
+            ../src/ui/slicepreviewwidget.cpp
+            ../src/ui/recoverydialog.cpp
+            ../src/ui/transformbar.cpp
+            ../src/ui/tooloptionsbar.cpp
+            ../src/ui/navigatorpanel.cpp
+            ../src/ui/shortcutdialog.cpp
+            ../src/ui/swatchpanel.cpp
+            ../src/ui/toolslotbutton.cpp
+            ../src/ui/refineedgedialog.cpp
+            ../src/ui/adjustmentsdialog.cpp
+            ../src/ui/adjustmentsection.cpp
+            ../src/ui/webslicesdialog.cpp
+            ../src/ui/layercompsdialog.cpp
+            ../src/ui/curveeditor.cpp
+            ../src/ui/gradientstopeditor.cpp
+            ../src/ui/histogramview.cpp
+            ../src/ui/batchdialog.cpp
+            ../src/ui/workspacelayout.cpp
+            ../src/services/minipaintbridge.cpp
+            ../src/services/autosaveservice.cpp
+            ../src/services/recentfiles.cpp
+            ../src/services/presetstore.cpp
+            ../src/services/textstylestore.cpp
+            ../src/services/BatchProcessor.cpp            ${PROJECT_SOURCE_DIR}/src/ui/aibackgrounddialog.cpp
+            ${PROJECT_SOURCE_DIR}/src/ui/mockupdialog.cpp
+            ${PROJECT_SOURCE_DIR}/src/ui/puppetwarpdialog.cpp
+            ${PROJECT_SOURCE_DIR}/src/ui/transformselectiondialog.cpp
+            ${PROJECT_SOURCE_DIR}/src/ui/maskeditcanvas.cpp
+            ${PROJECT_SOURCE_DIR}/src/services/autosaveservice.cpp
+            ${PROJECT_SOURCE_DIR}/src/services/recentfiles.cpp
+            ${PROJECT_SOURCE_DIR}/src/services/presetstore.cpp
+            ${PROJECT_SOURCE_DIR}/src/services/textstylestore.cpp
+            ${PROJECT_SOURCE_DIR}/src/services/BatchProcessor.cpp)
+
 cc_add_test(test_undo_toast unit/test_undo_toast.cpp
             ../src/ui/mainwindow.cpp
             ../src/ui/actionmanager.cpp
