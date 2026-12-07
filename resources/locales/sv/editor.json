@@ -456,7 +456,7 @@
   },
   "selection": {
     "error.sizeMismatch": "Markeringen matchar inte lagrets storlek.",
-    "reselect": "&Välj om",
+    "reselect": "&Markera igen",
     "reselectNone": "Ingen tidigare markering att återställa.",
     "save": "&Spara markering...",
     "save.title": "Spara markering",
@@ -523,7 +523,7 @@
   "adjustment.temperature": "Temperatur:",
   "blendIf.title": "Blanda om (Luminans-spann)",
   "blendIf.reset": "Återställ Blanda om",
-  "tools.scissors.hint": "Clicka eller dra för kontur. Dubbelklicka eller tryck Enter för att klippa.",
+  "tools.scissors.hint": "Klicka eller dra för kontur. Dubbelklicka eller tryck Enter för att klippa.",
   "tools.wand.hint": "Klicka på en färg på bilden för att skapa en markering. Bilden ändras inte.",
   "tools.clone.hint": "Högerklick/Shift+klick: välj källa, dra för att klona.",
   "tools.paint.brush": "Pensel:",
@@ -623,15 +623,15 @@
     "captureAppearance": "Utseende"
   },
   "webSlices": {
-    "title": "Webbexportskivor - CreatorCanvas",
-    "menuOpen": "Webbskivor...",
+    "title": "Utsnitt för Webbexport - CreatorCanvas",
+    "menuOpen": "Webbutsnitt...",
     "fromSelection": "Från markering",
-    "add": "Lägg till skiva",
+    "add": "Lägg till utsnitt",
     "remove": "Ta bort",
     "exportAll": "Exportera alla...",
-    "exportTitle": "Exportera skivor till",
-    "exportDone": "Skivexport",
-    "namePlaceholder": "Skivans namn"
+    "exportTitle": "Exportera utsnitt till",
+    "exportDone": "Exportera utsnitt",
+    "namePlaceholder": "Utsnittets namn"
   },
   "transformBar": {
     "aspectLock": "Bevara proportion",
@@ -773,7 +773,7 @@
     "doubleClickToEditText": "Dubbelklicka på texten på arbetsytan för att redigera den.",
     "canvasEmptyTitle": "Arbetsytan är tom",
     "canvasEmptyHint": "Dra en bild hit · tryck T för text · Ctrl+K hittar vilket kommando som helst",
-    "tipsBar": "Ny på CreatorCanvas? Tryck Ctrl+K för att hitta kommandon, eller dra bilder till arbetsytan för att börja.",
+    "tipsBar": "Ny till CreatorCanvas? Tryck Ctrl+K för att hitta kommandon, eller dra bilder till arbetsytan för att börja.",
     "tipsBarDismiss": "Visa inte igen",
     "layerQuickExport": "Spara lager som PNG..."
   },
@@ -791,10 +791,10 @@
     "next": "Nästa",
     "finish": "Klart",
     "skip": "Hoppa över",
-    "tools": "Välj verktyg här. Håll en knapp intryckt för att nå syskonverktygen.",
+    "tools": "Välj verktyg här. Håll en knapp intryckt för att nå relaterade verktyg.",
     "options": "Alternativen för det aktiva verktyget (storlek, färg, styrka) visas i den här raden.",
-    "layers": "Dina lager finns här. Dra för att ordna om, och ögonikonen döljer ett lager.",
-    "export": "Klart? Ctrl+Shift+E sparar en PNG-kopia i ett steg.",
+    "layers": "Dina lager finns här. Dra och släpp för att arrangera om. Ögonikonen döljer ett lager.",
+    "export": "Klart? Ctrl+Shift+E sparar direkt en PNG-fil.",
     "restartHint": "Du kan köra turen igen via Hjälp ▸ Snabbtur."
   },
   "idleCoach": {
