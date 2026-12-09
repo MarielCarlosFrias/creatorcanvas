@@ -6,6 +6,7 @@
 #include <QWidget>
 
 #include <QPointer>
+#include <QThread>
 #include <atomic>
 #include <memory>
 #include "core/Document.h"

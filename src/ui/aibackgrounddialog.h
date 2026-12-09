@@ -3,6 +3,7 @@
 #include <QDialog>
 #include <QImage>
 #include <QPointer>
+#include <QThread>
 #include <atomic>
 #include <memory>
 #include "maskeditcanvas.h"
@@ -13,7 +14,6 @@ class QSlider;
 class QLabel;
 class QPushButton;
 class QProgressBar;
-class QThread;
 class QCloseEvent;
 
 namespace cc {

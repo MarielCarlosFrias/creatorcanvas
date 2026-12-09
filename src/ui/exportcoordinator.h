@@ -4,12 +4,12 @@
 #include <QImage>
 #include <QObject>
 #include <QPointer>
+#include <QThread>
 #include <QString>
 
 #include "core/color/ColorSpace.h"
 #include "ui/exportdialog.h"
 
-class QThread;
 
 namespace cc {
 
