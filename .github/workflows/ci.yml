@@ -107,10 +107,23 @@ jobs:
       - name: Build
         shell: bash
         run: |
+          set +e
+          log="${RUNNER_TEMP}/creatorcanvas-build.log"
           if [ "${{ runner.os }}" = "Windows" ]; then
-            cmake --build --preset ${{ matrix.preset }} --config Debug --parallel 1 --verbose
+            cmake --build --preset ${{ matrix.preset }} --config Debug --parallel 1 --verbose 2>&1 | tee "$log"
           else
-            cmake --build --preset ${{ matrix.preset }}
+            cmake --build --preset ${{ matrix.preset }} 2>&1 | tee "$log"
+          fi
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            grep -Ei 'error( C[0-9]+)?:|error C[0-9]+|error:|FAILED:' "$log" | head -40 | while IFS= read -r line; do
+              line=${line//%/%25}
+              line=${line//$'\n'/%0A}
+              line=${line//$'\r'/%0D}
+              echo "::error title=Build error::$line"
+            done
+            echo "::error title=Build failed::Compiler diagnostics are included in annotations"
+            exit "$rc"
           fi
 
       - name: Diagnose Linux fonts
