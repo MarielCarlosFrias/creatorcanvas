@@ -432,6 +432,7 @@ The manifest also carries the document color space, the pixel selection, and the
 - `ImageImporter` preserves the original embedded ICC bytes; a newly created document recognises the initial working space when possible and the native project persists both `colorSpace` and the profile. Export prefers that original profile, including custom profiles unknown to the host
 - When importing into an existing document, supported profiles are converted to the document's working space with `QColorSpace`; the asset is re-encoded as PNG so subsequent decoding sees converted pixels. Unsupported profiles are preserved unchanged, never partially rewritten
 - Raster export calls `renderDocument()` off-screen without editor overlays; PDF deliberately instantiates `SoftwareRenderer` to keep vector text/shapes as PDF operators whenever the layer does not require raster compositing
+- **Async rendering:** `renderDocumentForExportAsync(doc, scale, transparentBackground, cancelled)` returns `QFuture<AsyncRenderDocumentResult>`. Creates a `.creatorcanvas` snapshot on the caller thread, reloads it in an isolated `QThread`, renders `renderDocumentForExport`, returns `QImage`, `ok`, `error`, `cancelled`. No `Document` or renderer caches cross threads. Cancellation checks before/after snapshot + load + render; cannot cancel inside synchronous render. Concurrent + equality + cancellation + error tests. **Core API; interactive `MainWindow`/`CanvasView` is not yet switched to async.**
 - Exporting a clipped layer applies the same mask (`renderSiblingLayers`), so the file matches the screen
 
 `ExportDialog` (`src/ui/exportdialog.{h,cpp}`) is the `File ▸ Export As...` surface: scope control (full canvas vs selected layer), one row of platform preset chips (Original, Instagram, Story/TikTok, YouTube, Twitter/X — each applies format/quality/scale), the output card (format, quality, scale, transparency), a live checkerboard preview and the estimated file size (proxy render scaled by pixel ratio). Translating between languages re-renders the preview in place. JPEG has no alpha: the transparency toggle disables itself and the choice is remembered, restored when an alpha-capable format returns (covered by `test_export_dialog`).
@@ -675,7 +676,7 @@ Still ahead:
 1. **Split `CanvasView` / `MainWindow`** — in progress: overlays live in `CanvasOverlayRenderer`, handle/hit-testing in `CanvasGestureHandler` (213), the context menu in `CanvasContextMenu` (212), inline text in `InlineTextEditor` (122), zoom/transform/fit in the widget-free `CanvasTransform` (unit-tested by `test_canvas_transform`), and selection/clipboard/filter-apply in `ui/mainwindow_selection.cpp`; `CanvasView` keeps viewport/transform *use*, hit-testing and event orchestration, and `mainwindow.cpp` (~4.5k lines) still needs further incremental cuts with tests.
 2. **GPU viewport** — blocked by the environment, not by the code: the `IRenderer` seam exists and both rendering paths are cached (fast path 3.1×, compositing path 4.3×), but a QRhi needs a native surface, which does not exist under `QT_QPA_PLATFORM=offscreen`. Any Vulkan/Direct3D/RHI backend must be written and verified on a machine with a real display before it can ship.
 3. **Richer blend modes** — only if compositing moves beyond the current twelve `QPainter` modes.
-4. **macOS** — real bundle, notarization, and CI; `MACOSX_BUNDLE` on the target is not a shipping product.
+4. **macOS** — `packaging/macos/build_macos.sh`, `Info.plist`, `macdeployqt`, QtSvg/qtimageformats + ONNX deploy, ad-hoc codesign, DMG; `.github/workflows/macos-packaging.yml`. **No macOS testing/notarization/Developer ID verification on this Linux host.**
 
 Delivered after `v0.2.1` (do not treat as future work): per-layer render cache with the `IRenderer` seam, the adjustments panel with a non-destructive path, live adjustments in the image inspector (advanced mode), layer comps, web slices with preview and export, pen/node editing, numeric transform, Select Subject (AI), Photoshop-style flyout tool slots, the export dialog restructure (preset chips, transparency option, live checkerboard preview), ICC import/project/export preservation, in-place Healing/Retouch strokes and affine-correct marquee selection.
 
@@ -695,11 +696,25 @@ Logs live under the OS application data directory used by `LogService` / `Settin
 
 ### MacroRecorder + registered macros
 
-`services/MacroRecorder.*` records ordered `MacroStep{actionId, parameters}`; `start`, `stop`, `clear`, `record`, `replay`, `isRecording`, `isReplaying`, `stepCount`. Replay is sequential, stops on first failure, reports `failedStep`, preserves recorded macros, rejects `macro.*`, empty ids, recursive recording/restart; callback receives action id + parameters. Registered command-palette/shortcut actions `macro.start`, `macro.stop`, `macro.replay`, `macro.clear`. **ActionManager integration records `QAction::triggered` ids only**: it does not invent dialog contents or capture parameters consumed inside commands; replay re-triggers actions (dialogs are reopened) and does not verify inner operation success. Safe JSON Scripting is not added; macros are not arbitrary code execution.
+`services/MacroRecorder.*` records ordered `MacroStep{actionId, parameters}`; `start`, `stop`, `clear`, `record`, `replay`, `isRecording`, `isReplaying`, `stepCount`. Replay is sequential, stops on first failure, reports `failedStep`, preserves recorded macros, rejects `macro.*`, empty ids, recursive recording/restart; callback receives action id + parameters. Registered command-palette/shortcut actions `macro.start`, `macro.stop`, `macro.replay`, `macro.clear`. **ActionManager integration records `QAction::triggered` ids only**: it does not invent dialog contents or capture parameters consumed inside commands; replay re-triggers actions (dialogs are reopened) and does not verify inner operation success. Safe JSON Scripting is available separately in `services/Scripting.*`; macros themselves are not arbitrary code execution.
+
+### Scripting
+
+`Scripting::parse`, `Scripting::run`, `ScriptRunResult`, `ScriptParseResult`. Safe local JSON macro format, not JavaScript/Python/shell:
+
+```json
+{"version":1,"name":"example","steps":[{"action":"edit.copy"},{"action":"edit.paste","parameters":{}}]}
+```
+
+Validation requires integer `version=1`, non-empty `steps`, safe registered-style action ids, optional object `parameters`, rejects `macro.*`, malformed JSON, wrong types, invalid steps, `kMaxSteps=10000`, input cap 4 MiB. Runs ordered callbacks, stops on first failure, `failedStep`, error, exception boundary. Registered `macro.runScript`, local `QFileDialog`, UTF-8/local JSON; no online content, arbitrary code execution, dialog-payload inference, conditionals/loops, or script files created. ActionManager replay handler checks action id exists + rejects `macro.*`.
 
 ### OCR
 
-`services/OCR.*` optional `OCR::recognizeText(image, language=eng, timeoutMs=60000)`. Requires external `tesseract` on `PATH`; matching traineddata + languages are not bundled. `isAvailable`, `backendPath`, `validLanguage`. Input is rendered to transparent-flattened white PNG in a `QTemporaryDir`; `QProcess` argument vector; output `<outputbase>.txt`; `QProcess` timeout; `Ok/Unavailable/Failed`. No Document mutation. Controlled `QProcess` tests verify invocation/output/failure, **not real OCR accuracy**.
+`services/OCR.*` `OCR::recognizeText(image, language=eng, timeoutMs=60000)`. Fully offline + no online service.
+
+- **Optional preferred backend:** external local `tesseract` on `PATH`; matching traineddata + languages are not bundled. `isAvailable`, `backendPath`, `validLanguage`. Input is rendered to transparent-flattened white PNG in a `QTemporaryDir`; `QProcess` argument vector; output `<outputbase>.txt`; total timeout; `Ok/Unavailable/Failed`.
+- **Bundled offline simple fallback:** `OCR::recognizeSimpleText`; `recognizeText` tries it when Tesseract is absent. Recognizes one clean line of ASCII letters/digits/spaces in integer-cell Qt Monospace 24 rendering; no accents, arbitrary fonts, mixed lines, antialiasing, noise, scanning, handwriting or general OCR. `cellWidth=QFontMetrics::horizontalAdvance(M)`, `source.height=QFontMetrics::height`, `source.width % cellWidth == 0`; Qt rendered glyph templates.
+- No Document mutation. Controlled `QProcess` tests + integer-cell Qt rendering test verify plumbing + matching, **not real-world OCR accuracy**.
 
 ### AIEnhance
 
@@ -721,4 +736,4 @@ Logs live under the OS application data directory used by `LogService` / `Settin
 - **Gradients** — linear, radial, conical and multi-stop ramps are available in the normal inspector; conical is serialized as `"conical"` and older readers fall back to linear.
 - **Platform isolation is intentionally small** — production C++ currently has only two `Q_OS_*` branches (MiniPaint executable suffix and ICC search paths); larger platform differences remain in build/packaging scripts. A `platform/` module should be introduced only when those branches actually grow.
 - **`Q_OBJECT` + `unique_ptr`** — incomplete type in the header still breaks the generated destructor; include the full type.
-- **macOS** — not a supported distribution target yet; bundle, notarization and CI require macOS hardware/runners.
+- **macOS packaging + CI source implemented; native verification pending** — `packaging/macos`, `macOS Packaging`, `MACOSX_BUNDLE`, `macdeployqt`, QtSvg + qtimageformats, DMG; no macOS runner/native test; no Developer ID + notarization; shipping verification required.

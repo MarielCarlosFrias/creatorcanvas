@@ -11,6 +11,7 @@
 
 #include "core/layers/Layer.h"
 #include "services/MacroRecorder.h"
+#include "services/Scripting.h"
 
 namespace cc {
 
@@ -54,6 +55,7 @@ public:
     QAction* macroStopAction = nullptr;
     QAction* macroReplayAction = nullptr;
     QAction* macroClearAction = nullptr;
+    QAction* macroRunScriptAction = nullptr;
     QAction* newTabAction = nullptr;
     QAction* openInNewTabAction = nullptr;
     QAction* closeTabAction = nullptr;
@@ -250,6 +252,7 @@ private:
     QMap<QString, QKeySequence> m_defaultShortcuts;
     MacroRecorder m_macroRecorder;
     QString m_macroFailedMessage;
+    QString m_macroScriptFilter;
 };
 
 } // namespace cc

@@ -8,6 +8,10 @@ All notable changes to CreatorCanvas are documented here. The format follows
 
 ### Added
 
+### Added
+
+- **Rendering async core + Scripting + offline OCR + macOS packaging source** — `renderDocumentForExportAsync` snapshot/worker/cancel/`QFuture`; safe JSON `Scripting` + `macro.runScript`; offline integer-cell monospace OCR fallback + optional local Tesseract; `PerspectiveTransform`; `MacroRecorder`; `DataMerge`. macOS `.app`/DMG packaging + workflow + QtSvg/qtimageformats + QtSvg/ONNX; not native-tested; no GPU; no full PSD; no arbitrary Scripting beyond safe JSON; no online service.
+
 - **PerspectiveTransform + MacroRecorder + DataMerge UI + optional OCR/AIEnhance** — `PerspectiveTransform` projective validation/mapping/rendering; ordered macro recording/replay with registered `macro.*`; `DataMergeDialog` + `file.dataMerge`; optional external Tesseract OCR; optional `CC_AI_ENHANCE_COMMAND` AI-enhance backend; tests. Macros capture action ids, not dialog payloads; no arbitrary Scripting; no bundled OCR/AI model; external backends unverified.
 
 - **TemplateVariables + DataMerge** — pure C++/QtCore rendering of `{{field}}` / `{{ field }}` placeholders; RFC-4180 CSV parsing (quoted `""`, embedded commas/newlines, CRLF/CR/LF, UTF-8 BOM, blank lines); strict validation for invalid syntax, missing/unknown fields, duplicate/empty headers, field-count mismatches and per-record errors; no recursive expansion; one output per record; tests. DataMergeDialog UI added separately; no output file is written.

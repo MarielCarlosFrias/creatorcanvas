@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleDisplayName</key><string>CreatorCanvas</string>
+    <key>CFBundleExecutable</key><string>CreatorCanvas</string>
+    <key>CFBundleIdentifier</key><string>com.creatorcanvas.CreatorCanvas</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleName</key><string>CreatorCanvas</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.3.0</string>
+    <key>CFBundleVersion</key><string>0.3.0</string>
+    <key>LSMinimumSystemVersion</key><string>11.0</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>CreatorCanvas Project</string>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>CFBundleTypeExtensions</key><array><string>creatorcanvas</string></array>
+            <key>LSItemContentTypes</key><array><string>com.creatorcanvas.project</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key><string>Images</string>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>png</string><string>jpg</string><string>jpeg</string>
+                <string>webp</string><string>bmp</string><string>psd</string><string>svg</string>
+            </array>
+        </dict>
+    </array>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key><string>com.creatorcanvas.project</string>
+            <key>UTTypeDescription</key><string>CreatorCanvas Project</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>creatorcanvas</string></array></dict>
+        </dict>
+    </array>
+</dict>
+</plist>

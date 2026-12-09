@@ -263,6 +263,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     toolsMenu->addAction(m_actions->macroStopAction);
     toolsMenu->addAction(m_actions->macroReplayAction);
     toolsMenu->addAction(m_actions->macroClearAction);
+    toolsMenu->addAction(m_actions->macroRunScriptAction);
 
     // --- Janela ---
     windowMenu = m_menuBar->addMenu(QStringLiteral("Window"));

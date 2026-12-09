@@ -1,0 +1,65 @@
+name: macOS Packaging
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build offline macOS .app + DMG
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          cache: true
+          modules: qtimageformats
+
+      - name: Download ONNX Runtime (macOS)
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=1.19.0
+          arch="$(uname -m)"
+          if [ "$arch" = "arm64" ]; then
+            package="onnxruntime-osx-arm64-${version}"
+          else
+            package="onnxruntime-osx-x86_64-${version}"
+          fi
+          url="https://github.com/microsoft/onnxruntime/releases/download/v${version}/${package}.tgz"
+          curl -fL --retry 3 "$url" -o "$RUNNER_TEMP/onnxruntime.tgz"
+          mkdir -p "$RUNNER_TEMP/onnxruntime" 3rdparty/onnxruntime/lib
+          tar -xzf "$RUNNER_TEMP/onnxruntime.tgz" -C "$RUNNER_TEMP/onnxruntime"
+          cp -a "$RUNNER_TEMP/onnxruntime/$package/lib/." 3rdparty/onnxruntime/lib/
+
+      - name: Build + test
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B build/macos-debug \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
+            -DCC_MINIPAINT_SOURCE_DIR=OFF \
+            -DCC_MINIPAINT_BUILD_TESTS=OFF \
+            -DCC_WARNINGS_AS_ERRORS=ON
+          cmake --build build/macos-debug --parallel 4 --config Debug
+          QT_QPA_PLATFORM=offscreen ctest --test-dir build/macos-debug -C Debug --output-on-failure -j4
+
+      - name: Package macOS DMG
+        shell: bash
+        run: |
+          chmod +x packaging/macos/build_macos.sh
+          QT_BIN_DIR="$QT_ROOT_DIR/bin" CMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
+            packaging/macos/build_macos.sh build/macos-release build/macos-release
+
+      - name: Upload macOS package
+        uses: actions/upload-artifact@v4
+        with:
+          name: creatorcanvas-macos
+          path: build/macos-release/*.dmg
+          if-no-files-found: error

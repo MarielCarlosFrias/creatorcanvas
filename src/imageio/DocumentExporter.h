@@ -1,11 +1,15 @@
 #pragma once
 
+#include <QFuture>
 #include <QImage>
 #include <QRectF>
 #include <QSize>
 #include <QString>
 #include <QUuid>
 #include <QVector>
+
+#include <atomic>
+#include <memory>
 
 #include "core/color/ColorSpace.h"
 
@@ -22,6 +26,21 @@ class Document;
 QImage renderDocumentForExport(const Document& doc, double scale,
                                bool transparentBackground = true,
                                QString* errorMessage = nullptr);
+
+struct AsyncRenderDocumentResult {
+    QImage image;
+    QString error;
+    bool ok = false;
+    bool cancelled = false;
+};
+
+/// Snapshot + render + deliver on a worker. The snapshot is created on the
+/// caller thread before returning; no `Document` pointer or renderer caches
+/// cross threads. Cancellation is checked around snapshot/load/render; it
+/// cannot interrupt work already inside the synchronous renderer.
+QFuture<AsyncRenderDocumentResult> renderDocumentForExportAsync(
+    const Document& doc, double scale = 1.0, bool transparentBackground = true,
+    std::shared_ptr<std::atomic<bool>> cancelled = nullptr);
 
 /// Composes one layer using the same dimensions and rules as layer export.
 QImage renderLayerForExport(const Document& doc, const QUuid& layerId,

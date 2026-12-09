@@ -4,8 +4,13 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFuture>
+#include <QPromise>
+#include <QTemporaryDir>
+#include <QThread>
 
 #include "core/Document.h"
+#include "core/serialization/ProjectFile.h"
 #include "core/color/IccProfiles.h"
 #include "core/image/ImageLimits.h"
 #include "rendering/CanvasRenderer.h"
@@ -119,6 +124,98 @@ QImage renderDocumentForExport(const Document& doc, double scale,
         return flat;
     }
     return image;
+}
+
+QFuture<AsyncRenderDocumentResult> readyRenderResult(AsyncRenderDocumentResult result)
+{
+    QPromise<AsyncRenderDocumentResult> promise;
+    promise.start();
+    promise.addResult(std::move(result));
+    promise.finish();
+    return promise.future();
+}
+
+QFuture<AsyncRenderDocumentResult> renderDocumentForExportAsync(
+    const Document& doc, double scale, bool transparentBackground,
+    std::shared_ptr<std::atomic<bool>> cancelled)
+{
+    auto cancellation = cancelled ? std::move(cancelled)
+                                  : std::make_shared<std::atomic<bool>>(false);
+    auto temporary = std::make_shared<QTemporaryDir>();
+    auto promise = std::make_shared<QPromise<AsyncRenderDocumentResult>>();
+
+    auto cancelledResult = [cancellation]() {
+        AsyncRenderDocumentResult result;
+        result.cancelled = cancellation->load();
+        result.error = QStringLiteral("Cancelled.");
+        return result;
+    };
+
+    if (cancellation->load())
+        return readyRenderResult(cancelledResult());
+    if (!temporary->isValid()) {
+        AsyncRenderDocumentResult result;
+        result.error = QStringLiteral("Could not create temporary snapshot directory.");
+        return readyRenderResult(std::move(result));
+    }
+
+    const QString snapshotPath = temporary->filePath(QStringLiteral("render-snapshot.creatorcanvas"));
+    QString snapshotError;
+    if (!saveDocument(doc, snapshotPath, &snapshotError)) {
+        AsyncRenderDocumentResult result;
+        result.error = snapshotError.isEmpty()
+            ? QStringLiteral("Could not snapshot document for async rendering.") : snapshotError;
+        return readyRenderResult(std::move(result));
+    }
+    if (cancellation->load())
+        return readyRenderResult(cancelledResult());
+
+    promise->start();
+    QFuture<AsyncRenderDocumentResult> future = promise->future();
+
+    QThread* worker = QThread::create(
+        [promise, temporary, cancellation, cancelledResult, snapshotPath,
+         scale, transparentBackground]() mutable {
+            AsyncRenderDocumentResult result;
+            try {
+                if (cancellation->load()) {
+                    result = cancelledResult();
+                } else {
+                    QString loadError;
+                    std::unique_ptr<Document> snapshot = loadDocument(snapshotPath, &loadError);
+                    if (!snapshot) {
+                        result.error = loadError.isEmpty()
+                            ? QStringLiteral("Could not reload async rendering snapshot.") : loadError;
+                    } else if (cancellation->load()) {
+                        result = cancelledResult();
+                    } else {
+                        QString renderError;
+                        result.image = renderDocumentForExport(*snapshot, scale,
+                                                               transparentBackground, &renderError);
+                        if (cancellation->load()) {
+                            result = cancelledResult();
+                            result.image = {};
+                        } else if (result.image.isNull()) {
+                            result.error = renderError.isEmpty()
+                                ? QStringLiteral("Async rendering failed.") : renderError;
+                        } else {
+                            result.ok = true;
+                        }
+                    }
+                }
+            } catch (const std::exception& exception) {
+                result = {};
+                result.error = QString::fromUtf8(exception.what());
+            } catch (...) {
+                result = {};
+                result.error = QStringLiteral("Unknown async rendering failure.");
+            }
+            promise->addResult(result);
+            promise->finish();
+        });
+    QObject::connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start();
+    return future;
 }
 
 QImage renderLayerForExport(const Document& doc, const QUuid& layerId,

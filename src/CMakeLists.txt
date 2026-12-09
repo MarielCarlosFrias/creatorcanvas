@@ -26,6 +26,10 @@ if(WIN32)
         IMPORTED_LOCATION "${ONNX_DIR}/lib/onnxruntime.dll"
         IMPORTED_IMPLIB "${ONNX_DIR}/lib/onnxruntime.lib"
     )
+elseif(APPLE)
+    set_target_properties(onnxruntime PROPERTIES
+        IMPORTED_LOCATION "${ONNX_DIR}/lib/libonnxruntime.dylib"
+    )
 else()
     set_target_properties(onnxruntime PROPERTIES
         IMPORTED_LOCATION "${ONNX_DIR}/lib/libonnxruntime.so"
@@ -134,6 +138,8 @@ add_library(cc_services STATIC
     services/ImageResizer.h
     services/ImageResizer.cpp
     services/MacroRecorder.h
+    services/Scripting.h
+    services/Scripting.cpp
     services/OCR.h
     services/OCR.cpp
     services/BatchProcessor.h
@@ -351,6 +357,11 @@ target_link_libraries(creatorcanvas
             cc_datamerge_dialog)
 target_include_directories(creatorcanvas PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_compile_definitions(creatorcanvas PRIVATE APP_VERSION="${PROJECT_VERSION}")
+if(APPLE)
+    set(CC_CREATOR_RPATH "@executable_path/../Frameworks")
+else()
+    set(CC_CREATOR_RPATH "\$ORIGIN/../lib/creatorcanvas")
+endif()
 if(NOT WIN32)
     set_target_properties(creatorcanvas PROPERTIES
         OUTPUT_NAME "CreatorCanvas"
@@ -362,13 +373,19 @@ if(NOT WIN32)
         # instalação viraria "/../lib/creatorcanvas" — o binário instalado
         # não encontraria libonnxruntime.so.1 na máquina do usuário (era a
         # falha do smoke test do .deb no Release).
-        INSTALL_RPATH "\$ORIGIN/../lib/creatorcanvas"
+        INSTALL_RPATH "${CC_CREATOR_RPATH}"
     )
 else()
     set_target_properties(creatorcanvas PROPERTIES
         OUTPUT_NAME "CreatorCanvas"
         WIN32_EXECUTABLE $<BOOL:WIN32>
         MACOSX_BUNDLE TRUE)
+endif()
+if(APPLE)
+    set_target_properties(creatorcanvas PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/packaging/macos/Info.plist"
+        MACOSX_BUNDLE_BUNDLE_NAME "CreatorCanvas"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.creatorcanvas.CreatorCanvas")
 endif()
 cc_enable_warnings(creatorcanvas)
 

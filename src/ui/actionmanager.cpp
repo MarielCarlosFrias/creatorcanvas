@@ -1,4 +1,6 @@
 #include "actionmanager.h"
+#include <QFile>
+#include <QFileDialog>
 #include <QMap>
 #include <QMessageBox>
 #include <QSettings>
@@ -91,6 +93,7 @@ void ActionManager::createActions(I18nService* i18n)
     macroStopAction = new QAction(this);
     macroReplayAction = new QAction(this);
     macroClearAction = new QAction(this);
+    macroRunScriptAction = new QAction(this);
 
     newTabAction = new QAction(this);
     newTabAction->setIcon(ThemeIcons::actionNewDocument());
@@ -596,6 +599,34 @@ void ActionManager::createActions(I18nService* i18n)
     connect(macroClearAction, &QAction::triggered, this, [this](bool) {
         m_macroRecorder.clear();
     });
+    connect(macroRunScriptAction, &QAction::triggered, this, [this](bool) {
+        QWidget* parentWidget = qobject_cast<QWidget*>(parent());
+        const QString path = QFileDialog::getOpenFileName(
+            parentWidget, macroRunScriptAction->text(), QString(), m_macroScriptFilter);
+        if (path.isEmpty())
+            return;
+
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            QMessageBox::warning(parentWidget, macroRunScriptAction->text(),
+                                 m_macroFailedMessage.arg(macroRunScriptAction->text()));
+            return;
+        }
+        const QByteArray script = file.read(4 * 1024 * 1024 + 1);
+        const ScriptRunResult result = Scripting::run(
+            script,
+            [this](const QString& actionName, const QVariantMap&, QString*) {
+                QAction* action = m_shortcutActions.value(actionName, nullptr);
+                if (!action || actionName.startsWith(QStringLiteral("macro.")))
+                    return false;
+                action->trigger();
+                return true;
+            });
+        if (!result.ok) {
+            QMessageBox::warning(parentWidget, macroRunScriptAction->text(),
+                                 m_macroFailedMessage.arg(result.error));
+        }
+    });
     connect(macroReplayAction, &QAction::triggered, this, [this](bool) {
         QString error;
         const bool ok = m_macroRecorder.replay(
@@ -665,7 +696,10 @@ void ActionManager::retranslate(I18nService* i18n)
     macroReplayAction->setToolTip(i18n->t("common", "macro.replay.tooltip"));
     macroClearAction->setText(i18n->t("common", "macro.clear"));
     macroClearAction->setToolTip(i18n->t("common", "macro.clear.tooltip"));
+    macroRunScriptAction->setText(i18n->t("common", "macro.runScript"));
+    macroRunScriptAction->setToolTip(i18n->t("common", "macro.runScript.tooltip"));
     m_macroFailedMessage = i18n->t("common", "macro.failed");
+    m_macroScriptFilter = i18n->t("common", "macro.scriptFilter");
 
     quitAction->setText(i18n->t("common", "menu.file.quit"));
     revealInFolderAction->setText(i18n->t("common", "menu.file.revealInFolder"));
@@ -1146,6 +1180,7 @@ void ActionManager::registerShortcutActions()
     add("window.workspaceLayout", workspaceLayoutAction);
     add("macro.start", macroStartAction); add("macro.stop", macroStopAction);
     add("macro.replay", macroReplayAction); add("macro.clear", macroClearAction);
+    add("macro.runScript", macroRunScriptAction);
     add("window.newTab", newTabAction); add("window.openInNewTab", openInNewTabAction);
     add("window.closeTab", closeTabAction); add("window.nextTab", nextTabAction); add("window.previousTab", previousTabAction); add("window.closeOtherTabs", closeOtherTabsAction); add("window.closeAllTabs", closeAllTabsAction);
     add("layer.layerComps", layerCompsAction);

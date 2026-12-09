@@ -83,6 +83,38 @@ for binpath in "$APPDIR/usr/bin/creatorcanvas" "$APPDIR/usr/bin/minipaint-standa
     fi
 done
 
+# Qt imageformats plugins are optional, but WebP output in release packages
+# must not depend on a host Qt plugin. Deploy libqwebp + its WebP runtime when
+# available; otherwise the feature remains explicitly runtime-optional.
+QT_PLUGIN_DIRS=()
+if [[ -n "${QT_PLUGIN_PATH:-}" ]]; then
+    IFS=':' read -r -a QT_PLUGIN_DIRS <<< "$QT_PLUGIN_PATH"
+fi
+if [[ -n "${QT_PLUGINS_DIR:-}" ]]; then
+    QT_PLUGIN_DIRS+=("$QT_PLUGINS_DIR")
+fi
+if command -v qmake6 >/dev/null 2>&1; then
+    QT_PLUGIN_DIRS+=("$(qmake6 -query QT_INSTALL_PLUGINS)")
+elif command -v qmake >/dev/null 2>&1; then
+    QT_PLUGIN_DIRS+=("$(qmake -query QT_INSTALL_PLUGINS)")
+fi
+
+for qt_plugins in "${QT_PLUGIN_DIRS[@]}"; do
+    [[ -n "$qt_plugins" ]] || continue
+    qwebp="$qt_plugins/imageformats/libqwebp.so"
+    [[ -f "$qwebp" ]] || continue
+    cp "$qwebp" "$APPDIR/usr/plugins/imageformats/"
+    if command -v ldd >/dev/null 2>&1; then
+        while IFS= read -r runtime_lib; do
+            [[ -n "$runtime_lib" && -f "$runtime_lib" ]] || continue
+            case "$(basename "$runtime_lib")" in
+                libwebp*.so*|libsharpyuv*.so*) cp -a "$runtime_lib" "$APPDIR/usr/lib/" ;;
+            esac
+        done < <(ldd "$qwebp" | sed -nE 's/.*=> (\/[^ ]+).*/\1/p')
+    fi
+    break
+done
+
 # 3. Share assets, Models & Presets
 if [ -d "$STAGING/share/creatorcanvas" ]; then
     cp -r "$STAGING/share/creatorcanvas/." "$APPDIR/usr/share/creatorcanvas/"

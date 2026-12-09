@@ -2,6 +2,8 @@
 
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFont>
+#include <QFontMetrics>
 #include <QPainter>
 #include <QProcess>
 #include <QRegularExpression>
@@ -17,6 +19,32 @@ OCRResult failure(OCRStatus status, const QString& error)
     result.status = status;
     result.error = error;
     return result;
+}
+
+QFont simpleOcrFont()
+{
+    QFont font(QStringLiteral("Monospace"));
+    font.setStyleHint(QFont::Monospace);
+    font.setPixelSize(24);
+    font.setKerning(false);
+    font.setStyleStrategy(QFont::NoAntialias);
+    return font;
+}
+
+QImage renderSimpleOcrCell(const QChar& ch, const QFont& font,
+                           int cellWidth, int cellHeight, int ascent)
+{
+    QImage cell(cellWidth, cellHeight, QImage::Format_ARGB32);
+    cell.fill(Qt::white);
+    QPainter painter(&cell);
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    painter.setRenderHint(QPainter::TextAntialiasing, false);
+    painter.setFont(font);
+    painter.setPen(Qt::black);
+    if (ch != QLatin1Char(' '))
+        painter.drawText(0, ascent, QString(ch));
+    painter.end();
+    return cell;
 }
 
 } // namespace
@@ -40,6 +68,70 @@ bool OCR::validLanguage(const QString& language)
     return languagePattern.match(language).hasMatch();
 }
 
+OCRResult OCR::recognizeSimpleText(const QImage& image)
+{
+    if (image.isNull() || image.width() < 1 || image.height() < 1)
+        return failure(OCRStatus::Failed, QStringLiteral("Input image is null or empty."));
+
+    // Flatten transparency onto white without changing source pixels.
+    QImage source(image.size(), QImage::Format_ARGB32);
+    source.fill(Qt::white);
+    QPainter flattenPainter(&source);
+    flattenPainter.drawImage(0, 0, image);
+    flattenPainter.end();
+
+    const QFont font = simpleOcrFont();
+    const QFontMetrics metrics(font);
+    int cellWidth = metrics.horizontalAdvance(QLatin1Char('M'));
+    if (cellWidth < 1)
+        cellWidth = metrics.maxWidth();
+    const int cellHeight = metrics.height();
+    const int ascent = metrics.ascent();
+    if (cellWidth < 1 || cellHeight < 1
+        || source.height() != cellHeight || source.width() % cellWidth != 0
+        || source.width() / cellWidth > 4096)
+        return failure(OCRStatus::Failed,
+                       QStringLiteral("Image is not one clean monospace line at supported size."));
+
+    QString candidates;
+    for (int i = 0; i < 26; ++i) {
+        candidates += QLatin1Char('A' + i);
+        candidates += QLatin1Char('a' + i);
+    }
+    for (int i = 0; i < 10; ++i)
+        candidates += QLatin1Char('0' + i);
+
+    QList<QPair<QChar, QImage>> templates;
+    templates.reserve(candidates.size() + 1);
+    for (const QChar& ch : candidates)
+        templates << qMakePair(ch, renderSimpleOcrCell(ch, font, cellWidth, cellHeight, ascent));
+    templates << qMakePair(QLatin1Char(' '),
+                           renderSimpleOcrCell(QLatin1Char(' '), font, cellWidth, cellHeight, ascent));
+
+    QString recognized;
+    const int cellCount = source.width() / cellWidth;
+    recognized.reserve(cellCount);
+    for (int cellIndex = 0; cellIndex < cellCount; ++cellIndex) {
+        const QImage cell = source.copy(cellIndex * cellWidth, 0, cellWidth, cellHeight);
+        bool matched = false;
+        for (const auto& entry : templates) {
+            if (cell == entry.second) {
+                recognized += entry.first;
+                matched = true;
+                break;
+            }
+        }
+        if (!matched)
+            return failure(OCRStatus::Failed,
+                           QStringLiteral("Could not match printed character in cell %1.").arg(cellIndex + 1));
+    }
+
+    OCRResult result;
+    result.status = OCRStatus::Ok;
+    result.text = recognized;
+    return result;
+}
+
 OCRResult OCR::recognizeText(const QImage& image, const QString& language, int timeoutMs)
 {
     if (image.isNull())
@@ -52,8 +144,16 @@ OCRResult OCR::recognizeText(const QImage& image, const QString& language, int t
         return failure(OCRStatus::Failed, QStringLiteral("OCR timeout must be positive."));
 
     const QString executable = backendPath();
-    if (executable.isEmpty())
-        return failure(OCRStatus::Unavailable, QStringLiteral("Tesseract executable is not available."));
+    if (executable.isEmpty()) {
+        const OCRResult simple = recognizeSimpleText(image);
+        if (simple.status == OCRStatus::Ok)
+            return simple;
+        OCRResult result = failure(OCRStatus::Unavailable,
+                                   QStringLiteral("No Tesseract backend; offline simple OCR could not match."));
+        if (!simple.error.isEmpty())
+            result.error += QStringLiteral(" ") + simple.error;
+        return result;
+    }
 
     QTemporaryDir temporaryDir;
     if (!temporaryDir.isValid())

@@ -30,6 +30,11 @@ public:
     static OCRResult recognizeText(const QImage& image,
                                    const QString& language = QStringLiteral("eng"),
                                    int timeoutMs = 60000);
+
+    /// Fully offline fallback for one clean printed monospace line containing
+    /// ASCII letters, digits and spaces. Uses rendered Qt glyph templates;
+    /// no trained model, external process, network or arbitrary image scan.
+    static OCRResult recognizeSimpleText(const QImage& image);
 };
 
 } // namespace cc
