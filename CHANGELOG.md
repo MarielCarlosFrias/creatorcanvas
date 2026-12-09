@@ -8,8 +8,6 @@ All notable changes to CreatorCanvas are documented here. The format follows
 
 ### Added
 
-### Added
-
 - **Rendering async core + Scripting + offline OCR + macOS packaging source** — `renderDocumentForExportAsync` snapshot/worker/cancel/`QFuture`; safe JSON `Scripting` + `macro.runScript`; offline integer-cell monospace OCR fallback + optional local Tesseract; `PerspectiveTransform`; `MacroRecorder`; `DataMerge`. macOS `.app`/DMG packaging + workflow + QtSvg/qtimageformats + QtSvg/ONNX; not native-tested; no GPU; no full PSD; no arbitrary Scripting beyond safe JSON; no online service.
 
 - **PerspectiveTransform + MacroRecorder + DataMerge UI + optional OCR/AIEnhance** — `PerspectiveTransform` projective validation/mapping/rendering; ordered macro recording/replay with registered `macro.*`; `DataMergeDialog` + `file.dataMerge`; optional external Tesseract OCR; optional `CC_AI_ENHANCE_COMMAND` AI-enhance backend; tests. Macros capture action ids, not dialog payloads; no arbitrary Scripting; no bundled OCR/AI model; external backends unverified.
@@ -35,6 +33,10 @@ All notable changes to CreatorCanvas are documented here. The format follows
   margins from the visible composite, repositions layers and preserves
   selections, guides, web slices and undo/redo. Empty or already-trimmed
   documents do not create a history step.
+
+### Fixed
+
+- **WebP + ICC round-trip** — `embedIccProfileInWebp` now writes a spec-compliant extended format: a synthetic `VP8X` chunk (ICC flag + canvas size derived from the `VP8`/`VP8L` chunk) when absent, and `ICCP` placed *after* `VP8X` (never before it). Previously the tagged file was rejected by Qt/libwebp on reload (`loadFromData` returned false), failing `test_icc`/`test_batch` whenever the `qtimageformats` WebP plugin was present (CI) — locally those rows skipped, which hid the bug.
 
 ### Changed
 

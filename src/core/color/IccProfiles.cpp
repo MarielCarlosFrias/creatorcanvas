@@ -105,6 +105,26 @@ std::uint32_t readLE32(const std::uint8_t* p)
            (static_cast<std::uint32_t>(p[3]) << 24);
 }
 
+std::uint32_t readLE16(const std::uint8_t* p)
+{
+    return static_cast<std::uint32_t>(p[0]) |
+           (static_cast<std::uint32_t>(p[1]) << 8);
+}
+
+std::uint32_t readLE24(const std::uint8_t* p)
+{
+    return static_cast<std::uint32_t>(p[0]) |
+           (static_cast<std::uint32_t>(p[1]) << 8) |
+           (static_cast<std::uint32_t>(p[2]) << 16);
+}
+
+void appendLE24(QByteArray& out, std::uint32_t value)
+{
+    out.append(static_cast<char>(value & 0xFF));
+    out.append(static_cast<char>((value >> 8) & 0xFF));
+    out.append(static_cast<char>((value >> 16) & 0xFF));
+}
+
 void appendLE32(QByteArray& out, std::uint32_t value)
 {
     out.append(static_cast<char>(value & 0xFF));
@@ -476,9 +496,66 @@ bool embedIccProfileInWebp(QByteArray& webp, const QByteArray& profile)
     if (readLE32(raw + 4) + 8 != static_cast<std::uint32_t>(webp.size()))
         return false; // truncated or inconsistent RIFF payload
 
+    // First pass: find the canvas size. VP8X carries it directly; otherwise it
+    // is derived from the VP8 (lossy) or VP8L (lossless) image chunk.
+    bool hasVp8x = false;
+    std::uint32_t canvasW = 0;
+    std::uint32_t canvasH = 0;
+    {
+        std::size_t scan = 12;
+        while (scan + 8 <= static_cast<std::size_t>(webp.size()))
+        {
+            const char* type = webp.constData() + scan;
+            const std::uint32_t length = readLE32(raw + scan + 4);
+            const std::size_t dataStart = scan + 8;
+            if (dataStart + length > static_cast<std::size_t>(webp.size()))
+                return false;
+            const std::uint8_t* data = raw + dataStart;
+            if (std::strncmp(type, "VP8X", 4) == 0)
+            {
+                hasVp8x = true;
+                if (length >= 10)
+                {
+                    canvasW = readLE24(data + 4) + 1;
+                    canvasH = readLE24(data + 7) + 1;
+                }
+            }
+            else if (std::strncmp(type, "VP8 ", 4) == 0 && length >= 10 &&
+                     data[3] == 0x9D && data[4] == 0x01 && data[5] == 0x2A)
+            {
+                canvasW = readLE16(data + 6) & 0x3FFF;
+                canvasH = readLE16(data + 8) & 0x3FFF;
+            }
+            else if (std::strncmp(type, "VP8L", 4) == 0 && length >= 5 && data[0] == 0x2F)
+            {
+                const std::uint32_t bits = readLE32(data + 1);
+                canvasW = (bits & 0x3FFF) + 1;
+                canvasH = ((bits >> 14) & 0x3FFF) + 1;
+            }
+            scan = dataStart + length + (length & 1U);
+        }
+    }
+    if (canvasW == 0 || canvasH == 0 || canvasW > 0x3FFF || canvasH > 0x3FFF)
+        return false; // no decodable image chunk found
+
     QByteArray rebuilt = webp.left(12); // RIFF + size + WEBP
+    bool iccpAppended = false;
+    if (!hasVp8x)
+    {
+        // ICCP is only valid in the extended format: a VP8X chunk with the ICC
+        // flag must precede it, and VP8X itself must be the first chunk after
+        // the RIFF/WEBP header. Without this, strict decoders (Qt/libwebp)
+        // reject the whole file on reload.
+        QByteArray vp8x(4, '\0'); // flags byte + 3 reserved bytes
+        vp8x[0] = static_cast<char>(0x20); // ICC present flag
+        appendLE24(vp8x, canvasW - 1);
+        appendLE24(vp8x, canvasH - 1);
+        rebuilt.append(webpChunk("VP8X", vp8x));
+        rebuilt.append(webpChunk("ICCP", profile));
+        iccpAppended = true;
+    }
+
     std::size_t offset = 12;
-    bool inserted = false;
     while (offset + 8 <= static_cast<std::size_t>(webp.size()))
     {
         const char* type = webp.constData() + offset;
@@ -488,25 +565,24 @@ bool embedIccProfileInWebp(QByteArray& webp, const QByteArray& profile)
             return false;
         const std::size_t chunkEnd = dataStart + length + (length & 1U);
         const bool isIcc = std::strncmp(type, "ICCP", 4) == 0;
-        const bool insertBefore = std::strncmp(type, "VP8 ", 4) == 0 ||
-                                  std::strncmp(type, "VP8L", 4) == 0 ||
-                                  std::strncmp(type, "ANIM", 4) == 0;
-        if (!inserted && insertBefore)
-        {
-            rebuilt.append(webpChunk("ICCP", profile));
-            inserted = true;
-        }
+        const bool isVp8x = std::strncmp(type, "VP8X", 4) == 0;
         if (!isIcc)
         {
             const std::size_t begin = rebuilt.size();
             rebuilt.append(webp.constData() + offset,
                            static_cast<int>(chunkEnd - offset));
-            if (std::strncmp(type, "VP8X", 4) == 0 && length >= 1)
+            if (isVp8x && length >= 1)
                 rebuilt[static_cast<int>(begin + 8)] |= 0x20; // ICC present flag
+            // ICCP goes right after VP8X (before ALPH/VP8/VP8L), per spec order.
+            if (isVp8x && !iccpAppended)
+            {
+                rebuilt.append(webpChunk("ICCP", profile));
+                iccpAppended = true;
+            }
         }
         offset = chunkEnd;
     }
-    if (!inserted)
+    if (!iccpAppended)
         rebuilt.append(webpChunk("ICCP", profile));
 
     const std::uint32_t riffSize = static_cast<std::uint32_t>(rebuilt.size() - 8);
