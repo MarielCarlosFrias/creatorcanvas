@@ -145,6 +145,7 @@ protected:
     void copyCommonFrom(const Layer& other);
 
 private:
+    friend class Document;
     friend class ProjectReader;
 
     LayerType m_type;

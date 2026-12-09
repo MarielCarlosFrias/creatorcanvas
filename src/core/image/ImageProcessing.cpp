@@ -27,6 +27,33 @@ QImage ImageProcessing::cropImage(const QImage& source, const QRect& cropRect)
     return source.copy(validRect);
 }
 
+QRect ImageProcessing::findAlphaContentBounds(const QImage& source)
+{
+    if (source.isNull())
+        return {};
+    const QImage image = source.format() == QImage::Format_ARGB32
+        ? source : source.convertToFormat(QImage::Format_ARGB32);
+    if (image.isNull())
+        return {};
+
+    int left = image.width();
+    int top = image.height();
+    int right = -1;
+    int bottom = -1;
+    for (int y = 0; y < image.height(); ++y) {
+        const auto* pixels = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+        for (int x = 0; x < image.width(); ++x) {
+            if (qAlpha(pixels[x]) == 0)
+                continue;
+            left = std::min(left, x);
+            top = std::min(top, y);
+            right = std::max(right, x);
+            bottom = std::max(bottom, y);
+        }
+    }
+    return right < 0 ? QRect() : QRect(left, top, right - left + 1, bottom - top + 1);
+}
+
 QRect ImageProcessing::calculateAspectCropRect(const QSize& sourceSize, double aspectRatio)
 {
     if (sourceSize.isEmpty() || aspectRatio <= 0.0)
@@ -55,9 +82,9 @@ QImage ImageProcessing::removeBackground(const QImage& source, const QPoint& see
         return source;
 
     // Converte para Format_ARGB32 para acesso direto aos canais sem premultiplicacao
-    QImage result = source;
-    if (result.format() != QImage::Format_ARGB32 && result.format() != QImage::Format_ARGB32_Premultiplied)
-        result = source.convertToFormat(QImage::Format_ARGB32);
+    QImage result = source.format() == QImage::Format_ARGB32
+        ? source
+        : source.convertToFormat(QImage::Format_ARGB32);
     const int w = result.width();
     const int h = result.height();
 
@@ -554,9 +581,9 @@ QImage ImageProcessing::floodFill(const QImage& source, const QPoint& seedPoint,
     if (source.isNull() || !source.rect().contains(seedPoint))
         return source;
 
-    QImage result = source;
-    if (result.format() != QImage::Format_ARGB32 && result.format() != QImage::Format_ARGB32_Premultiplied)
-        result = source.convertToFormat(QImage::Format_ARGB32);
+    QImage result = source.format() == QImage::Format_ARGB32
+        ? source
+        : source.convertToFormat(QImage::Format_ARGB32);
     const int w = result.width();
     const int h = result.height();
 
@@ -763,13 +790,94 @@ QImage ImageProcessing::applyBlur(const QImage& source, double radius)
     if (source.isNull() || radius <= 0.1)
         return source;
 
-    const int k = std::clamp(static_cast<int>(std::round(radius * 1.5)), 2, 30);
-    QImage small = source.scaled(
-        std::max(1, source.width() / k),
-        std::max(1, source.height() / k),
-        Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    const int r = std::clamp(static_cast<int>(std::round(radius * 0.65)), 1, 80);
+    const QImage::Format origFmt = source.format();
+    QImage cur = origFmt == QImage::Format_ARGB32_Premultiplied
+        ? source
+        : source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 
-    return small.scaled(source.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    const int w = cur.width();
+    const int h = cur.height();
+    if (w <= 0 || h <= 0)
+        return source;
+
+    const int div = 2 * r + 1;
+    const int half = div / 2;
+    QImage tmp(w, h, QImage::Format_ARGB32_Premultiplied);
+
+    std::vector<int> sumA(static_cast<size_t>(w));
+    std::vector<int> sumR(static_cast<size_t>(w));
+    std::vector<int> sumG(static_cast<size_t>(w));
+    std::vector<int> sumB(static_cast<size_t>(w));
+
+    for (int pass = 0; pass < 3; ++pass) {
+        // Horizontal pass: cur -> tmp
+        for (int y = 0; y < h; ++y) {
+            const QRgb* inRow = reinterpret_cast<const QRgb*>(cur.constScanLine(y));
+            QRgb* outRow = reinterpret_cast<QRgb*>(tmp.scanLine(y));
+            int sA = 0, sR = 0, sG = 0, sB = 0;
+            for (int dx = -r; dx <= r; ++dx) {
+                const QRgb px = inRow[std::clamp(dx, 0, w - 1)];
+                sA += qAlpha(px);
+                sR += qRed(px);
+                sG += qGreen(px);
+                sB += qBlue(px);
+            }
+            for (int x = 0; x < w; ++x) {
+                const int a = std::clamp((sA + half) / div, 0, 255);
+                const int cr = std::clamp((sR + half) / div, 0, a);
+                const int cg = std::clamp((sG + half) / div, 0, a);
+                const int cb = std::clamp((sB + half) / div, 0, a);
+                outRow[x] = qRgba(cr, cg, cb, a);
+
+                const QRgb outPx = inRow[std::max(0, x - r)];
+                const QRgb inPx = inRow[std::min(w - 1, x + r + 1)];
+                sA += qAlpha(inPx) - qAlpha(outPx);
+                sR += qRed(inPx) - qRed(outPx);
+                sG += qGreen(inPx) - qGreen(outPx);
+                sB += qBlue(inPx) - qBlue(outPx);
+            }
+        }
+
+        // Vertical pass: tmp -> cur (row-major accumulators)
+        std::fill(sumA.begin(), sumA.end(), 0);
+        std::fill(sumR.begin(), sumR.end(), 0);
+        std::fill(sumG.begin(), sumG.end(), 0);
+        std::fill(sumB.begin(), sumB.end(), 0);
+        for (int dy = -r; dy <= r; ++dy) {
+            const QRgb* row = reinterpret_cast<const QRgb*>(tmp.constScanLine(std::clamp(dy, 0, h - 1)));
+            for (int x = 0; x < w; ++x) {
+                const QRgb px = row[x];
+                sumA[x] += qAlpha(px);
+                sumR[x] += qRed(px);
+                sumG[x] += qGreen(px);
+                sumB[x] += qBlue(px);
+            }
+        }
+        for (int y = 0; y < h; ++y) {
+            QRgb* dstRow = reinterpret_cast<QRgb*>(cur.scanLine(y));
+            const QRgb* outRow = reinterpret_cast<const QRgb*>(tmp.constScanLine(std::max(0, y - r)));
+            const QRgb* inRow = reinterpret_cast<const QRgb*>(tmp.constScanLine(std::min(h - 1, y + r + 1)));
+            for (int x = 0; x < w; ++x) {
+                const int a = std::clamp((sumA[x] + half) / div, 0, 255);
+                const int cr = std::clamp((sumR[x] + half) / div, 0, a);
+                const int cg = std::clamp((sumG[x] + half) / div, 0, a);
+                const int cb = std::clamp((sumB[x] + half) / div, 0, a);
+                dstRow[x] = qRgba(cr, cg, cb, a);
+
+                const QRgb outPx = outRow[x];
+                const QRgb inPx = inRow[x];
+                sumA[x] += qAlpha(inPx) - qAlpha(outPx);
+                sumR[x] += qRed(inPx) - qRed(outPx);
+                sumG[x] += qGreen(inPx) - qGreen(outPx);
+                sumB[x] += qBlue(inPx) - qBlue(outPx);
+            }
+        }
+    }
+
+    return (origFmt != QImage::Format_ARGB32_Premultiplied && origFmt != QImage::Format_Invalid)
+        ? cur.convertToFormat(origFmt)
+        : cur;
 }
 
 namespace {
@@ -852,8 +960,10 @@ QImage ImageProcessing::applyNoise(const QImage& source, double amountPercent,
             const QRgb p = line[x];
             if (monochrome) {
                 const int n = rng.bounded(-amp, amp + 1);
-                const int gray = qBound(0, qRed(p) + n, 255);
-                line[x] = qRgba(gray, gray, gray, qAlpha(p));
+                line[x] = qRgba(qBound(0, qRed(p) + n, 255),
+                                qBound(0, qGreen(p) + n, 255),
+                                qBound(0, qBlue(p) + n, 255),
+                                qAlpha(p));
             } else {
                 const int nr = rng.bounded(-amp, amp + 1);
                 const int ng = rng.bounded(-amp, amp + 1);
@@ -932,9 +1042,9 @@ QImage ImageProcessing::applySharpen(const QImage& source, double amount)
     if (source.isNull() || amount <= 0.0)
         return source;
 
-    QImage result = source;
-    if (result.format() != QImage::Format_ARGB32 && result.format() != QImage::Format_ARGB32_Premultiplied)
-        result = source.convertToFormat(QImage::Format_ARGB32);
+    QImage result = source.format() == QImage::Format_ARGB32
+        ? source
+        : source.convertToFormat(QImage::Format_ARGB32);
     const QImage orig = result;
     const int w = result.width();
     const int h = result.height();
@@ -1197,6 +1307,108 @@ QImage ImageProcessing::applyGradientMap(const QImage& source, const QColor& col
         }
     }
 
+    return result;
+}
+
+QImage ImageProcessing::contentAwareFill(const QImage& source, const QImage& mask)
+{
+    if (source.isNull() || mask.isNull() || source.size() != mask.size())
+        return source;
+
+    const QImage original = source.convertToFormat(QImage::Format_ARGB32);
+    if (original.isNull())
+        return source;
+    const QImage fillMask = mask.convertToFormat(QImage::Format_Alpha8);
+    if (fillMask.isNull())
+        return source;
+
+    const int w = original.width();
+    const int h = original.height();
+    const int count = w * h;
+    if (count <= 0)
+        return source;
+
+    std::vector<QRgb> current(static_cast<size_t>(count));
+    std::vector<quint8> fill(static_cast<size_t>(count), quint8(0));
+    for (int y = 0; y < h; ++y) {
+        const QRgb* srcLine = reinterpret_cast<const QRgb*>(original.constScanLine(y));
+        const quint8* maskLine = fillMask.constScanLine(y);
+        for (int x = 0; x < w; ++x) {
+            const int idx = y * w + x;
+            current[size_t(idx)] = srcLine[x];
+            fill[size_t(idx)] = maskLine[x] > 0 ? quint8(1) : quint8(0);
+        }
+    }
+
+    qint64 sumR = 0, sumG = 0, sumB = 0, sumA = 0;
+    int knownCount = 0;
+    int fillCount = 0;
+    for (int i = 0; i < count; ++i) {
+        if (fill[size_t(i)]) {
+            ++fillCount;
+        } else {
+            const QRgb px = current[size_t(i)];
+            sumR += qRed(px); sumG += qGreen(px);
+            sumB += qBlue(px); sumA += qAlpha(px);
+            ++knownCount;
+        }
+    }
+    if (fillCount == 0)
+        return original;
+    if (knownCount == 0)
+        return source;
+
+    const QRgb averageKnown = qRgba(
+        int(sumR / knownCount), int(sumG / knownCount),
+        int(sumB / knownCount), int(sumA / knownCount));
+    for (int i = 0; i < count; ++i) {
+        if (fill[size_t(i)])
+            current[size_t(i)] = averageKnown;
+    }
+
+    // Difusão iterativa honesta (não é patch-matching/Photoshop quality):
+    // propaga cor estrutura/alpha da fronteira para dentro da seleção.
+    const int maxIterations = qMin(512, qMax(w, h) * 4);
+    for (int iteration = 0; iteration < maxIterations; ++iteration) {
+        bool changed = false;
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                const int idx = y * w + x;
+                if (!fill[size_t(idx)])
+                    continue;
+                int rSum = 0, gSum = 0, bSum = 0, aSum = 0, n = 0;
+                for (int dy = -1; dy <= 1; ++dy) {
+                    const int sy = y + dy;
+                    if (sy < 0 || sy >= h) continue;
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const int sx = x + dx;
+                        if (sx < 0 || sx >= w || (dx == 0 && dy == 0)) continue;
+                        const QRgb px = current[size_t(sy * w + sx)];
+                        rSum += qRed(px); gSum += qGreen(px);
+                        bSum += qBlue(px); aSum += qAlpha(px); ++n;
+                    }
+                }
+                if (n == 0) continue;
+                const QRgb value = qRgba(rSum / n, gSum / n, bSum / n, aSum / n);
+                QRgb& target = current[size_t(idx)];
+                if (value != target) changed = true;
+                target = value;   // Gauss-Seidel: in-place, sem alocar `next`
+            }
+        }
+        if (!changed) break;
+    }
+
+    QImage result(original.size(), QImage::Format_ARGB32);
+    if (result.isNull())
+        return source;
+    for (int y = 0; y < h; ++y) {
+        QRgb* dstLine = reinterpret_cast<QRgb*>(result.scanLine(y));
+        const QRgb* srcLine = reinterpret_cast<const QRgb*>(original.constScanLine(y));
+        for (int x = 0; x < w; ++x) {
+            const int idx = y * w + x;
+            dstLine[x] = fill[size_t(idx)] ? current[size_t(idx)] : srcLine[x];
+        }
+    }
     return result;
 }
 

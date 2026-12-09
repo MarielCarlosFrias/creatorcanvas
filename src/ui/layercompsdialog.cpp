@@ -48,7 +48,7 @@ LayerCompsDialog::LayerCompsDialog(Document& doc, CommandStack* history,
     m_removeButton = new QPushButton(tr("remove", QStringLiteral("Remover")), this);
     m_applyButton->setEnabled(false);
     m_removeButton->setEnabled(false);
-    auto* closeBtn = new QPushButton(QStringLiteral("Fechar"), this);
+    auto* closeBtn = new QPushButton(tr("close", QStringLiteral("Close")), this);
     buttons->addWidget(saveBtn);
     buttons->addWidget(m_applyButton);
     buttons->addWidget(m_removeButton);

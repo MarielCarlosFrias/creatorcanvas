@@ -127,10 +127,7 @@ void ToolOptionsBar::buildUi()
     selectLayout->addWidget(m_selectHintLabel);
 
     m_selectAiBgBtn = new QPushButton(m_i18n ? m_i18n->t("editor", "aiBackground.quickBtn") : QStringLiteral("✂️ Remover Fundo com IA"), this);
-    m_selectAiBgBtn->setStyleSheet(QStringLiteral(
-        "QPushButton { background-color: #0078D4; color: white; font-weight: bold; padding: 4px 12px; border-radius: 4px; border: none; }"
-        "QPushButton:hover { background-color: #1084E3; }"
-    ));
+    m_selectAiBgBtn->setObjectName(QStringLiteral("PrimaryButton"));
     connect(m_selectAiBgBtn, &QPushButton::clicked, this, [this]() {
         if (!m_canvas) return;
         const auto sel = m_canvas->selectedLayers();
@@ -165,9 +162,9 @@ void ToolOptionsBar::buildUi()
     });
 
     m_cropApplyBtn = new QPushButton(this);
-    m_cropApplyBtn->setIcon(ThemeIcons::actionCheck());
+    m_cropApplyBtn->setObjectName(QStringLiteral("PrimaryButton"));
+    m_cropApplyBtn->setIcon(ThemeIcons::actionCheck(Qt::white));
     m_cropApplyBtn->setIconSize(QSize(16, 16));
-    m_cropApplyBtn->setStyleSheet(QStringLiteral("background-color: #2b78e4; color: white; font-weight: bold; padding: 4px 12px; border-radius: 4px;"));
     connect(m_cropApplyBtn, &QPushButton::clicked, this, [this] {
         if (m_canvas) m_canvas->applyCrop();
     });
@@ -210,9 +207,9 @@ void ToolOptionsBar::buildUi()
     });
 
     m_scissorsApplyBtn = new QPushButton(this);
-    m_scissorsApplyBtn->setIcon(ThemeIcons::actionCheck(QColor(0, 0, 0)));
+    m_scissorsApplyBtn->setObjectName(QStringLiteral("PrimaryButton"));
+    m_scissorsApplyBtn->setIcon(ThemeIcons::actionCheck(Qt::white));
     m_scissorsApplyBtn->setIconSize(QSize(16, 16));
-    m_scissorsApplyBtn->setStyleSheet(QStringLiteral("background-color: #00bcd4; color: black; font-weight: bold; padding: 4px 12px; border-radius: 4px;"));
     connect(m_scissorsApplyBtn, &QPushButton::clicked, this, [this] {
         if (m_canvas) m_canvas->applyScissorsCut();
     });
@@ -364,6 +361,7 @@ void ToolOptionsBar::buildUi()
 
     m_paintSizeLabel = new QLabel(this);
     m_paintSizeSlider = new QSlider(Qt::Horizontal, this);
+    m_paintSizeSlider->setObjectName(QStringLiteral("PaintSizeSlider"));
     m_paintSizeSlider->setRange(1, 200);
     m_paintSizeSlider->setValue(20);
     m_paintSizeSlider->setFixedWidth(78);
@@ -376,6 +374,7 @@ void ToolOptionsBar::buildUi()
 
     m_paintOpacityLabel = new QLabel(this);
     m_paintOpacitySlider = new QSlider(Qt::Horizontal, this);
+    m_paintOpacitySlider->setObjectName(QStringLiteral("PaintOpacitySlider"));
     m_paintOpacitySlider->setRange(10, 100);
     m_paintOpacitySlider->setValue(100);
     m_paintOpacitySlider->setFixedWidth(78);
@@ -663,7 +662,8 @@ void ToolOptionsBar::buildUi()
     QWidget* penPage = new QWidget(this);
     QHBoxLayout* penLayout = new QHBoxLayout(penPage);
     penLayout->setContentsMargins(4, 4, 4, 4);
-    penLayout->addWidget(new QLabel(QStringLiteral("Traço:"), this));
+    m_penColorLabel = new QLabel(QStringLiteral("Traço:"), this);
+    penLayout->addWidget(m_penColorLabel);
     m_penColorBtn = new QPushButton(this);
     m_penColorBtn->setFixedSize(28, 24);
     m_penColorBtn->setStyleSheet(swatchStyle(m_penColor));
@@ -676,7 +676,8 @@ void ToolOptionsBar::buildUi()
         }
     });
     penLayout->addWidget(m_penColorBtn);
-    penLayout->addWidget(new QLabel(QStringLiteral("Espessura:"), this));
+    m_penWidthLabel = new QLabel(QStringLiteral("Espessura:"), this);
+    penLayout->addWidget(m_penWidthLabel);
     m_penWidthSpin = new QDoubleSpinBox(this);
     m_penWidthSpin->setRange(1.0, 40.0);
     m_penWidthSpin->setDecimals(0);
@@ -690,6 +691,7 @@ void ToolOptionsBar::buildUi()
     penLayout->addStretch(1);
 
     m_stack->addWidget(healingPage);
+    m_stack->addWidget(penPage);
 
     // Scroll Area wrapper
     m_stack->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
@@ -721,7 +723,8 @@ void ToolOptionsBar::applyCompact(bool compact)
                           m_gradientTypeLabel, m_gradientOpacityLabel,
                           m_retouchModeLabel, m_retouchSizeLabel, m_retouchStrengthLabel,
                           m_healingModeLabel, m_healingRadiusLabel,
-                          m_healingStrengthLabel}) {
+                          m_healingStrengthLabel,
+                          m_penColorLabel, m_penWidthLabel}) {
         if (label)
             label->setVisible(!hideLabels);
     }
@@ -858,6 +861,11 @@ void ToolOptionsBar::retranslateUi()
 
     if (m_eyedropperHintLabel)
         m_eyedropperHintLabel->setText(m_i18n->t("editor", "tools.eyedropper.hint"));
+
+    if (m_penColorLabel)
+        m_penColorLabel->setText(m_i18n->t("editor", "shape.stroke") + QStringLiteral(":"));
+    if (m_penWidthLabel)
+        m_penWidthLabel->setText(m_i18n->t("editor", "shape.strokeWidth") + QStringLiteral(":"));
 }
 
 } // namespace cc

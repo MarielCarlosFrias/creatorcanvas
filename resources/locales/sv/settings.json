@@ -1,6 +1,13 @@
 {
     "dialog": {
         "title": "Inställningar",
+        "ok": "OK",
+        "apply": "Verkställ",
+        "applyTooltip": "Verkställ och lämna fönstret öppet för att förhandsvisa ändringarna",
+        "reset": "Återställ",
+        "resetTooltip": "Ignorera ändringar som ännu inte har verkställts",
+        "cancel": "Avbryt",
+        "previewHint": "Icke-modal förhandsvisning: Verkställ lämnar fönstret öppet. Avbryt ignorerar bara ändringar som ännu inte har verkställts.",
         "language": "Språk",
         "autosave": "Autospara (minuter)",
         "gpuAcceleration": "GPU-acceleration",
@@ -10,11 +17,11 @@
         "darkMode": "Använd mörkt läge",
         "confirmExit": "Bekräfta innan du stänger om du har osparade ändringar",
         "canvas": "Arbetsyta",
-        "showGrid": "Visa ett rutnät när du öppnar ett dokument",
+        "showGrid": "Visa rutnät på arbetsytan",
         "snapToGrid": "Fäst objekt till rutnätet",
         "advancedMode": "Avancerat läge",
-    "advancedModeHint": "Visar proffsverktyg (histogram, nodredigering, kantförfining, flerfärgsgraderingar, text längs bana). Gäller direkt.",
-    "historyMemory": "Minnesgräns för historik (MB)",
-    "historyLimit": "Gräns för historik"
+        "advancedModeHint": "Visar proffsverktyg (histogram, nodredigering, kantförfining, flerfärgsgraderingar, text längs bana). Gäller direkt.",
+        "historyMemory": "Minnesgräns för historik (MB)",
+        "historyLimit": "Gräns för historik"
     }
 }

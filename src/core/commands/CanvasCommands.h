@@ -40,8 +40,9 @@ class ResizeCanvasCommand final : public Command
 {
 public:
     ResizeCanvasCommand(Document& doc, int newWidth, int newHeight,
-                        QPointF layerOffset)
-        : Command(QStringLiteral("canvas.resize"))
+                        QPointF layerOffset,
+                        const QString& commandName = QStringLiteral("canvas.resize"))
+        : Command(commandName)
         , m_doc(&doc)
         , m_oldW(doc.width())
         , m_oldH(doc.height())
@@ -93,8 +94,12 @@ public:
     void undo() override
     {
         m_doc->setCanvasSize(m_oldW, m_oldH, QPointF(0, 0));
-        for (const auto& [id, t] : m_oldTransforms)
-            m_doc->setLayerTransform(id, t);
+        for (const auto& [id, t] : m_oldTransforms) {
+            if (Layer* layer = m_doc->findLayer(id)) {
+                layer->transform = t;
+                emit m_doc->layerPropertyChanged(id);
+            }
+        }
         m_oldState.restore(*m_doc);
     }
 

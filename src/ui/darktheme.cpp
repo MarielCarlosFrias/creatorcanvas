@@ -68,13 +68,14 @@ QString buildQss(const Skin& k)
     s += "QStatusBar { background-color: " + k.base1 + "; color: " + k.textMd + "; border-top: 1px solid " + k.line + "; min-height: 28px; padding: 2px 6px; }";
 
     // -- Toolbars --
-    s += "QToolBar { background-color: " + k.base1 + "; border: none; min-height: 40px; }";
+    s += "QToolBar { background-color: " + k.base1 + "; border: none; min-height: 34px; }";
     s += "QToolBar#ToolsToolBar { border-right: 1px solid " + k.line + "; padding: 6px 4px; spacing: 4px; }";
     s += "QToolBar#ToolsToolBar QToolButton { min-width: 36px; min-height: 36px; border-radius: 6px; }";
-    s += "QToolBar#ToolsCompactToolBar QToolButton { min-width: 32px; min-height: 32px; border-radius: 5px; }";
+    s += "QToolBar#ToolsCompactToolBar { border-bottom: 1px solid " + k.line + "; padding: 2px 8px; spacing: 2px; min-height: 32px; }";
+    s += "QToolBar#ToolsCompactToolBar QToolButton { min-width: 28px; min-height: 28px; border-radius: 5px; }";
     s += "QToolBar#ToolsToolBar QToolButton::menu-indicator, QToolBar#ToolsCompactToolBar QToolButton::menu-indicator { image: none; width: 0px; }";
-    s += "QToolBar#QuickAccessToolBar { border-bottom: 1px solid " + k.line + "; padding: 4px 10px; spacing: 4px; }";
-    s += "QToolBar#ToolOptionsBar { background-color: " + k.base2 + "; border-bottom: 1px solid " + k.line + "; min-height: 38px; }";
+    s += "QToolBar#QuickAccessToolBar { border-bottom: 1px solid " + k.line + "; padding: 2px 10px; spacing: 4px; min-height: 34px; }";
+    s += "QToolBar#ToolOptionsBar { background-color: " + k.base2 + "; border-bottom: 1px solid " + k.line + "; min-height: 34px; }";
 
     // -- ToolButtons --
     s += "QToolButton { background: transparent; color: " + k.textHi + "; border: 1px solid transparent; border-radius: 5px; padding: 4px; }";
@@ -155,6 +156,9 @@ QString buildQss(const Skin& k)
     s += "QLabel#QuickRefHeader { color: " + k.accent + "; font-size: 12px; font-weight: 700; border: none; }";
     s += "QLabel#QuickRefRow { color: " + k.textMd + "; font-size: 11px; border: none; }";
     s += "QLabel#StatusChip:hover { color: " + k.textHi + "; border-color: " + k.hov + "; }";
+    s += "QToolButton#ZoomMenuButton { background-color: " + k.base2 + "; color: " + k.textMd + "; border: 1px solid " + k.line + "; border-radius: 4px; padding: 2px 8px; font-size: 11px; margin-left: 4px; }";
+    s += "QToolButton#ZoomMenuButton:hover { color: " + k.textHi + "; border-color: " + k.hov + "; }";
+    s += "QToolButton#ZoomMenuButton::menu-indicator { image: none; width: 0; }";
 
     // -- Labels de secao e Start Screen --
     s += "QLabel#SectionLabel { font-size: 13px; font-weight: 600; color: " + k.textHi + "; }";
@@ -169,6 +173,7 @@ QString buildQss(const Skin& k)
     s += "QLabel#HeroTagline { font-size: 12px; color: " + k.textMd + "; }";
     s += "QWidget#EmptyState { background-color: " + k.base2 + "; border: 1px dashed " + k.line + "; border-radius: 8px; }";
     s += "QLabel#TemplatePreview { background-color: " + k.base0 + "; border: none; border-radius: 6px; }";
+    s += "QLabel#CanvasPreviewFrame, QFrame#CanvasPreviewFrame { background-color: " + k.base0 + "; border: 1px solid " + k.line + "; border-radius: 6px; }";
     s += "QLabel#TemplatePlatform { font-size: 10px; font-weight: 700; border: none; background: transparent; }";
     s += "QLabel#TemplateTitle { font-size: 11px; font-weight: 600; color: " + k.textHi + "; border: none; background: transparent; }";
     s += "QLabel#TemplateDims { font-size: 9px; color: " + k.textMd + "; border: none; background: transparent; }";
@@ -258,6 +263,7 @@ void applyLightTheme(QApplication& app)
 
 void applyTheme(QApplication& app, bool darkMode)
 {
+    Design::setDarkMode(darkMode);
     if (darkMode) applyDarkTheme(app);
     else applyLightTheme(app);
 }

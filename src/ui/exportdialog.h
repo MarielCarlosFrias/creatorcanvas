@@ -43,6 +43,13 @@ public:
                           QWidget* parent = nullptr);
 
     ExportSettings settings() const;
+    /// Opções para reutilizar no próximo diálogo. Ao contrário de settings(),
+    /// preserva a transparência pretendida mesmo em JPEG/PDF/SVG e nunca
+    /// reutiliza o escopo ou o ID de uma camada da exportação anterior.
+    ExportSettings outputSettingsForReuse() const;
+    /// Restaura formato/qualidade/escala/transparência da última exportação.
+    /// O escopo e o ID da camada atual permanecem controlados pelo documento.
+    void setOutputSettings(const ExportSettings& settings);
     void applyPresetById(const QString& presetId);
 
 private:

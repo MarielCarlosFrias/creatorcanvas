@@ -81,6 +81,7 @@ void MaskEditCanvas::clearEdits()
     m_painting = false;
     m_cursorPos = QPoint(-1, -1);
     update();
+    emit editingDone();
 }
 
 bool MaskEditCanvas::hasEdits() const

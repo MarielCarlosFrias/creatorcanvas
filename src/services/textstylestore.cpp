@@ -1,6 +1,8 @@
 #include "textstylestore.h"
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -188,6 +190,7 @@ bool TextStyleStore::addUserStyle(const TextStyle& style)
     QJsonObject root;
     root.insert(QStringLiteral("styles"), arr);
 
+    QDir().mkpath(QFileInfo(m_userFilePath).absolutePath());
     QSaveFile file(m_userFilePath);
     if (!file.open(QIODevice::WriteOnly))
         return false;
@@ -221,6 +224,7 @@ bool TextStyleStore::removeUserStyle(const QString& name)
     QJsonObject root;
     root.insert(QStringLiteral("styles"), arr);
 
+    QDir().mkpath(QFileInfo(m_userFilePath).absolutePath());
     QSaveFile file(m_userFilePath);
     if (!file.open(QIODevice::WriteOnly))
         return false;

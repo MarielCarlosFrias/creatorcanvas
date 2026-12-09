@@ -139,6 +139,8 @@ QString HistoryPanel::friendlyCommandName(const QString& rawName) const
         return m_i18n ? m_i18n->t(QStringLiteral("common"), QStringLiteral("action.rename")) : QStringLiteral("Rename");
     } else if (rawName == QLatin1String("layer.paint")) {
         return m_i18n ? m_i18n->t(QStringLiteral("editor"), QStringLiteral("canvas.layer.paint")) : QStringLiteral("Paint");
+    } else if (rawName == QLatin1String("canvas.trim")) {
+        return m_i18n ? m_i18n->t(QStringLiteral("editor"), QStringLiteral("canvas.command.trim")) : QStringLiteral("Trim to Content");
     } else if (rawName == QLatin1String("canvas.command.cropImage")) {
         return m_i18n ? m_i18n->t(QStringLiteral("editor"), QStringLiteral("canvas.command.cropImage")) : QStringLiteral("Crop Image");
     } else if (rawName == QLatin1String("canvas.command.scissorsCut")) {
@@ -270,6 +272,8 @@ void HistoryPanel::changeEvent(QEvent* event)
 {
     QWidget::changeEvent(event);
     if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
+        if (m_undoBtn) m_undoBtn->setIcon(ThemeIcons::actionUndo());
+        if (m_redoBtn) m_redoBtn->setIcon(ThemeIcons::actionRedo());
         refresh();
     }
 }

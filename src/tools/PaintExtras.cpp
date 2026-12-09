@@ -78,6 +78,20 @@ void GradientTool::deactivate(const ToolContext& ctx)
     cancel(ctx);
 }
 
+namespace {
+QPointF snapAngle45(const QPointF& origin, const QPointF& target, const QMouseEvent* event)
+{
+    if (!event || !event->modifiers().testFlag(Qt::ShiftModifier))
+        return target;
+    const QPointF delta = target - origin;
+    const double length = std::hypot(delta.x(), delta.y());
+    double angle = std::atan2(delta.y(), delta.x());
+    constexpr double step = 3.14159265358979323846 / 4.0;
+    angle = std::round(angle / step) * step;
+    return origin + QPointF(std::cos(angle) * length, std::sin(angle) * length);
+}
+} // namespace
+
 void GradientTool::mousePress(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
     if (event->button() != Qt::LeftButton || !ctx.document)
@@ -85,16 +99,16 @@ void GradientTool::mousePress(QMouseEvent* event, const QPointF& docPos, const T
 
     // Photocraft: locks granulares — pixels trancados bloqueiam a edição.
     ImageLayer* img = activeImageLayer(ctx);
-    if (!img || !SelectionOperations::canEditPixels(*ctx.document, img->id())) {
-        reportPixelsLocked(ctx);
-        event->accept();
-        return;
-    }
     if (!img) {
         if (ctx.requestStatusMessage) {
             ctx.requestStatusMessage(trOr(ctx, "canvas.status.gradientNoLayer",
                 QStringLiteral("Gradient: select an image layer first (it fills the layer bitmap).")));
         }
+        event->accept();
+        return;
+    }
+    if (!SelectionOperations::canEditPixels(*ctx.document, img->id())) {
+        reportPixelsLocked(ctx);
         event->accept();
         return;
     }
@@ -139,17 +153,7 @@ void GradientTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const To
     if (!m_dragging)
         return;
 
-    QPointF end = docPos;
-    if (event && event->modifiers().testFlag(Qt::ShiftModifier)) {
-        // Snap do ângulo em passos de 45°
-        const QPointF delta = docPos - m_startDoc;
-        const double length = std::hypot(delta.x(), delta.y());
-        double angle = std::atan2(delta.y(), delta.x());
-        constexpr double step = 3.14159265358979323846 / 4.0;
-        angle = std::round(angle / step) * step;
-        end = m_startDoc + QPointF(std::cos(angle) * length, std::sin(angle) * length);
-    }
-    m_endDoc = end;
+    m_endDoc = snapAngle45(m_startDoc, docPos, event);
 
     // Throttle: a prévia full-bitmap roda a ~30 Hz (não por mouse-move);
     // sem isso o paintGradient a cada evento congelava a UI em 1080p+.
@@ -191,11 +195,10 @@ void GradientTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const To
 
 void GradientTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
-    Q_UNUSED(event);
     if (!m_dragging || !ctx.document)
         return;
     m_dragging = false;
-    m_endDoc = docPos;
+    m_endDoc = snapAngle45(m_startDoc, docPos, event);
 
     // Limpa a prévia do overlay antes de commitar
     if (ctx.clearLayerPreview)
@@ -331,16 +334,16 @@ void RetouchTool::mousePress(QMouseEvent* event, const QPointF& docPos, const To
         return;
     // Photocraft: locks granulares — pixels trancados bloqueiam a edição.
     ImageLayer* img = activeImageLayer(ctx);
-    if (!img || !SelectionOperations::canEditPixels(*ctx.document, img->id())) {
-        reportPixelsLocked(ctx);
-        event->accept();
-        return;
-    }
     if (!img) {
         if (ctx.requestStatusMessage) {
             ctx.requestStatusMessage(trOr(ctx, "canvas.status.retouchNoLayer",
                 QStringLiteral("Retouch: select an image layer first.")));
         }
+        event->accept();
+        return;
+    }
+    if (!SelectionOperations::canEditPixels(*ctx.document, img->id())) {
+        reportPixelsLocked(ctx);
         event->accept();
         return;
     }
@@ -353,11 +356,11 @@ void RetouchTool::mousePress(QMouseEvent* event, const QPointF& docPos, const To
     m_origWidth = img->naturalWidth;
     m_origHeight = img->naturalHeight;
     m_origTransform = img->transform;
-    m_workingImage = bitmap;
+    m_workingImage = bitmap.copy();
     m_strokeFormat = m_workingImage.format();
     if (m_workingImage.format() != QImage::Format_ARGB32_Premultiplied)
         m_workingImage = m_workingImage.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-    m_strokeSnapshot = m_workingImage;
+    m_strokeSnapshot = m_workingImage.copy();
     m_active = true;
     m_currentDoc = docPos;
 

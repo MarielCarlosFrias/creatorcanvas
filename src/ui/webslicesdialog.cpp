@@ -110,7 +110,7 @@ WebSlicesDialog::WebSlicesDialog(Document& doc, CommandStack* history,
     m_exportButton = new QPushButton(tr("exportAll", QStringLiteral("Exportar todas…")), this);
     m_removeButton->setEnabled(false);
     m_exportButton->setEnabled(false);
-    auto* closeBtn = new QPushButton(QStringLiteral("Fechar"), this);
+    auto* closeBtn = new QPushButton(tr("close", QStringLiteral("Close")), this);
     buttons->addWidget(fromSelectionBtn);
     buttons->addWidget(addBtn);
     buttons->addWidget(m_removeButton);
@@ -393,7 +393,7 @@ void WebSlicesDialog::exportAll()
 
     QMessageBox box(this);
     box.setWindowTitle(tr("exportDone", QStringLiteral("Exportação de fatias")));
-    box.setText(QStringLiteral("%1/%2 fatias exportadas para %3")
+    box.setText(tr("exportSummary", QStringLiteral("%1/%2 slices exported to %3"))
                     .arg(exported).arg(slices.size()).arg(dir));
     if (!failures.isEmpty())
         box.setInformativeText(failures.join(QLatin1Char('\n')));

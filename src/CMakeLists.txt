@@ -112,6 +112,12 @@ cc_enable_warnings(cc_rendering)
 
 # ---------------------------------------------------------------- services --
 add_library(cc_services STATIC
+    services/accessibilitychecker.h
+    services/accessibilitychecker.cpp
+    services/TemplateVariables.h
+    services/TemplateVariables.cpp
+    services/DataMerge.h
+    services/DataMerge.cpp
     services/logservice.h
     services/logservice.cpp
     services/settingsservice.h
@@ -153,6 +159,20 @@ add_library(cc_ui_services STATIC
 target_link_libraries(cc_ui_services PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets cc_core cc_services)
 target_include_directories(cc_ui_services PUBLIC ${PROJECT_SOURCE_DIR}/src)
 cc_enable_warnings(cc_ui_services)
+
+# Coordinators usados pelo MainWindow e pelos testes de janela: uma única
+# compilação em vez de recompilar os mesmos ficheiros em cada executable de teste.
+add_library(cc_ui_coordinators STATIC
+    ui/exportcoordinator.h
+    ui/exportcoordinator.cpp
+    ui/batchcoordinator.h
+    ui/batchcoordinator.cpp
+    ui/mainwindowutil.h
+    ui/mainwindowutil.cpp
+)
+target_link_libraries(cc_ui_coordinators PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets cc_core cc_rendering cc_services cc_localization)
+target_include_directories(cc_ui_coordinators PUBLIC ${PROJECT_SOURCE_DIR}/src)
+cc_enable_warnings(cc_ui_coordinators)
 
 # ------------------------------------------------------------ localization --
 add_library(cc_localization STATIC
@@ -313,7 +333,7 @@ add_executable(creatorcanvas
 )
 target_link_libraries(creatorcanvas
     PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets
-            cc_core cc_tools cc_rendering cc_services cc_ui_services cc_localization)
+            cc_core cc_tools cc_rendering cc_services cc_ui_services cc_ui_coordinators cc_localization)
 target_include_directories(creatorcanvas PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_compile_definitions(creatorcanvas PRIVATE APP_VERSION="${PROJECT_VERSION}")
 if(NOT WIN32)

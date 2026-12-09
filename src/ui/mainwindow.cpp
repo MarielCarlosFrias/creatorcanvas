@@ -6,9 +6,11 @@
 #include "core/selection/SelectionEngine.h"
 #include "core/selection/SelectionOperations.h"
 #include "core/image/ImageProcessing.h"
+#include "core/image/ImageLimits.h"
 #include "core/templates/TemplateFactory.h"
 #include "core/history/DocumentCommands.h"
 #include "core/commands/AdjustmentLayerCommands.h"
+#include "core/commands/DocumentCheckpointCommands.h"
 #include "core/commands/ImageSizeCommands.h"
 #include "core/commands/SmartFilterCommands.h"
 #include "core/commands/SelectionCommands.h"
@@ -19,6 +21,7 @@
 #include "imageio/DocumentExporter.h"
 #include "imageio/SvgExporter.h"
 #include "services/LayerOperations.h"
+#include "services/accessibilitychecker.h"
 #include "services/SelectionTransform.h"
 #include "services/ImageResizer.h"
 #include "services/BatchProcessor.h"
@@ -37,6 +40,9 @@
 #include "ui/packbrowser.h"
 #include "services/packstore.h"
 #include "ui/exportdialog.h"
+#include "ui/exportcoordinator.h"
+#include "ui/mainwindowutil.h"
+#include "ui/batchcoordinator.h"
 #include "ui/layerspanel.h"
 #include "ui/newdocumentdialog.h"
 #include "ui/settingsdialog.h"
@@ -80,12 +86,16 @@
 #include <QFormLayout>
 #include <QSpinBox>
 #include <QCursor>
+#include <QDesktopServices>
+#include <QTemporaryFile>
 #include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QProgressDialog>
+#include <QProgressBar>
+#include <QEventLoop>
 #include <QKeySequence>
 #include <QLabel>
 #include <QMenu>
@@ -105,7 +115,10 @@
 #include <QScrollArea>
 #include <QTabWidget>
 #include <QTabBar>
+#include <QThread>
+#include <QTimer>
 
+#include <QVariant>
 #include <functional>
 
 namespace cc {
@@ -113,58 +126,6 @@ namespace {
 
 
 
-
-/// Diagnóstico: atalhos duplicados no mesmo QMainWindow viram atalhos
-/// AMBÍGUOS e nenhum dos dois dispara. Foi exatamente o caso de "R"
-/// (Retângulo) × Retoque e Ctrl+E (Export) × Merge Selected.
-void warnDuplicateShortcuts(const QWidget* window)
-{
-    if (!window)
-        return;
-    QHash<QString, QAction*> seen;
-    for (QAction* action : window->findChildren<QAction*>()) {
-        if (!action || action->shortcut().isEmpty())
-            continue;
-        const QString key = action->shortcut().toString(QKeySequence::PortableText);
-        if (key.isEmpty())
-            continue;
-        if (seen.contains(key) && seen.value(key) != action) {
-            qWarning() << "[Shortcuts] atalho ambíguo" << key
-                       << "em" << seen.value(key)->text()
-                       << "e" << action->text();
-        } else {
-            seen.insert(key, action);
-        }
-    }
-}
-
-QImage generateThumbnail(const Document& doc)
-{
-    if (doc.width() <= 0 || doc.height() <= 0)
-        return {};
-
-    constexpr int maxThumbW = 320;
-    constexpr int maxThumbH = 180;
-    const double scale = qMin(static_cast<double>(maxThumbW) / doc.width(),
-                              static_cast<double>(maxThumbH) / doc.height());
-    const int thumbW = qMax(1, static_cast<int>(std::round(doc.width() * scale)));
-    const int thumbH = qMax(1, static_cast<int>(std::round(doc.height() * scale)));
-
-    QImage thumb(thumbW, thumbH, QImage::Format_ARGB32_Premultiplied);
-    thumb.fill(Qt::transparent);
-    {
-        QPainter p(&thumb);
-        p.setRenderHint(QPainter::Antialiasing, true);
-        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-        QTransform t;
-        t.scale(scale, scale);
-        RenderOptions opt;
-        opt.drawCheckerboard = false;
-        opt.canvasBorder = Qt::transparent;
-        renderDocument(doc, &p, t, opt);
-    }
-    return thumb;
-}
 
 } // namespace
 
@@ -193,6 +154,7 @@ MainWindow::MainWindow(SettingsService* settings, I18nService* i18n,
     , m_i18n(i18n)
 {
     m_dockVisibility = std::make_unique<DockVisibilityPolicy>();
+    m_exportCoordinator = std::make_unique<ExportCoordinator>(this);
     // Allow compact laptop windows while keeping enough room for the canvas
     // and the docked properties panels.
     setMinimumSize(800, 520);
@@ -254,10 +216,27 @@ MainWindow::MainWindow(SettingsService* settings, I18nService* i18n,
                 if (budget != m_history->byteBudget())
                     m_history->setByteBudget(budget);
             }
+            // Ajustes e menu Vista partilham o mesmo estado. Aplicar no
+            // diálogo não modal reflete-se imediatamente no canvas actual.
+            if (m_canvas) {
+                m_canvas->setShowGrid(m_settings->showGridByDefault());
+                m_canvas->setSnapToGrid(m_settings->snapToGridByDefault());
+            }
+            if (m_toggleGridAction)
+                m_toggleGridAction->setChecked(m_settings->showGridByDefault());
+            if (m_toggleSnapAction)
+                m_toggleSnapAction->setChecked(m_settings->snapToGridByDefault());
         });
     }
 
     m_suppressStartupInteractions = suppressStartupInteractions;
+    m_tabAutosaveTimer.setInterval(qMax(1, m_settings ? m_settings->autosaveIntervalMinutes() : 5) * 60 * 1000);
+    connect(&m_tabAutosaveTimer, &QTimer::timeout, this, [this] {
+        if (m_docTabsData.size() > 1 && m_document)
+            saveCurrentTabToSlot();
+        saveOpenTabs();
+    });
+    m_tabAutosaveTimer.start();
     const QString recoveryPath =
         configDir + QStringLiteral("/autosave/recovery.creatorcanvas");
     if (!m_suppressStartupInteractions)
@@ -284,13 +263,6 @@ MainWindow::MainWindow(SettingsService* settings, I18nService* i18n,
                 statusBar()->showMessage(text, 8000);
         });
     }
-    m_idleCoach = std::make_unique<cc::IdleCoach>(nullptr, m_i18n, this, this);
-    if (m_idleCoach) {
-        connect(m_idleCoach.get(), &cc::IdleCoach::hint, this, [this](const QString& text) {
-            if (m_idleCoach && !text.isEmpty())
-                statusBar()->showMessage(text, 8000);
-        });
-    }
     // Navigator e Swatches só existem depois de buildSidePanels(); regista-os
     // agora na política responsiva (a chamada anterior tinha nullptr nestes dois).
     if (m_dockVisibility) {
@@ -305,17 +277,29 @@ MainWindow::MainWindow(SettingsService* settings, I18nService* i18n,
     m_docController->registerObserver(m_shapeInspector);
     m_docController->registerObserver(m_imageInspector);
 
-    createDefaultDocument();
+    if (!restoreOpenTabs())
+        createDefaultDocument();
 
     connect(m_docController.get(), &DocumentController::documentModifiedChanged, this, [this](bool mod) {
         m_modified = mod;
+        if (m_currentTab >= 0 && m_currentTab < m_docTabsData.size())
+            m_docTabsData[m_currentTab].modified = mod;
         updateWindowTitle();
+        syncCurrentTabChrome();
     });
 
     connectDocumentSignals();
     buildActions();
     buildToolBars();
     buildMenus();
+    if (m_settings && m_canvas) {
+        m_canvas->setShowGrid(m_settings->showGridByDefault());
+        m_canvas->setSnapToGrid(m_settings->snapToGridByDefault());
+        if (m_toggleGridAction)
+            m_toggleGridAction->setChecked(m_settings->showGridByDefault());
+        if (m_toggleSnapAction)
+            m_toggleSnapAction->setChecked(m_settings->snapToGridByDefault());
+    }
     buildStatusBar();
     updateWindowTitle();
 
@@ -330,11 +314,14 @@ MainWindow::MainWindow(SettingsService* settings, I18nService* i18n,
     connect(m_history.get(), &CommandStack::stateChanged, this, [this] {
         if (m_transformBar && m_document && !m_selectedId.isNull())
             m_transformBar->setLayer(*m_document, m_selectedId);
-        if (!m_modified) {
-            m_modified = true;
-            if (m_docController) m_docController->setModified(true);
-            updateWindowTitle();
-        }
+        const bool clean = m_history->isClean();
+        m_modified = !clean;
+        if (m_currentTab >= 0 && m_currentTab < m_docTabsData.size())
+            m_docTabsData[m_currentTab].modified = m_modified;
+        if (m_docController)
+            m_docController->setModified(m_modified);
+        updateWindowTitle();
+        syncCurrentTabChrome();
     });
 
     if (m_i18n)
@@ -388,7 +375,20 @@ bool MainWindow::windowFitsOnScreen() const
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
-    if (!confirmDiscardUnsavedChanges()) {
+    if (m_exportInProgress) {
+        // Sair da aplicação pararia a fila/event loop e podia interromper a
+        // gravação. Adiamos apenas o fecho; o documento já está composto e
+        // o worker continua independente dos widgets.
+        m_closeAfterExport = true;
+        event->ignore();
+        showExportProgress(i18nText("export.progress.closePending",
+                                    "Finishing export before closing…"));
+        return;
+    }
+
+    const int originalCurrent = m_currentTab;
+    bool discardUnsaved = false;
+    if (!confirmDiscardAllUnsavedChanges(&discardUnsaved)) {
         event->ignore();
         return;
     }
@@ -401,6 +401,29 @@ void MainWindow::closeEvent(QCloseEvent* event)
         m_settings->setWindowState(saveState());
     }
 
+    if (discardUnsaved) {
+        // Discard também remove snapshots de sessão, para não restaurar no
+        // próximo arranque alterações que o usuário acabou de descartar.
+        for (const DocumentTab& tab : m_docTabsData) {
+            if (tab.tempSlot && !tab.slotPath.isEmpty()
+                && (tab.filePath.isEmpty()
+                    || QFileInfo(tab.slotPath).absoluteFilePath()
+                        != QFileInfo(tab.filePath).absoluteFilePath()))
+                QFile::remove(tab.slotPath);
+        }
+        if (m_settings) {
+            m_settings->setCustomValue(QStringLiteral("tabs/open"), QVariantList());
+            m_settings->setCustomValue(QStringLiteral("tabs/current"), 0);
+        }
+    } else {
+        if (m_currentTab != originalCurrent
+            && originalCurrent >= 0 && originalCurrent < m_docTabsData.size())
+            switchToTab(originalCurrent);
+        // Snapshot actual + inactivas + paths; restauração na próxima sessão.
+        if (m_currentTab >= 0 && m_currentTab < m_docTabsData.size())
+            saveCurrentTabToSlot();
+        saveOpenTabs();
+    }
     event->accept();
 }
 
@@ -410,6 +433,15 @@ void MainWindow::resizeEvent(QResizeEvent* event)
 
     updateResponsiveLayout();
     positionCanvasEmptyHint();
+}
+
+void MainWindow::changeEvent(QEvent* event)
+{
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
+        if (m_actions)
+            m_actions->refreshIcons();
+    }
 }
 
 void MainWindow::showEvent(QShowEvent* event)
@@ -439,74 +471,94 @@ void MainWindow::updateResponsiveLayout()
         return;
     m_updatingResponsiveLayout = true;
 
+    updateTransformBarVisibility();
+
     const bool editorVisible = isEditorVisible();
     if (!editorVisible) {
         m_updatingResponsiveLayout = false;
         return;
     }
 
-    // The application minimum window width is 800 px, so the XS breakpoint
-    // is not reachable in practice. Treat the 800 px layout as compact too.
-    const bool ultraCompact = width() <= Design::UltraCompactWidth;
-    const int dock = Design::dockWidth(width());
+    // Cálculo puro e testável em mainwindowutil; aqui só aplicamos o plano.
+    const ResponsivePlan plan = computeResponsivePlan(width(), height());
     ResponsiveLayout::setDockMinimumWidths(
         {m_layersDock, m_textDock, m_shapeDock, m_imageDock, m_historyDock,
          m_navigatorDock, m_swatchesDock},
-        dock, ultraCompact);
+        plan.dockWidth, plan.ultraCompact);
 
     // In the narrowest layout a tabified stack of inspectors consumes the
     // canvas; the policy preserves each dock's visibility for restoration.
     if (m_dockVisibility)
-        m_dockVisibility->apply(ultraCompact);
+        m_dockVisibility->apply(plan.ultraCompact);
+
+    // Dois docks verticais não cabem em janelas baixas: o painel de primeiros
+    // passos ficava por cima da lista de camadas. Nesses tamanhos partilham
+    // um separador; em ecrãs com espaço voltam a aparecer em simultâneo.
+    const bool currentlyTabbed = m_onboardingDock && m_layersDock
+        && tabifiedDockWidgets(m_layersDock).contains(m_onboardingDock);
+    if (m_onboardingDock && m_layersDock
+        && plan.tabbedOnboarding != currentlyTabbed) {
+        const bool onboardingVisible = !m_onboardingDock->isHidden();
+        if (plan.tabbedOnboarding) {
+            tabifyDockWidget(m_layersDock, m_onboardingDock);
+            if (onboardingVisible)
+                m_onboardingDock->raise();
+        } else {
+            addDockWidget(Qt::RightDockWidgetArea, m_onboardingDock);
+        }
+    }
+    m_onboardingTabified = m_onboardingDock && m_layersDock
+        && tabifiedDockWidgets(m_layersDock).contains(m_onboardingDock);
 
     // Em larguras de portátil, estes dois chips consomem espaço útil e
     // empurram as mensagens de estado. Zoom e posição continuam sempre.
-    const bool minimalStatus = width() < 1100 || height() < 680;
     if (m_languageLabel)
-        m_languageLabel->setVisible(!minimalStatus);
+        m_languageLabel->setVisible(!plan.minimalStatus);
     if (m_versionLabel)
-        m_versionLabel->setVisible(!minimalStatus);
+        m_versionLabel->setVisible(!plan.minimalStatus);
 
-    const bool narrowTools = width() < Design::BreakSM
-                             || (height() < 760 && width() < 1300);
     const bool toolsEnabled = !m_toggleToolsBarAction
                               || m_toggleToolsBarAction->isChecked();
     if (m_quickToolBar)
         m_quickToolBar->setVisible(true);
     if (m_toolsBar) {
-        // Em janelas pequenas a barra lateral some e uma barra horizontal
-        // compacta (mesmas actions) aparece no topo. Antes a própria barra
-        // era movida com addToolBarBreak a cada mudança de breakpoint, o
-        // que acumulava quebras e deixava faixas vazias após redimensionar.
-        // Também troca quando a ALTURA não comporta 14 ferramentas na
-        // vertical (ex.: 1024x700 cortava as últimas e o usuário não via
-        // gradiente/reparo).
-        m_toolsBar->setVisible(!narrowTools && toolsEnabled);
+        m_toolsBar->setVisible(!plan.narrowTools && toolsEnabled);
         if (m_toolsBarCompact)
-            m_toolsBarCompact->setVisible(narrowTools && toolsEnabled);
-        // Ícone um pouco menor quando a altura é limitada, para as 14
-        // ferramentas caberem sem corte/scroll.
-        const int verticalIcon = height() < 800
-                                     ? qBound(16, height() / 40, 20)
-                                     : Design::iconSize(width());
-        m_toolsBar->setIconSize(QSize(verticalIcon, verticalIcon));
+            m_toolsBarCompact->setVisible(plan.narrowTools && toolsEnabled);
+        m_toolsBar->setIconSize(QSize(plan.verticalIconSize, plan.verticalIconSize));
         if (m_toolsBarCompact)
-            m_toolsBarCompact->setIconSize(QSize(qBound(18, Design::iconSize(width()) - 2, 24),
-                                                 qBound(18, Design::iconSize(width()) - 2, 24)));
+            m_toolsBarCompact->setIconSize(QSize(plan.compactIconSize, plan.compactIconSize));
     }
-    if (m_quickToolBar) {
-        const int quickIcon = qBound(18, Design::iconSize(width()), 24);
-        m_quickToolBar->setIconSize(QSize(quickIcon, quickIcon));
-    }
+    if (m_quickToolBar)
+        m_quickToolBar->setIconSize(QSize(plan.quickIconSize, plan.quickIconSize));
 
-    applyToolOptionsCompact(width() < 1100);
-    if (m_toolOptionsBar)
-        m_toolOptionsBar->setVisible(toolsEnabled && m_toolOptionsBarWidget
-                                     && m_toolOptionsBarWidget->currentToolIndex() != 0);
+    applyToolOptionsCompact(plan.compactToolOptions);
+    const bool hasToolOptions = m_toolOptionsBarWidget
+        && m_toolOptionsBarWidget->currentToolIndex() != 0;
+    if (m_toolOptionsBarWidget)
+        m_toolOptionsBarWidget->setVisible(hasToolOptions);
+    if (m_toolOptionsBar) {
+        m_toolOptionsBar->setVisible(toolsEnabled
+            && (hasToolOptions
+                || (m_transformBarAction && m_transformBarAction->isVisible())));
+    }
     // NOTA: o CanvasView cuida do próprio resize (re-ajusta em modo fit,
     // preserva o zoom manual). Antes um fitToViewport() aqui zerava o zoom
     // do usuário a cada redimensionamento de janela.
     m_updatingResponsiveLayout = false;
+}
+
+void MainWindow::updateTransformBarVisibility()
+{
+    if (!m_transformBar)
+        return;
+    const bool show = m_canvas
+        && m_canvas->currentTool() == CanvasTool::Select
+        && !m_selectedId.isNull();
+    if (m_transformBarAction)
+        m_transformBarAction->setVisible(show);
+    else
+        m_transformBar->setVisible(show);
 }
 
 void MainWindow::attachDocument(std::unique_ptr<Document> doc, const QString& filePath)
@@ -534,6 +586,23 @@ void MainWindow::attachDocument(std::unique_ptr<Document> doc, const QString& fi
     connectDocumentSignals();
     updateOnboarding();
 
+    // Aba atual do documento: cria a primeira aba ou atualiza path/título.
+    if (m_currentTab < 0 || m_currentTab >= m_docTabsData.size())
+        addDocumentTab(filePath.isEmpty() ? QStringLiteral("Untitled")
+                                          : QFileInfo(filePath).fileName(),
+                       filePath);
+    else {
+        DocumentTab& tab = m_docTabsData[m_currentTab];
+        tab.filePath = filePath;
+        if (!filePath.isEmpty())
+            tab.title = QFileInfo(filePath).fileName();
+        else if (tab.title.isEmpty())
+            tab.title = QStringLiteral("Untitled");
+        // slotPath é um snapshot de sessão, nunca o projeto original.
+        tab.modified = m_modified;
+    }
+    updateDocTabsUi();
+
     // Tutorial guiado: uma única vez, depois da interface assentar. Só no
     // arranque interactivo (--smoke-test/--ui-snapshot passam sem ele).
     if (!m_suppressStartupInteractions && m_settings && !m_settings->tourCompleted()
@@ -548,7 +617,378 @@ void MainWindow::createDefaultDocument()
     NewDocumentSpec spec;
     spec.backgroundColor = QColor(Qt::white);
     auto doc = createDocument(spec);
+    if (doc)
+        attachDocument(std::move(doc));
+}
+
+int MainWindow::addDocumentTab(const QString& title, const QString& filePath)
+{
+    DocumentTab tab;
+    tab.title = title.isEmpty() ? QStringLiteral("Untitled") : title;
+    tab.filePath = filePath;
+    tab.slotPath = QString();   // snapshot temporário só é criado ao persistir
+    tab.tempSlot = true;       // slotPath nunca aponta para filePath
+    tab.modified = false;
+    m_docTabsData.push_back(tab);
+    m_currentTab = m_docTabsData.size() - 1;
+    if (m_docTabs) {
+        m_docTabs->blockSignals(true);
+        m_docTabs->addTab(docTabTitle(tab));
+        m_docTabs->setCurrentIndex(m_currentTab);
+        m_docTabs->blockSignals(false);
+    }
+    updateDocTabsUi();
+    return m_currentTab;
+}
+
+QString MainWindow::docTabTitle(const DocumentTab& tab) const
+{
+    return tab.modified ? tab.title + QStringLiteral(" *") : tab.title;
+}
+
+void MainWindow::syncCurrentTabChrome()
+{
+    if (m_currentTab < 0 || m_currentTab >= m_docTabsData.size())
+        return;
+    if (m_docTabs) {
+        const bool wasBlocked = m_docTabs->blockSignals(true);
+        m_docTabs->setTabText(m_currentTab, docTabTitle(m_docTabsData[m_currentTab]));
+        m_docTabs->blockSignals(wasBlocked);
+    }
+    saveOpenTabs();
+}
+
+void MainWindow::updateDocTabsUi()
+{
+    if (!m_docTabs)
+        return;
+    m_docTabs->blockSignals(true);
+    while (m_docTabs->count() < m_docTabsData.size())
+        m_docTabs->addTab(QString());
+    while (m_docTabs->count() > m_docTabsData.size())
+        m_docTabs->removeTab(m_docTabs->count() - 1);
+    for (int i = 0; i < m_docTabsData.size() && i < m_docTabs->count(); ++i) {
+        m_docTabs->setTabText(i, docTabTitle(m_docTabsData[i]));
+        m_docTabs->setTabToolTip(i, m_docTabsData[i].filePath.isEmpty()
+                                     ? m_docTabsData[i].title
+                                     : m_docTabsData[i].filePath);
+        QIcon tabIcon;
+        if (i == m_currentTab && m_document) {
+            const QImage thumb = generateThumbnail(*m_document);
+            if (!thumb.isNull())
+                tabIcon = QIcon(QPixmap::fromImage(thumb.scaled(24, 24, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        } else if (!m_docTabsData[i].slotPath.isEmpty()) {
+            const QString slotPath = m_docTabsData[i].slotPath;
+            const QFileInfo slotInfo(slotPath);
+            const QString cacheKey = slotInfo.absoluteFilePath();
+            const QDateTime modified = slotInfo.lastModified();
+            auto cached = m_tabThumbnailCache.find(cacheKey);
+            if (cached != m_tabThumbnailCache.end() && cached->first == modified
+                && !cached->second.isNull()) {
+                tabIcon = cached->second;
+            } else {
+                const QImage thumb = loadProjectThumbnail(slotPath);
+                if (!thumb.isNull())
+                    tabIcon = QIcon(QPixmap::fromImage(thumb.scaled(24, 24, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+                m_tabThumbnailCache.insert(cacheKey, QPair<QDateTime, QIcon>(modified, tabIcon));
+            }
+        }
+        if (!tabIcon.isNull())
+            m_docTabs->setTabIcon(i, tabIcon);
+    }
+    if (m_currentTab >= 0 && m_currentTab < m_docTabs->count())
+        m_docTabs->setCurrentIndex(m_currentTab);
+    m_docTabs->blockSignals(false);
+    m_docTabs->setVisible(isEditorVisible() && m_docTabsData.size() > 0);
+    saveOpenTabs();
+    if (m_closeTabAction)
+        m_closeTabAction->setEnabled(m_docTabsData.size() > 0);
+    if (m_nextTabAction)
+        m_nextTabAction->setEnabled(m_docTabsData.size() > 1);
+    if (m_previousTabAction)
+        m_previousTabAction->setEnabled(m_docTabsData.size() > 1);
+}
+
+bool MainWindow::saveCurrentTabToSlot()
+{
+    if (!m_document || m_currentTab < 0 || m_currentTab >= m_docTabsData.size())
+        return false;
+    DocumentTab& tab = m_docTabsData[m_currentTab];
+    // Migração de sessões antigas + invariante de segurança: snapshot de aba
+    // jamais pode regravar o projeto original implicitamente.
+    if (!tab.filePath.isEmpty()
+        && !tab.slotPath.isEmpty()
+        && QFileInfo(tab.slotPath).absoluteFilePath()
+               == QFileInfo(tab.filePath).absoluteFilePath()) {
+        tab.slotPath.clear();
+        tab.tempSlot = true;
+    }
+    if (tab.slotPath.isEmpty()) {
+        tab.slotPath = QDir::tempPath() + QStringLiteral("/CreatorCanvas-tab-")
+                       + QUuid::createUuid().toString(QUuid::WithoutBraces)
+                       + QStringLiteral(".creatorcanvas");
+        tab.tempSlot = true;
+    }
+    QString error;
+    const QImage thumb = generateThumbnail(*m_document);
+    if (!cc::saveDocument(*m_document, tab.slotPath, &error, &thumb)) {
+        qWarning() << "[Tabs] failed to persist tab slot" << tab.slotPath << error;
+        return false;
+    }
+    tab.modified = m_modified;
+    updateDocTabsUi();
+    return true;
+}
+
+void MainWindow::switchToTab(int index)
+{
+    if (m_switchingTabs || index < 0 || index >= m_docTabsData.size() || index == m_currentTab)
+        return;
+
+    const bool hasCurrentTab = m_currentTab >= 0 && m_currentTab < m_docTabsData.size();
+    if (hasCurrentTab && !saveCurrentTabToSlot()) {
+        updateDocTabsUi();   // restaura o QTabBar para a aba realmente ativa
+        return;
+    }
+
+    const DocumentTab target = m_docTabsData[index];
+    if (target.slotPath.isEmpty()) {
+        updateDocTabsUi();
+        return;
+    }
+
+    QString error;
+    auto doc = cc::loadDocument(target.slotPath, &error);
+    if (!doc) {
+        showToast(error.isEmpty() ? i18nText("tabs.loadFailed", "Could not reopen this tab.") : error, 4000);
+        updateDocTabsUi();   // restaura o QTabBar para a aba realmente ativa
+        return;
+    }
+
+    m_switchingTabs = true;
+    m_currentTab = index;
+    attachDocument(std::move(doc), target.filePath);
+    if (index >= 0 && index < m_docTabsData.size()) {
+        DocumentTab& tab = m_docTabsData[index];
+        tab.slotPath = target.slotPath;
+        tab.tempSlot = target.tempSlot;
+        tab.modified = target.modified;
+        if (!target.title.isEmpty())
+            tab.title = target.title;
+    }
+    m_modified = target.modified;
+    if (m_docController)
+        m_docController->setModified(m_modified);
+    m_switchingTabs = false;
+
+    if (m_autosave)
+        m_autosave->discardRecovery();
+    updateWindowTitle();
+    enterEditor();
+    updateDocTabsUi();
+}
+
+void MainWindow::newTab()
+{
+    saveCurrentTabToSlot();
+    NewDocumentSpec spec;
+    spec.backgroundColor = QColor(Qt::white);
+    auto doc = createDocument(spec);
+    if (!doc)
+        return;   // dimensões por omissão são válidas; não substituir aba activa
+    addDocumentTab(QStringLiteral("Untitled"), QString());
     attachDocument(std::move(doc));
+    enterEditor();
+    updateWindowTitle();
+}
+
+void MainWindow::openInNewTab()
+{
+    if (!m_i18n)
+        return;
+    const QString path = QFileDialog::getOpenFileName(
+        this, m_i18n->t("common", "dialog.open.title"), QString(),
+        QStringLiteral("CreatorCanvas (*.creatorcanvas)"));
+    if (path.isEmpty())
+        return;
+    QString error;
+    auto doc = cc::loadDocument(path, &error);
+    if (!doc) {
+        QMessageBox::warning(this, m_i18n->t("common", "dialog.openError.title"), error);
+        return;
+    }
+    saveCurrentTabToSlot();
+    addDocumentTab(QFileInfo(path).fileName(), path);
+    attachDocument(std::move(doc), path);
+    if (m_recentFiles)
+        m_recentFiles->push(path);
+    enterEditor();
+    updateWindowTitle();
+}
+
+void MainWindow::closeTabAt(int index)
+{
+    if (index < 0 || index >= m_docTabsData.size())
+        return;
+
+    const bool closingCurrent = index == m_currentTab;
+    const bool tabModified = closingCurrent ? m_modified : m_docTabsData[index].modified;
+    if (tabModified) {
+        if (!closingCurrent) {
+            // Save/checkpoint a aba actual e carrega a aba inativa a confirmar.
+            switchToTab(index);
+        }
+        if (!confirmDiscardUnsavedChanges())
+            return;   // Cancel preserva; Save já guardou; Discard descarta
+    }
+
+    // closeTabAt pode ter sido chamado sobre uma aba inativa modificada;
+    // depois de switchToTab, o índice já é o da aba ativa.
+    const bool removingCurrent = index == m_currentTab;
+    const DocumentTab tab = m_docTabsData[index];
+    if (!tab.slotPath.isEmpty())
+        m_tabThumbnailCache.remove(QFileInfo(tab.slotPath).absoluteFilePath());
+    if (tab.tempSlot && !tab.slotPath.isEmpty()) {
+        const QString sessionPath = QFileInfo(tab.slotPath).absoluteFilePath();
+        const QString originalPath = tab.filePath.isEmpty()
+            ? QString() : QFileInfo(tab.filePath).absoluteFilePath();
+        if (sessionPath != originalPath)
+            QFile::remove(tab.slotPath);   // nunca apaga o projeto original
+    }
+
+    m_docTabsData.remove(index);
+    if (m_docTabs) {
+        m_docTabs->blockSignals(true);
+        m_docTabs->removeTab(index);
+        m_docTabs->blockSignals(false);
+    }
+
+    if (m_docTabsData.isEmpty()) {
+        m_currentTab = -1;
+        newTab();
+        return;
+    }
+
+    if (removingCurrent) {
+        const int next = qMin(index, m_docTabsData.size() - 1);
+        m_currentTab = -1;   // força switchToTab e evita early-return por igualdade
+        switchToTab(next);
+    } else {
+        if (index < m_currentTab)
+            --m_currentTab;
+        m_currentTab = qBound(0, m_currentTab, m_docTabsData.size() - 1);
+        updateDocTabsUi();
+    }
+}
+
+bool MainWindow::restoreOpenTabs()
+{
+    if (!m_settings)
+        return false;
+    const QVariantList raw = m_settings->customValue(QStringLiteral("tabs/open"), QVariantList()).toList();
+    if (raw.isEmpty())
+        return false;
+    int savedCurrent = m_settings->customValue(QStringLiteral("tabs/current"), 0).toInt();
+    QVector<DocumentTab> tabs;
+    for (const QVariant& item : raw) {
+        const QVariantMap map = item.toMap();
+        DocumentTab tab;
+        tab.title = map.value(QStringLiteral("title")).toString();
+        tab.filePath = map.value(QStringLiteral("filePath")).toString();
+        tab.slotPath = map.value(QStringLiteral("slotPath")).toString();
+        tab.tempSlot = map.value(QStringLiteral("tempSlot")).toBool();
+        tab.modified = map.value(QStringLiteral("modified")).toBool();
+        if (!tab.slotPath.isEmpty())
+            tabs.push_back(tab);
+    }
+    if (tabs.isEmpty())
+        return false;
+    m_docTabsData = tabs;
+    m_currentTab = qBound(0, savedCurrent, tabs.size() - 1);
+    if (m_docTabs) {
+        m_docTabs->blockSignals(true);
+        for (const DocumentTab& tab : tabs)
+            m_docTabs->addTab(docTabTitle(tab));
+        m_docTabs->setCurrentIndex(m_currentTab);
+        m_docTabs->blockSignals(false);
+    }
+    updateDocTabsUi();
+    const DocumentTab current = m_docTabsData[m_currentTab];
+    if (current.slotPath.isEmpty() || !QFileInfo::exists(current.slotPath))
+        return false;
+    QString error;
+    auto doc = cc::loadDocument(current.slotPath, &error);
+    if (!doc)
+        return false;
+    m_switchingTabs = true;
+    attachDocument(std::move(doc), current.filePath);
+    if (m_currentTab >= 0 && m_currentTab < m_docTabsData.size()) {
+        DocumentTab& tab = m_docTabsData[m_currentTab];
+        tab.slotPath = current.slotPath;
+        tab.tempSlot = current.tempSlot;
+        tab.modified = current.modified;
+        if (!current.title.isEmpty())
+            tab.title = current.title;
+    }
+    m_modified = current.modified;
+    if (m_docController)
+        m_docController->setModified(m_modified);
+    m_switchingTabs = false;
+    return true;
+}
+
+void MainWindow::saveOpenTabs()
+{
+    if (!m_settings)
+        return;
+    QVariantList raw;
+    for (const DocumentTab& tab : m_docTabsData) {
+        if (tab.slotPath.isEmpty())
+            continue;
+        QVariantMap map;
+        map.insert(QStringLiteral("title"), tab.title);
+        map.insert(QStringLiteral("filePath"), tab.filePath);
+        map.insert(QStringLiteral("slotPath"), tab.slotPath);
+        map.insert(QStringLiteral("tempSlot"), tab.tempSlot);
+        map.insert(QStringLiteral("modified"), tab.modified);
+        raw.push_back(map);
+    }
+    m_settings->setCustomValue(QStringLiteral("tabs/open"), raw);
+    m_settings->setCustomValue(QStringLiteral("tabs/current"), m_currentTab);
+}
+
+void MainWindow::closeCurrentTab() { closeTabAt(m_currentTab); }
+void MainWindow::nextTab() { if (m_docTabsData.size() > 1) switchToTab((m_currentTab + 1) % m_docTabsData.size()); }
+void MainWindow::previousTab() { if (m_docTabsData.size() > 1) switchToTab((m_currentTab + m_docTabsData.size() - 1) % m_docTabsData.size()); }
+
+void MainWindow::closeOtherTabs()
+{
+    if (m_currentTab < 0 || m_currentTab >= m_docTabsData.size()) return;
+    const int originalSize = m_docTabsData.size();
+    const int originalKeep = m_currentTab;
+    for (int i = originalSize - 1; i >= 0; --i) {
+        if (i != originalKeep)
+            closeTabAt(i);
+    }
+    if (m_docTabsData.isEmpty()) {
+        newTab();
+    } else {
+        // Depois de remover índices superiores/inferiores, a única aba
+        // conservada é a que ficou; restaurá-la explicitamente se preciso.
+        if (m_currentTab < 0 || m_currentTab >= m_docTabsData.size()) {
+            m_currentTab = -1;
+            switchToTab(0);
+        }
+        updateDocTabsUi();
+    }
+}
+
+void MainWindow::closeAllTabs()
+{
+    for (int i = m_docTabsData.size() - 1; i >= 0; --i)
+        closeTabAt(i);
+    if (m_docTabsData.isEmpty())
+        newTab();
 }
 
 void MainWindow::connectDocumentSignals()
@@ -625,11 +1065,37 @@ void MainWindow::buildCentralWidget()
     m_tipsBar->hide();
 
     m_transformBar = new TransformBar(this);
+    m_transformBar->setObjectName(QStringLiteral("NumericTransformBar"));
     m_transformBar->setI18n(m_i18n);
 
     m_centralStack = new QStackedWidget(this);
     m_centralStack->addWidget(m_startScreen); // page 0: start
     m_centralStack->addWidget(m_canvas);      // page 1: editor
+
+    // Barra de abas de documentos (vários ambientes na mesma janela).
+    m_docTabs = new QTabBar(this);
+    m_docTabs->setObjectName(QStringLiteral("DocumentTabs"));
+    m_docTabs->setDocumentMode(true);
+    m_docTabs->setTabsClosable(true);
+    m_docTabs->setExpanding(false);
+    m_docTabs->setMovable(true);
+    m_docTabs->hide();
+    connect(m_docTabs, &QTabBar::currentChanged, this, &MainWindow::switchToTab);
+    connect(m_docTabs, &QTabBar::tabCloseRequested, this, &MainWindow::closeTabAt);
+    connect(m_docTabs, &QTabBar::tabMoved, this, [this](int from, int to) {
+        if (from < 0 || from >= m_docTabsData.size()
+            || to < 0 || to >= m_docTabsData.size() || from == to)
+            return;
+        m_docTabsData.move(from, to);
+        if (m_currentTab == from) {
+            m_currentTab = to;
+        } else if (from < m_currentTab && to >= m_currentTab) {
+            --m_currentTab;
+        } else if (from > m_currentTab && to <= m_currentTab) {
+            ++m_currentTab;
+        }
+        saveOpenTabs();
+    });
 
     connect(m_startScreen, &StartScreen::createRequested,
             this, &MainWindow::startFromPreset);
@@ -649,8 +1115,11 @@ void MainWindow::buildCentralWidget()
     connect(m_startScreen, &StartScreen::sampleProjectsRequested, this,
             &MainWindow::openSampleProjects);
 
-    connect(m_canvas, &CanvasView::zoomChanged,
-            this, &MainWindow::updateZoomLabel);
+    connect(m_canvas, &CanvasView::zoomChanged, this,
+            [this](double zoom) {
+                m_currentZoom = zoom;
+                updateZoomLabel();
+            });
     connect(m_canvas, &CanvasView::cursorMoved,
             this, &MainWindow::updatePositionLabel);
     connect(m_canvas, &CanvasView::fileDropped,
@@ -663,6 +1132,10 @@ void MainWindow::buildCentralWidget()
             });
     connect(m_canvas, &CanvasView::deleteRequested,
             this, &MainWindow::deleteSelectedLayer);
+    connect(m_canvas, &CanvasView::clearPixelSelectionRequested,
+            this, &MainWindow::clearSelectionPixels);
+    connect(m_canvas, &CanvasView::pasteRequested,
+            this, &MainWindow::pasteFromClipboard);
     connect(m_transformBar, &TransformBar::transformEdited,
             this, &MainWindow::onTransformEdited);
 
@@ -689,6 +1162,16 @@ void MainWindow::buildCentralWidget()
                 if (m_textBehindSubjectAction)
                     m_textBehindSubjectAction->setEnabled(false);
                 const Layer* selected = m_document ? m_document->findLayer(id) : nullptr;
+                if (selected) {
+                    // O inspetor contextual vive no split superior e não esconde
+                    // as Camadas (split inferior), então pode alternar sozinho.
+                    if (selected->type() == LayerType::Text && m_textDock && m_textDock->isVisible())
+                        m_textDock->raise();
+                    else if (selected->type() == LayerType::Shape && m_shapeDock && m_shapeDock->isVisible())
+                        m_shapeDock->raise();
+                    else if (selected->type() == LayerType::Image && m_imageDock && m_imageDock->isVisible())
+                        m_imageDock->raise();
+                }
                 const bool imageSelected = selected && selected->type() == LayerType::Image;
                 if (m_removeBgAiAction) m_removeBgAiAction->setEnabled(imageSelected);
                 if (m_removeBgAiQuickAction) m_removeBgAiQuickAction->setEnabled(imageSelected);
@@ -697,10 +1180,10 @@ void MainWindow::buildCentralWidget()
                 for (QAction* act : m_adjustmentActions) {
                     if (act) act->setEnabled(imageSelected);
                 }
-                if (m_transformBar) {
+                if (m_transformBar)
                     m_transformBar->setLayer(*m_document, id);
-                    m_transformBar->setVisible(id.isNull() == false);
-                }
+                updateTransformBarVisibility();
+                updateResponsiveLayout();
                 if (m_selectSubjectAction) m_selectSubjectAction->setEnabled(imageSelected);
                 if (m_mockupAction) m_mockupAction->setEnabled(imageSelected);
                 bool canMergeDown = false;
@@ -806,8 +1289,6 @@ void MainWindow::buildCentralWidget()
                     m_history->execute(std::make_unique<SetLayerTextBoxCommand>(
                         *m_document, id, oldValue, newValue));
             });
-    connect(m_canvas, &CanvasView::deleteRequested,
-            this, &MainWindow::deleteSelectedLayer);
     connect(m_canvas, &CanvasView::statusMessageRequested, this,
             [this](const QString& message) {
                 statusBar()->showMessage(message, 3000);
@@ -816,6 +1297,7 @@ void MainWindow::buildCentralWidget()
             [this](CanvasTool tool) {
                 if (m_toolOptionsBarWidget)
                     m_toolOptionsBarWidget->setCurrentTool(tool);
+                updateTransformBarVisibility();
                 updateResponsiveLayout();
                 // Trocar de ferramenta NÃO deve mexer no zoom do canvas
                 // (era um dos comportamentos mais confusos do app).
@@ -924,6 +1406,7 @@ void MainWindow::buildCentralWidget()
     auto* centralHostLayout = new QVBoxLayout(centralHost);
     centralHostLayout->setContentsMargins(0, 0, 0, 0);
     centralHostLayout->setSpacing(0);
+    centralHostLayout->addWidget(m_docTabs);
     centralHostLayout->addWidget(m_tipsBar);
     centralHostLayout->addWidget(m_centralStack, 1);
     setCentralWidget(centralHost);
@@ -1061,13 +1544,13 @@ void MainWindow::buildLayersDock()
                                    m_imageDock, m_historyDock,
                                    m_navigatorDock, m_swatchesDock);
 
-    // Build one explicit tab group for all right-side panels.  Tabifying each
-    // dock against the same anchor avoids Qt creating a second tab row when
-    // some panels start hidden.
-    tabifyDockWidget(m_layersDock, m_textDock);
-    tabifyDockWidget(m_layersDock, m_shapeDock);
-    tabifyDockWidget(m_layersDock, m_imageDock);
+    // Divide o painel direito verticalmente: Inspetores contextuais em cima
+    // (Texto / Forma / Imagem) e Camadas + Histórico sempre visíveis embaixo.
+    splitDockWidget(m_textDock, m_layersDock, Qt::Vertical);
+    tabifyDockWidget(m_textDock, m_shapeDock);
+    tabifyDockWidget(m_textDock, m_imageDock);
     tabifyDockWidget(m_layersDock, m_historyDock);
+    resizeDocks({m_textDock, m_layersDock}, {340, 260}, Qt::Vertical);
     setTabPosition(Qt::RightDockWidgetArea, QTabWidget::North);
 
     // Tabs de dock: scroll buttons + elide (tooltips nativos do Qt cobrem titulo truncado)
@@ -1167,17 +1650,29 @@ void MainWindow::buildActions()
     m_actions->createActions(m_i18n);
 
     m_newAction = m_actions->newAction;
+    m_newFromClipboardAction = m_actions->newFromClipboardAction;
+    m_duplicateDocumentAction = m_actions->duplicateDocumentAction;
     m_openAction = m_actions->openAction;
     m_saveAction = m_actions->saveAction;
     m_saveAsAction = m_actions->saveAsAction;
     m_importAction = m_actions->importAction;
     m_exportAction = m_actions->exportAction;
     m_quitAction = m_actions->quitAction;
+    m_revealInFolderAction = m_actions->revealInFolderAction;
+    m_copyPathAction = m_actions->copyPathAction;
     m_undoAction = m_actions->undoAction;
     m_redoAction = m_actions->redoAction;
     m_zoomInAction = m_actions->zoomInAction;
     m_zoomOutAction = m_actions->zoomOutAction;
     m_zoomFitAction = m_actions->zoomFitAction;
+    m_zoomToSelectionAction = m_actions->zoomToSelectionAction;
+    m_newTabAction = m_actions->newTabAction;
+    m_openInNewTabAction = m_actions->openInNewTabAction;
+    m_closeTabAction = m_actions->closeTabAction;
+    m_nextTabAction = m_actions->nextTabAction;
+    m_previousTabAction = m_actions->previousTabAction;
+    m_closeOtherTabsAction = m_actions->closeOtherTabsAction;
+    m_closeAllTabsAction = m_actions->closeAllTabsAction;
     m_toggleGridAction = m_actions->toggleGridAction;
     m_toggleRulersAction = m_actions->toggleRulersAction;
     m_toggleGuidesAction = m_actions->toggleGuidesAction;
@@ -1218,6 +1713,7 @@ void MainWindow::buildActions()
     m_alignCenterYAction = m_actions->alignCenterYAction;
     m_alignBottomAction = m_actions->alignBottomAction;
     m_alignCenterBothAction = m_actions->alignCenterBothAction;
+    m_centerOnCanvasAction = m_actions->centerOnCanvasAction;
     m_distributeHAction = m_actions->distributeHAction;
     m_distributeVAction = m_actions->distributeVAction;
     m_groupAction = m_actions->groupAction;
@@ -1243,10 +1739,12 @@ void MainWindow::buildActions()
     m_strokeSelectionAction = m_actions->strokeSelectionAction;
     m_clearSelectionAction = m_actions->clearSelectionAction;
     m_copyAction = m_actions->copyAction;
+    m_copyCanvasImageAction = m_actions->copyCanvasImageAction;
     m_cutAction = m_actions->cutAction;
     m_pasteAction = m_actions->pasteAction;
     m_pasteIntoAction = m_actions->pasteIntoAction;
     m_canvasSizeAction = m_actions->canvasSizeAction;
+    m_trimCanvasAction = m_actions->trimCanvasAction;
     m_rotateCanvasCwAction = m_actions->rotateCanvasCwAction;
     m_rotateCanvasCcwAction = m_actions->rotateCanvasCcwAction;
     m_rotateCanvas180Action = m_actions->rotateCanvas180Action;
@@ -1308,6 +1806,8 @@ void MainWindow::connectActionSignals()
 {
     // --- Arquivo ---
     connect(m_newAction, &QAction::triggered, this, &MainWindow::newDocument);
+    connect(m_newFromClipboardAction, &QAction::triggered, this, &MainWindow::newDocumentFromClipboard);
+    connect(m_duplicateDocumentAction, &QAction::triggered, this, &MainWindow::duplicateDocument);
     connect(m_openAction, &QAction::triggered, this, &MainWindow::openDocument);
     connect(m_actions->sampleProjectsAction, &QAction::triggered, this, &MainWindow::openSampleProjects);
     connect(m_saveAction, &QAction::triggered, this, &MainWindow::saveDocument);
@@ -1316,6 +1816,8 @@ void MainWindow::connectActionSignals()
     connect(m_exportAction, &QAction::triggered, this, &MainWindow::exportImage);
     connect(m_actions->exportDocumentPngAction, &QAction::triggered,
             this, &MainWindow::quickExportDocumentPng);
+    connect(m_actions->exportSocialPackageAction, &QAction::triggered,
+            this, &MainWindow::exportSocialPackage);
     connect(m_actions->quickExportLayerPngAction, &QAction::triggered,
             this, &MainWindow::quickExportSelectedLayerPng);
     connect(m_actions->batchAction, &QAction::triggered, this, &MainWindow::openBatchDialog);
@@ -1335,6 +1837,8 @@ void MainWindow::connectActionSignals()
     connect(m_actions->backgroundsAction, &QAction::triggered,
             this, &MainWindow::openPackBrowser);
     connect(m_quitAction, &QAction::triggered, this, &MainWindow::close);
+    connect(m_revealInFolderAction, &QAction::triggered, this, &MainWindow::revealCurrentInFolder);
+    connect(m_copyPathAction, &QAction::triggered, this, &MainWindow::copyCurrentPath);
 
     // --- Edição & Histórico ---
     connect(m_undoAction, &QAction::triggered, this, [this] { if (m_history) m_history->undo(); });
@@ -1366,11 +1870,21 @@ void MainWindow::connectActionSignals()
     connect(m_zoomInAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->zoomIn(); });
     connect(m_zoomOutAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->zoomOut(); });
     connect(m_zoomFitAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->fitToViewport(); });
+    connect(m_zoomToSelectionAction, &QAction::triggered, this, &MainWindow::zoomToSelection);
+    connect(m_newTabAction, &QAction::triggered, this, &MainWindow::newTab);
+    connect(m_openInNewTabAction, &QAction::triggered, this, &MainWindow::openInNewTab);
+    connect(m_closeTabAction, &QAction::triggered, this, &MainWindow::closeCurrentTab);
+    connect(m_nextTabAction, &QAction::triggered, this, &MainWindow::nextTab);
+    connect(m_previousTabAction, &QAction::triggered, this, &MainWindow::previousTab);
+    connect(m_closeOtherTabsAction, &QAction::triggered, this, &MainWindow::closeOtherTabs);
+    connect(m_closeAllTabsAction, &QAction::triggered, this, &MainWindow::closeAllTabs);
     connect(m_toggleGridAction, &QAction::triggered, this, [this](bool checked) {
         if (m_canvas) m_canvas->setShowGrid(checked);
+        if (m_settings) m_settings->setShowGridByDefault(checked);
     });
     connect(m_toggleSnapAction, &QAction::triggered, this, [this](bool checked) {
         if (m_canvas) m_canvas->setSnapToGrid(checked);
+        if (m_settings) m_settings->setSnapToGridByDefault(checked);
     });
     connect(m_toggleRulersAction, &QAction::triggered, this, [this](bool checked) {
         if (m_canvas) m_canvas->setShowRulers(checked);
@@ -1519,6 +2033,7 @@ void MainWindow::connectActionSignals()
     connect(m_alignCenterYAction, &QAction::triggered, this, [this] { alignSelectedLayer(AlignTarget::CenterY); });
     connect(m_alignBottomAction, &QAction::triggered, this, [this] { alignSelectedLayer(AlignTarget::Bottom); });
     connect(m_alignCenterBothAction, &QAction::triggered, this, [this] { alignSelectedLayer(AlignTarget::CenterBoth); });
+    connect(m_centerOnCanvasAction, &QAction::triggered, this, &MainWindow::centerSelectedLayerOnCanvas);
     connect(m_distributeHAction, &QAction::triggered, this, &MainWindow::distributeHorizontally);
     connect(m_distributeVAction, &QAction::triggered, this, &MainWindow::distributeVertically);
 
@@ -1595,6 +2110,10 @@ void MainWindow::connectActionSignals()
                                  : QColor(17, 17, 17);
         fillSelectionWithColor(color);
     });
+    if (m_actions->contentAwareFillAction) {
+        connect(m_actions->contentAwareFillAction, &QAction::triggered,
+                this, &MainWindow::contentAwareFillSelection);
+    }
     connect(m_strokeSelectionAction, &QAction::triggered, this, [this] {
         if (!m_document || m_document->pixelSelection().isNull())
             return;
@@ -1616,12 +2135,14 @@ void MainWindow::connectActionSignals()
     connect(m_clearSelectionAction, &QAction::triggered, this,
             &MainWindow::clearSelectionPixels);
     connect(m_copyAction, &QAction::triggered, this, &MainWindow::copySelectedLayers);
+    connect(m_copyCanvasImageAction, &QAction::triggered, this, &MainWindow::copyCanvasAsImage);
     connect(m_cutAction, &QAction::triggered, this, &MainWindow::cutSelectedLayer);
     connect(m_pasteAction, &QAction::triggered, this, &MainWindow::pasteFromClipboard);
     connect(m_pasteIntoAction, &QAction::triggered, this, &MainWindow::pasteIntoSelection);
     connect(m_actions->imageSizeAction, &QAction::triggered,
             this, &MainWindow::openImageSizeDialog);
     connect(m_canvasSizeAction, &QAction::triggered, this, &MainWindow::openCanvasSizeDialog);
+    connect(m_trimCanvasAction, &QAction::triggered, this, &MainWindow::trimCanvasToContent);
     connect(m_rotateCanvasCwAction, &QAction::triggered, this, [this] { rotateCanvas(90.0); });
     connect(m_rotateCanvasCcwAction, &QAction::triggered, this, [this] { rotateCanvas(-90.0); });
     connect(m_rotateCanvas180Action, &QAction::triggered, this, [this] { rotateCanvas(180.0); });
@@ -1762,6 +2283,15 @@ void MainWindow::connectActionSignals()
             m_canvas->removeBackgroundAiQuick(m_selectedId);
     });
 
+    if (m_actions->simpleWorkspaceAction) {
+        connect(m_actions->simpleWorkspaceAction, &QAction::triggered,
+                this, &MainWindow::applySimpleWorkspace);
+    }
+    if (m_actions->accessibilityCheckAction) {
+        connect(m_actions->accessibilityCheckAction, &QAction::triggered,
+                this, &MainWindow::checkAccessibility);
+    }
+
     // Modo avançado: alterna a exposição das ferramentas profissionais.
     connect(m_toggleAdvancedModeAction, &QAction::triggered, this, [this](bool on) {
         if (m_settings)
@@ -1772,6 +2302,15 @@ void MainWindow::connectActionSignals()
 
     connect(m_layerCompsAction, &QAction::triggered, this, &MainWindow::openLayerComps);
     connect(m_webSlicesAction, &QAction::triggered, this, &MainWindow::openWebSlices);
+
+    if (m_actions->documentCheckpointAction) {
+        connect(m_actions->documentCheckpointAction, &QAction::triggered,
+                this, &MainWindow::createDocumentCheckpoint);
+    }
+    if (m_actions->restoreCheckpointAction) {
+        connect(m_actions->restoreCheckpointAction, &QAction::triggered,
+                this, &MainWindow::restoreDocumentCheckpoint);
+    }
 
     // Ajustes (Image ▸ Adjustments): um tipo por ação, na mesma ordem do
     // dialogo.
@@ -1866,7 +2405,7 @@ void MainWindow::buildToolBars()
 
     // Agrupadas em 9 slots consolidados estilo Photoshop / Illustrator com suporte
     // a menu flyout via clique longo ou botão direito e triângulo indicador no canto.
-    auto populateTools = [this](QToolBar* bar) {
+    auto populateTools = [this](QToolBar* bar, bool registerShortcuts) {
         auto addSlot = [bar](const QList<QAction*>& actions) {
             auto* btn = new ToolSlotButton(actions, bar);
             btn->setIconSize(bar->iconSize());
@@ -1900,9 +2439,14 @@ void MainWindow::buildToolBars()
         addSlot({m_addTextAction});
 
         // Slot 8: Formas Geométricas (R, O, L)
-        addSlot({m_addRectAction, m_addRoundedRectAction, m_addEllipseAction,
-                 m_addLineAction, m_addArrowRightAction, m_addArrowCurvedAction,
-                 m_addStarAction, m_addBadgeAction, m_addSpeechBubbleAction, m_addHeartAction});
+        QList<QAction*> shapeActions{m_addRectAction, m_addRoundedRectAction, m_addEllipseAction,
+                                     m_addLineAction, m_addArrowRightAction, m_addArrowCurvedAction,
+                                     m_addStarAction, m_addBadgeAction, m_addSpeechBubbleAction, m_addHeartAction};
+        for (QAction* act : m_addNewShapeActions) {
+            if (act)
+                shapeActions.append(act);
+        }
+        addSlot(shapeActions);
 
         bar->addSeparator();
 
@@ -1910,13 +2454,15 @@ void MainWindow::buildToolBars()
         addSlot({m_toolEyedropperAction});
 
         // Atalhos de ciclo de ferramentas (Photoshop style: Shift+M, Shift+B, Shift+J, Shift+P)
-        new QShortcut(QKeySequence(QStringLiteral("Shift+M")), this, [slot2] { slot2->cycleNextAction(); });
-        new QShortcut(QKeySequence(QStringLiteral("Shift+B")), this, [slot4] { slot4->cycleNextAction(); });
-        new QShortcut(QKeySequence(QStringLiteral("Shift+J")), this, [slot5] { slot5->cycleNextAction(); });
-        new QShortcut(QKeySequence(QStringLiteral("Shift+P")), this, [slot6] { slot6->cycleNextAction(); });
+        if (registerShortcuts) {
+            new QShortcut(QKeySequence(QStringLiteral("Shift+M")), this, [slot2] { slot2->cycleNextAction(); });
+            new QShortcut(QKeySequence(QStringLiteral("Shift+B")), this, [slot4] { slot4->cycleNextAction(); });
+            new QShortcut(QKeySequence(QStringLiteral("Shift+J")), this, [slot5] { slot5->cycleNextAction(); });
+            new QShortcut(QKeySequence(QStringLiteral("Shift+P")), this, [slot6] { slot6->cycleNextAction(); });
+        }
     };
 
-    populateTools(m_toolsBar);
+    populateTools(m_toolsBar, true);
 
     // Barra Superior de Ações Rápidas (Novo, Abrir, Salvar, Exportar, Desfazer, Zoom, Grade)
     m_quickToolBar = new QToolBar(QStringLiteral("QuickAccess"), this);
@@ -1954,7 +2500,7 @@ void MainWindow::buildToolBars()
     m_toolsBarCompact->setOrientation(Qt::Horizontal);
     m_toolsBarCompact->setToolButtonStyle(Qt::ToolButtonIconOnly);
     m_toolsBarCompact->setIconSize(QSize(20, 20));
-    populateTools(m_toolsBarCompact);
+    populateTools(m_toolsBarCompact, false);
     // Linha própria: em 800–1024 px, juntá-la aos atalhos rápidos fazia os
     // últimos botões desaparecerem sem qualquer indicação de overflow.
     addToolBarBreak(Qt::TopToolBarArea);
@@ -1975,7 +2521,8 @@ void MainWindow::buildToolBars()
     m_toolOptionsBarWidget->setI18n(m_i18n);
     m_toolOptionsBar->addWidget(m_toolOptionsBarWidget);
     // Transformação numérica (X/Y/W/H/rotação) da camada selecionada.
-    m_toolOptionsBar->addWidget(m_transformBar);
+    m_transformBarAction = m_toolOptionsBar->addWidget(m_transformBar);
+    m_transformBarAction->setObjectName(QStringLiteral("NumericTransformAction"));
 
     m_quickToolBar->hide();
     m_toolsBar->hide();
@@ -2041,6 +2588,10 @@ void MainWindow::selectLayer(const cc::LayerId& id)
         m_canvas->setSelectedLayer(id);
     if (m_layersPanel)
         m_layersPanel->setSelectedLayer(id);
+    // Chamadas programáticas podem repetir o ID já selecionado; nesse caso o
+    // canvas não emite selectionChanged, mas o contexto ainda precisa sync.
+    updateTransformBarVisibility();
+    updateResponsiveLayout();
 }
 
 void MainWindow::applyToolOptionsCompact(bool compact)
@@ -2084,6 +2635,8 @@ void MainWindow::updateSelectionMenuEnabled()
     // opcional — sem ela, a operação cobre a camada toda, como no PS).
     if (m_fillSelectionAction)
         m_fillSelectionAction->setEnabled(hasImageLayer);
+    if (m_actions && m_actions->contentAwareFillAction)
+        m_actions->contentAwareFillAction->setEnabled(hasSelection && hasImageLayer);
     if (m_clearSelectionAction)
         m_clearSelectionAction->setEnabled(hasImageLayer);
     // Stroke só faz sentido com seleção ativa.
@@ -2095,6 +2648,11 @@ void MainWindow::updateSelectionMenuEnabled()
                           && m_document->findLayer(m_selectedId) != nullptr;
     if (m_copyAction)
         m_copyAction->setEnabled(hasLayer);
+    if (m_zoomToSelectionAction)
+        m_zoomToSelectionAction->setEnabled(m_document
+            && (!m_selectedId.isNull() || !m_document->pixelSelection().isNull()));
+    if (m_copyCanvasImageAction)
+        m_copyCanvasImageAction->setEnabled(m_document != nullptr);
     if (m_cutAction)
         m_cutAction->setEnabled(hasLayer);
     if (m_pasteAction)
@@ -2106,8 +2664,23 @@ void MainWindow::updateSelectionMenuEnabled()
 
 void MainWindow::buildStatusBar()
 {
-    m_zoomLabel = new QLabel(this);
-    m_zoomLabel->setObjectName(QStringLiteral("StatusChip"));
+    m_zoomButton = new QToolButton(this);
+    m_zoomButton->setObjectName(QStringLiteral("ZoomMenuButton"));
+    m_zoomButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_zoomButton->setPopupMode(QToolButton::InstantPopup);
+    m_zoomButton->setCursor(Qt::PointingHandCursor);
+    auto* zoomMenu = new QMenu(m_zoomButton);
+    if (m_zoomFitAction)
+        zoomMenu->addAction(m_zoomFitAction);
+    zoomMenu->addSeparator();
+    for (const int percent : {25, 50, 100, 200, 400}) {
+        QAction* action = zoomMenu->addAction(QStringLiteral("%1%").arg(percent));
+        connect(action, &QAction::triggered, this, [this, percent] {
+            if (m_canvas)
+                m_canvas->zoomTo(static_cast<double>(percent) / 100.0);
+        });
+    }
+    m_zoomButton->setMenu(zoomMenu);
     m_positionLabel = new QLabel(this);
     m_positionLabel->setObjectName(QStringLiteral("StatusChip"));
     m_languageLabel = new QLabel(this);
@@ -2121,7 +2694,7 @@ void MainWindow::buildStatusBar()
     // sistema (idioma, versao). O espaçador separa os dois grupos.
     statusBar()->addPermanentWidget(m_savedStateLabel);
     statusBar()->addPermanentWidget(m_positionLabel);
-    statusBar()->addPermanentWidget(m_zoomLabel);
+    statusBar()->addPermanentWidget(m_zoomButton);
     auto* statusGap = new QLabel(this);
     statusGap->setObjectName(QStringLiteral("StatusGap"));
     statusBar()->addPermanentWidget(statusGap);
@@ -2141,6 +2714,24 @@ void MainWindow::buildStatusBar()
             m_toastLabel->clear();
     });
     statusBar()->insertPermanentWidget(0, m_toastLabel);
+
+    // Progresso de exportação no espaço de estado já existente: indeterminado
+    // porque QImageWriter não expõe bytes codificados. O texto identifica a
+    // fase real; durante a codificação raster o worker mantém a animação viva.
+    m_exportProgressLabel = new QLabel(this);
+    m_exportProgressLabel->setObjectName(QStringLiteral("ExportProgressLabel"));
+    m_exportProgressLabel->hide();
+    statusBar()->insertPermanentWidget(0, m_exportProgressLabel);
+
+    m_exportProgressBar = new QProgressBar(this);
+    m_exportProgressBar->setObjectName(QStringLiteral("ExportProgressBar"));
+    m_exportProgressBar->setRange(0, 0);
+    m_exportProgressBar->setTextVisible(false);
+    m_exportProgressBar->setFixedSize(140, 16);
+    m_exportProgressBar->setToolTip(i18nText("export.progressBusy", "Export in progress"));
+    m_exportProgressBar->hide();
+    statusBar()->insertPermanentWidget(0, m_exportProgressBar);
+
     statusBar()->addPermanentWidget(m_languageLabel);
     statusBar()->addPermanentWidget(m_versionLabel);
 }
@@ -2191,6 +2782,11 @@ void MainWindow::startFromPreset(const NewDocumentSpec& spec)
         return;
 
     auto doc = createDocument(spec);
+    if (!doc) {
+        showToast(i18nText("document.canvasTooLarge",
+                           "Canvas exceeds the 256 MP safety limit."), 4000);
+        return;
+    }
     attachDocument(std::move(doc));
     enterEditor();
     updateWindowTitle();
@@ -2264,9 +2860,52 @@ void MainWindow::newDocument()
         m_autosave->discardRecovery();
     }
     auto doc = createDocument(dialog.spec());
+    if (!doc) {
+        showToast(i18nText("document.canvasTooLarge",
+                           "Canvas exceeds the 256 MP safety limit."), 4000);
+        return;
+    }
     attachDocument(std::move(doc));
     updateWindowTitle();
     enterEditor();
+}
+
+void MainWindow::newDocumentFromClipboard()
+{
+    const QImage image = QGuiApplication::clipboard()
+                             ? QGuiApplication::clipboard()->image()
+                             : QImage();
+    if (image.isNull()) {
+        showToast(i18nText("clipboard.emptyImage", "Clipboard has no image to use."), 3000);
+        return;
+    }
+    if (!ImageLimits::isSupportedSize(image.size())) {
+        showToast(i18nText("clipboard.imageTooLarge",
+                           "Clipboard image exceeds the 256 MP safety limit."), 4000);
+        return;
+    }
+    if (!confirmDiscardUnsavedChanges())
+        return;
+
+    if (m_autosave)
+        m_autosave->discardRecovery();
+
+    auto doc = std::make_unique<Document>(image.width(), image.height());
+    auto layer = std::make_unique<ImageLayer>();
+    layer->name = i18nText("clipboard.newFromImage", "Image from clipboard");
+    layer->assetId = doc->assets().addImage(image);
+    layer->naturalWidth = image.width();
+    layer->naturalHeight = image.height();
+    layer->transform.position = QPointF(image.width() / 2.0, image.height() / 2.0);
+    doc->addLayer(std::move(layer));
+
+    attachDocument(std::move(doc));
+    updateWindowTitle();
+    enterEditor();
+    showToast(i18nText("clipboard.newDocumentCreated",
+                       "New document created from clipboard (%1×%2).")
+                  .arg(image.width()).arg(image.height()),
+              3000);
 }
 
 void MainWindow::importImageViaDialog()
@@ -2277,7 +2916,7 @@ void MainWindow::importImageViaDialog()
         this,
         m_i18n->t("editor", "import.dialog.title"),
         QString(),
-        QStringLiteral("Images (*.png *.jpg *.jpeg *.webp *.bmp *.psd)"));
+        m_i18n->t("editor", "import.dialog.filter"));
     if (!path.isEmpty())
         importImage(path);
 }
@@ -2285,7 +2924,16 @@ void MainWindow::importImageViaDialog()
 void MainWindow::importImage(const QString& filePath)
 {
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    auto result = importImageFromFile(filePath);
+    ImportResult result;
+    try {
+        result = importImageFromFile(filePath);
+    } catch (const std::exception& e) {
+        result.status = ImportStatus::CorruptImage;
+        result.errorMessage = QString::fromUtf8(e.what());
+    } catch (...) {
+        result.status = ImportStatus::CorruptImage;
+        result.errorMessage = QStringLiteral("Unknown image import error.");
+    }
     QGuiApplication::restoreOverrideCursor();
     if (result.status != ImportStatus::Ok) {
         if (!m_i18n)
@@ -2544,6 +3192,29 @@ void MainWindow::alignSelectedLayer(AlignTarget target)
         if (m_canvas)
             m_canvas->update();
     }
+}
+
+void MainWindow::centerSelectedLayerOnCanvas()
+{
+    if (!m_document || m_selectedId.isNull() || !m_history)
+        return;
+    Layer* layer = m_document->findLayer(m_selectedId);
+    if (!layer)
+        return;
+    const QRectF bounds = layer->transform.matrix(layer->contentBounds()).mapRect(layer->contentBounds());
+    const QPointF target(m_document->width() / 2.0, m_document->height() / 2.0);
+    const QPointF delta = target - bounds.center();
+    if (qAbs(delta.x()) < 0.01 && qAbs(delta.y()) < 0.01)
+        return;
+    AffineTransform updated = layer->transform;
+    updated.position += delta;
+    m_history->execute(std::make_unique<SetLayerTransformCommand>(
+        *m_document, m_selectedId, layer->transform, updated));
+    if (m_canvas)
+        m_canvas->update();
+    if (m_docController)
+        m_docController->setModified(true);
+    updateWindowTitle();
 }
 
 void MainWindow::alignMultipleLayers(AlignTarget target)
@@ -2838,10 +3509,75 @@ void MainWindow::startFromTemplate(int templateKind)
     updateWindowTitle();
 }
 
+void MainWindow::exportSocialPackage()
+{
+    if (!m_document)
+        return;
+    if (m_exportInProgress) {
+        showToast(i18nText("export.progressBusy", "Export in progress"));
+        return;
+    }
+
+    const QString chooseTitle = m_i18n
+        ? m_i18n->t("editor", QStringLiteral("socialExport.chooseDirectory"))
+        : QStringLiteral("Choose output directory");
+    const QString outputDirectory = QFileDialog::getExistingDirectory(this, chooseTitle);
+    if (outputDirectory.isEmpty())
+        return;
+
+    QString baseName = QStringLiteral("export");
+    if (!m_currentFilePath.isEmpty())
+        baseName = QFileInfo(m_currentFilePath).completeBaseName();
+    if (baseName.trimmed().isEmpty())
+        baseName = QStringLiteral("export");
+
+    QVector<SocialExportResult> results;
+    QString error;
+    // Função livre explicitamente qualificada: MainWindow tem método homónimo.
+    const bool success = cc::exportSocialPackage(
+        *m_document, outputDirectory, baseName, /*overwrite=*/false, &results, &error);
+
+    int succeeded = 0;
+    QStringList details;
+    for (const SocialExportResult& result : results) {
+        if (result.ok) {
+            ++succeeded;
+        } else if (!result.error.isEmpty()) {
+            details << result.presetId + QStringLiteral(": ") + result.error;
+        }
+    }
+    if (!success && error.isEmpty())
+        error = QStringLiteral("One or more outputs failed.");
+    if (!success && details.isEmpty() && !error.isEmpty())
+        details << error;
+
+    if (m_settings)
+        m_settings->setLastExportDir(outputDirectory);
+    if (succeeded > 0)
+        markExported();
+
+    if (success) {
+        showToast(m_i18n
+            ? m_i18n->t("editor", QStringLiteral("socialExport.done"))
+                  .arg(succeeded).arg(outputDirectory)
+            : QStringLiteral("Social package exported: %1 outputs").arg(succeeded), 4000);
+    } else {
+        QMessageBox::warning(
+            this,
+            m_i18n ? m_i18n->t("editor", QStringLiteral("socialExport.failed"))
+                   : QStringLiteral("Social export failed"),
+            details.join(QLatin1Char('\n')));
+    }
+}
+
 void MainWindow::exportImage()
 {
     if (!m_i18n || !m_document)
         return;
+    if (m_exportInProgress) {
+        showToast(i18nText("export.progressBusy", "Export in progress"));
+        return;
+    }
 
     QUuid selectedLayerId;
     if (m_canvas && !m_canvas->selectedLayers().isEmpty())
@@ -2850,27 +3586,17 @@ void MainWindow::exportImage()
         selectedLayerId = m_layersPanel->selectedLayer();
 
     ExportDialog dialog(m_document, m_i18n, selectedLayerId, this);
+    if (m_lastExportSettings)
+        dialog.setOutputSettings(*m_lastExportSettings);
     if (dialog.exec() != QDialog::Accepted)
         return;
 
     const ExportSettings settings = dialog.settings();
-    QString filter = QStringLiteral("PNG (*.png)");
-    if (settings.format == QLatin1String("jpeg"))
-        filter = QStringLiteral("JPEG (*.jpg *.jpeg)");
-    else if (settings.format == QLatin1String("webp"))
-        filter = QStringLiteral("WebP (*.webp)");
-    else if (settings.format == QLatin1String("pdf"))
-        filter = QStringLiteral("PDF (*.pdf)");
-    else if (settings.format == QLatin1String("svg"))
-        filter = QStringLiteral("SVG (*.svg)");
-
-    QString defaultName = QStringLiteral("export");
-    if (settings.exportSelectedLayerOnly && !settings.selectedLayerId.isNull()) {
-        if (const auto* layer = m_document->findLayer(settings.selectedLayerId)) {
-            if (!layer->name.trimmed().isEmpty())
-                defaultName = layer->name.trimmed();
-        }
-    }
+    m_lastExportSettings = std::make_unique<ExportSettings>(
+        dialog.outputSettingsForReuse());
+    const QString filter = ExportCoordinator::fileFilterForFormat(settings.format);
+    const QString defaultName =
+        ExportCoordinator::defaultExportName(m_document, settings);
 
     QString path = QFileDialog::getSaveFileName(
         this, m_i18n->t("editor", "export.dialog.title"),
@@ -2878,44 +3604,180 @@ void MainWindow::exportImage()
     if (path.isEmpty())
         return;
 
-    const QString suffix = QStringLiteral(".") + settings.format;
-    if (!path.endsWith(suffix, Qt::CaseInsensitive))
-        path += suffix;
+    path = ExportCoordinator::normalizedExportPath(path, settings.format);
+
+    if (settings.format != QLatin1String("pdf")
+        && settings.format != QLatin1String("svg")) {
+        startRasterExport(settings, path);
+        return;
+    }
+
+    // PDF/SVG ainda usam o renderer/documento ao vivo e permanecem síncronos.
+    // O feedback é honesto: actividade indeterminada, sem percentagem fictícia.
+    m_exportInProgress = true;
+    setExportActionsEnabled(false);
+    showExportProgress(i18nText("export.progress.vector", "Creating %1…")
+                       .arg(settings.format.toUpper()));
+    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
 
     QString error;
     bool success = false;
-    {
-        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        if (settings.format == QLatin1String("pdf")) {
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    try {
+        if (settings.format == QLatin1String("pdf"))
             success = exportDocumentToPdf(*m_document, path, settings.scale, &error);
-        } else if (settings.format == QLatin1String("svg")) {
+        else
             success = exportDocumentToSvg(*m_document, path, settings.scale, &error);
-        } else if (settings.exportSelectedLayerOnly && !settings.selectedLayerId.isNull()) {
-            success = exportLayerToImage(*m_document, settings.selectedLayerId, path,
-                                         settings.format, settings.quality,
-                                         settings.scale, &error,
-                                         settings.transparent);
-        } else {
-            success = exportDocumentToImage(*m_document, path, settings.format,
-                                            settings.quality, settings.scale, &error,
-                                            settings.transparent);
-        }
-        QGuiApplication::restoreOverrideCursor();
+    } catch (const std::exception& e) {
+        success = false;
+        error = QString::fromUtf8(e.what());
+    } catch (...) {
+        success = false;
+        error = i18nText("export.error.generic", "The file could not be exported.");
+    }
+    QGuiApplication::restoreOverrideCursor();
+    completeExport(success, path, error);
+}
+
+void MainWindow::setExportActionsEnabled(bool enabled)
+{
+    if (!enabled) {
+        m_exportActionWasEnabled = m_exportAction && m_exportAction->isEnabled();
+        m_quickDocumentActionWasEnabled = m_actions
+            && m_actions->exportDocumentPngAction
+            && m_actions->exportDocumentPngAction->isEnabled();
+        m_quickLayerActionWasEnabled = m_actions
+            && m_actions->quickExportLayerPngAction
+            && m_actions->quickExportLayerPngAction->isEnabled();
     }
 
-    if (!success) {
-        QMessageBox::warning(this,
-                             m_i18n->t("editor", "export.error.title"), error);
+    if (m_exportAction)
+        m_exportAction->setEnabled(enabled && m_exportActionWasEnabled);
+    if (m_actions && m_actions->exportDocumentPngAction) {
+        m_actions->exportDocumentPngAction->setEnabled(
+            enabled && m_quickDocumentActionWasEnabled);
+    }
+    if (m_actions && m_actions->quickExportLayerPngAction) {
+        m_actions->quickExportLayerPngAction->setEnabled(
+            enabled && m_quickLayerActionWasEnabled);
+    }
+}
+
+void MainWindow::showExportProgress(const QString& message)
+{
+    if (m_exportProgressLabel) {
+        m_exportProgressLabel->setText(message);
+        m_exportProgressLabel->setToolTip(message);
+        m_exportProgressLabel->show();
+    }
+    if (m_exportProgressBar) {
+        m_exportProgressBar->setToolTip(message);
+        m_exportProgressBar->show();
+    }
+}
+
+void MainWindow::startRasterExport(
+    const ExportSettings& settings, const QString& path,
+    std::function<void(const QString&)> failureFallback)
+{
+    if (!m_document || m_exportInProgress)
+        return;
+
+    m_exportInProgress = true;
+    setExportActionsEnabled(false);
+    showExportProgress(i18nText("export.progress.rendering", "Compositing layers…"));
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    // Uma única passagem pinta o estado antes da composição potencialmente
+    // pesada. Input fica excluído para não alterar o documento a meio do render.
+    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+
+    QString error;
+    QImage image;
+    const bool keepAlphaForWriter = settings.transparent
+        || settings.format == QLatin1String("jpeg");
+    try {
+        image = settings.exportSelectedLayerOnly
+                && !settings.selectedLayerId.isNull()
+            ? renderLayerForExport(*m_document, settings.selectedLayerId,
+                                   settings.scale, keepAlphaForWriter, &error)
+            : renderDocumentForExport(*m_document, settings.scale,
+                                      keepAlphaForWriter, &error);
+    } catch (const std::exception& e) {
+        error = QString::fromUtf8(e.what());
+    } catch (...) {
+        error = i18nText("export.error.generic", "The file could not be exported.");
+    }
+    QGuiApplication::restoreOverrideCursor();
+
+    if (image.isNull()) {
+        completeExport(false, path, error);
         return;
     }
-    // Confirmação na barra de estado: um popup modal por exportação
-    // interrompe o fluxo de trabalho para informar algo que já é visível
-    // no sistema de ficheiros.
-    statusBar()->showMessage(m_i18n->t("editor", "export.success").arg(path), 4000);
+
+    // A partir daqui o worker só toca em valores copiados: nunca no Document,
+    // no renderer global, em QPixmap ou em widgets. O editor continua utilizável.
+    ExportCoordinator::WritePayload payload;
+    payload.image = image;
+    payload.path = path;
+    payload.format = settings.format;
+    payload.quality = settings.quality;
+    payload.iccProfile = m_document->iccProfile();
+    payload.colorSpace = m_document->colorSpace();
+    // O fallback do quick export serve apenas para falha de ESCRITA. Uma
+    // falha de composição/alocação já foi tratada acima com um erro direto.
+    m_exportFailureFallback = std::move(failureFallback);
+    showExportProgress(i18nText("export.progress.encoding", "Encoding and writing %1…")
+                       .arg(payload.format.toUpper()));
+
+    QPointer<MainWindow> self(this);
+    const bool started = m_exportCoordinator->startWrite(payload,
+        [self](bool success, const QString& outPath, const QString& error) {
+            if (self)
+                self->completeExport(success, outPath, error);
+        });
+    if (!started)
+        completeExport(false, path, i18nText("export.error.startFailed",
+                                             "Could not start the export worker."));
+}
+
+void MainWindow::completeExport(bool success, const QString& path, const QString& error)
+{
+    m_exportInProgress = false;
+    const bool closeAfterExport = m_closeAfterExport;
+    m_closeAfterExport = false;
+    auto failureFallback = std::move(m_exportFailureFallback);
+    m_exportFailureFallback = nullptr;
+    setExportActionsEnabled(true);
+    if (m_exportProgressBar)
+        m_exportProgressBar->hide();
+    if (m_exportProgressLabel)
+        m_exportProgressLabel->hide();
+
+    if (!success) {
+        const QString reason = error.isEmpty()
+            ? i18nText("export.error.generic", "The file could not be exported.")
+            : error;
+        // Se o utilizador pediu para sair, não abrir um novo diálogo de destino
+        // nem fechar após uma falha: o erro fica visível e requer uma decisão.
+        if (failureFallback && !closeAfterExport) {
+            failureFallback(reason);
+            return;
+        }
+        QMessageBox::warning(this, i18nText("export.error.title", "Export failed"), reason);
+        return;
+    }
 
     if (m_settings)
         m_settings->setLastExportDir(QFileInfo(path).absolutePath());
     markExported();
+
+    if (closeAfterExport) {
+        QTimer::singleShot(0, this, &QWidget::close);
+        return;
+    }
+
+    // Confirmação não modal: o progresso desaparece e o destino fica visível.
+    statusBar()->showMessage(i18nText("export.success", "Exported to %1").arg(path), 4000);
 }
 
 void MainWindow::editSelectedLayerInMiniPaint()
@@ -2992,6 +3854,7 @@ void MainWindow::openBatchDialog()
     const QStringList operations = dialog.operations();
     const bool overwrite = dialog.overwriteExisting();
     const QSize resizeSize = dialog.resizeSize();
+    const bool keepAspectRatio = dialog.keepAspectRatio();
     const QByteArray outputFormat = dialog.outputFormat();
     const int outputQuality = dialog.outputQuality();
 
@@ -3004,62 +3867,44 @@ void MainWindow::openBatchDialog()
     progress.setRange(0, files.size());
     progress.setWindowModality(Qt::WindowModal);
 
-    int processed = 0;
-    int succeeded = 0;
-    QStringList errors;
-
-    for (const QString& inputPath : files) {
-        progress.setValue(processed);
-        progress.setLabelText(m_i18n->t("editor", "batch.processing.file").arg(QFileInfo(inputPath).fileName()));
-        QCoreApplication::processEvents();
-
-        if (progress.wasCanceled())
-            break;
-
-        QFileInfo info(inputPath);
-        if (!info.exists()) {
-            errors.append(m_i18n->t("editor", "batch.error.notfound").arg(info.fileName()));
-            ++processed;
-            continue;
-        }
-
-        // Determine output path
-        QFileInfo outInfo(outputDir, info.baseName());
-        QString outPath = outputDir + QDir::separator() + info.baseName();
-
-        // Check if output exists
-        const QString suffix = QString::fromLatin1(outputFormat.isEmpty() ? QByteArray("png") : outputFormat);
-        QFileInfo outFileInfo(outPath + "." + suffix);
-
-        if (outFileInfo.exists() && !overwrite) {
-            errors.append(m_i18n->t("editor", "batch.error.exists").arg(info.fileName()));
-            ++processed;
-            continue;
-        }
-
-        QString error;
-        bool ok = false;
-        {
-            QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-            ok = processBatchFile(inputPath, outPath, operations, resizeSize,
-                                  outputFormat, outputQuality, overwrite);
-            QGuiApplication::restoreOverrideCursor();
-        }
-
-        if (ok) {
-            ++succeeded;
-        } else {
-            errors.append(m_i18n->t("editor", "batch.error.process").arg(info.fileName()).arg(error));
-        }
-        ++processed;
+    BatchJob job;
+    job.files = files;
+    job.outputDir = outputDir;
+    job.operations = operations;
+    job.resizeSize = resizeSize;
+    job.keepAspectRatio = keepAspectRatio;
+    job.outputFormat = outputFormat;
+    job.outputQuality = outputQuality;
+    job.overwrite = overwrite;
+    if (const QString error = BatchCoordinator::validateJob(job); !error.isEmpty()) {
+        qWarning() << "Invalid batch job:" << error;
+        return;
     }
 
-    progress.setValue(processed);
+    const BatchRunSummary result = BatchCoordinator::run(
+        job, m_i18n, [this, &progress](int processed, const QString& currentFile) {
+            progress.setValue(processed);
+            progress.setLabelText(m_i18n->t("editor", "batch.processing.file").arg(currentFile));
+            QCoreApplication::processEvents();
+            return !progress.wasCanceled();
+        });
+    progress.setValue(result.processed);
+    const int processed = result.processed;
+    const int succeeded = result.succeeded;
+    const QStringList errors = result.errors;
 
-    QMessageBox::information(
-        this,
-        m_i18n->t("editor", "batch.done.title"),
-        m_i18n->t("editor", "batch.done.message").arg(succeeded).arg(processed));
+    QMessageBox summary(this);
+    summary.setIcon(errors.isEmpty() ? QMessageBox::Information
+                                     : QMessageBox::Warning);
+    summary.setWindowTitle(m_i18n->t("editor", "batch.done.title"));
+    summary.setText(m_i18n->t("editor", "batch.done.message")
+                    .arg(succeeded).arg(processed));
+    if (!errors.isEmpty()) {
+        summary.setInformativeText(m_i18n->t("editor", "batch.done.errors")
+                                   .arg(errors.size()));
+        summary.setDetailedText(errors.join(QChar('\n')));
+    }
+    summary.exec();
 }
 
 void MainWindow::openWorkspaceLayoutDialog()
@@ -3164,19 +4009,9 @@ void MainWindow::applyPackItem(const QString& resource, const QSize& naturalSize
 
 QString MainWindow::initialExportDir(const QString& suggestedDir) const
 {
-    if (!suggestedDir.isEmpty())
-        return suggestedDir;
-    if (m_settings) {
-        const QString last = m_settings->lastExportDir();
-        if (!last.isEmpty() && QDir(last).exists())
-            return last;
-    }
-    if (!m_currentFilePath.isEmpty()) {
-        const QString dir = QFileInfo(m_currentFilePath).absolutePath();
-        if (QDir(dir).exists())
-            return dir;
-    }
-    return QDir::homePath();
+    return ExportCoordinator::initialExportDir(
+        m_settings ? m_settings->lastExportDir() : QString(),
+        m_currentFilePath, suggestedDir);
 }
 
 void MainWindow::markExported()
@@ -3210,8 +4045,12 @@ void MainWindow::updateOnboarding()
     // painel é passivo (não bloqueia nada), por isso aparece também nos modos
     // automatizados -- excepto o tutorial, que esse é modal.
     const bool shouldShow = isEditorVisible() && !m_onboardingDismissed;
-    if (m_onboardingDock)
+    if (m_onboardingDock) {
+        const bool wasHidden = m_onboardingDock->isHidden();
         m_onboardingDock->setVisible(shouldShow);
+        if (shouldShow && wasHidden && m_onboardingTabified)
+            m_onboardingDock->raise();
+    }
 }
 
 void MainWindow::startOnboardingTour()
@@ -3355,102 +4194,80 @@ void MainWindow::openCommandPalette()
 
 bool MainWindow::processBatchFile(const QString& inputPath, const QString& outputPath,
                                   const QStringList& operations, const QSize& resizeSize,
-                                  const QByteArray& outputFormat, int outputQuality,
-                                  bool overwrite)
+                                  bool keepAspectRatio, const QByteArray& outputFormat,
+                                  int outputQuality, bool overwrite,
+                                  QString* errorMessage)
 {
-    BatchImageOptions options;
-    options.operations = operations;
-    options.resizeSize = resizeSize;
-    options.outputFormat = outputFormat;
-    options.outputQuality = outputQuality;
-    options.overwrite = overwrite;
-    QString error;
-    const bool ok = processBatchImageFile(inputPath, outputPath, options, &error);
-    if (!ok && !error.isEmpty())
-        qWarning() << "Batch processing failed for" << inputPath << ":" << error;
-    return ok;
+    return BatchCoordinator::processFile(inputPath, outputPath, operations, resizeSize,
+                                         keepAspectRatio, outputFormat, outputQuality,
+                                         overwrite, errorMessage);
 }
 
 void MainWindow::quickExportDocumentPng()
 {
     if (!m_document)
         return;
+    if (m_exportInProgress) {
+        showToast(i18nText("export.progressBusy", "Export in progress"));
+        return;
+    }
 
-    // Caminho rápido de um passo para o caso mais comum (PNG do documento
-    // inteiro): um único diálogo de ficheiro, qualidade fixa e confirmação
-    // na barra de estado -- sem o diálogo de exportação completo.
     QString defaultName = QStringLiteral("document");
     if (!m_currentFilePath.isEmpty())
         defaultName = QFileInfo(m_currentFilePath).completeBaseName();
-    defaultName.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]")), QStringLiteral("_"));
+    defaultName = ExportCoordinator::sanitizeFileStem(defaultName, QStringLiteral("document"));
 
     const QString exportDir = initialExportDir();
+    const QString directPath = QDir(exportDir).filePath(
+        defaultName + QStringLiteral(".png"));
 
-    // 1 clique: se a pasta lembrada ainda existe e o ficheiro ainda nao
-    // foi escrito, exporta directamente. Para outro destino, o
-    // utilizador usa o dialogo completo (Ctrl+E).
-    const QString directPath = QDir(exportDir).filePath(defaultName + QStringLiteral(".png"));
+    const ExportSettings settings = ExportCoordinator::quickPngSettings();
+
+    // Um clique quando o destino ainda não existe. Se a escrita falhar, o
+    // callback volta ao diálogo como antes, mas sem bloquear a codificação.
     if (!QFileInfo::exists(directPath)) {
-        QString directError;
-        bool directOk = false;
-        {
-            QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-            directOk = exportDocumentToImage(*m_document, directPath,
-                                             QStringLiteral("png"), 95, 1.0,
-                                             &directError, true);
-            QGuiApplication::restoreOverrideCursor();
-        }
-        if (directOk) {
-            if (m_settings)
-                m_settings->setLastExportDir(QFileInfo(directPath).absolutePath());
-            markExported();
-            showToast(i18nText("export.savedTo", "Saved to %1").arg(directPath), 6000);
-            return;
-        }
-        qWarning() << "Quick export directo falhou:" << directError;
+        startRasterExport(settings, directPath,
+                          [this](const QString& error) {
+            qWarning() << "Quick export directo falhou:" << error;
+            quickExportDocumentPngViaDialog();
+        });
+        return;
     }
 
-    const QString defaultPath = QDir(exportDir).filePath(defaultName + QStringLiteral(".png"));
+    quickExportDocumentPngViaDialog();
+}
+
+void MainWindow::quickExportDocumentPngViaDialog()
+{
+    if (!m_document || m_exportInProgress)
+        return;
+
+    QString defaultName = QStringLiteral("document");
+    if (!m_currentFilePath.isEmpty())
+        defaultName = QFileInfo(m_currentFilePath).completeBaseName();
+    defaultName = ExportCoordinator::sanitizeFileStem(defaultName, QStringLiteral("document"));
+    const QString defaultPath = QDir(initialExportDir()).filePath(
+        defaultName + QStringLiteral(".png"));
     const QString path = QFileDialog::getSaveFileName(
         this,
-        m_i18n ? m_i18n->t("editor", "export.quickPng") : QStringLiteral("Save PNG Copy"),
-        defaultPath,
-        QStringLiteral("PNG (*.png)"));
-
+        m_i18n ? m_i18n->t("editor", "export.quickPng")
+               : QStringLiteral("Save PNG Copy"),
+        defaultPath, QStringLiteral("PNG (*.png)"));
     if (path.isEmpty())
         return;
 
-    QString error;
-    bool success = false;
-    {
-        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        success = exportDocumentToImage(*m_document, path, QStringLiteral("png"),
-                                        95, 1.0, &error, true);
-        QGuiApplication::restoreOverrideCursor();
-    }
-
-    if (!success) {
-        QMessageBox::warning(
-            this,
-            m_i18n ? m_i18n->t("editor", "export.error.title") : QStringLiteral("Export failed"),
-            error);
-        return;
-    }
-
-    statusBar()->showMessage(
-        m_i18n ? m_i18n->t("editor", "export.success").arg(path)
-               : QStringLiteral("Exported to %1").arg(path),
-        4000);
-
-    if (m_settings)
-        m_settings->setLastExportDir(QFileInfo(path).absolutePath());
-    markExported();
+    const ExportSettings settings = ExportCoordinator::quickPngSettings();
+    startRasterExport(settings, withPngSuffix(path));
 }
 
 void MainWindow::quickExportLayerPng(const LayerId& id)
 {
     if (!m_document || id.isNull())
         return;
+    if (m_exportInProgress) {
+        showToast(i18nText("export.progressBusy", "Export in progress"));
+        return;
+    }
 
     const auto* layer = m_document->findLayer(id);
     if (!layer)
@@ -3459,41 +4276,19 @@ void MainWindow::quickExportLayerPng(const LayerId& id)
     QString defaultName = layer->name.trimmed();
     if (defaultName.isEmpty())
         defaultName = QStringLiteral("layer");
-    // Sanitize filename
-    defaultName.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|]")), QStringLiteral("_"));
-
-    const QString exportDir = initialExportDir();
-
-    const QString defaultPath = QDir(exportDir).filePath(defaultName + QStringLiteral(".png"));
-
+    defaultName = ExportCoordinator::sanitizeFileStem(defaultName, QStringLiteral("layer"));
+    const QString defaultPath = QDir(initialExportDir()).filePath(
+        defaultName + QStringLiteral(".png"));
     const QString path = QFileDialog::getSaveFileName(
         this,
-        m_i18n ? m_i18n->t("common", "panel.quickExportPng") : QStringLiteral("Quick Export as PNG"),
-        defaultPath,
-        QStringLiteral("PNG (*.png)"));
-
+        m_i18n ? m_i18n->t("common", "panel.quickExportPng")
+               : QStringLiteral("Quick Export as PNG"),
+        defaultPath, QStringLiteral("PNG (*.png)"));
     if (path.isEmpty())
         return;
 
-    QString error;
-    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const bool success = exportLayerToImage(*m_document, id, path,
-                                            QStringLiteral("png"), 95, 1.0, &error);
-    QGuiApplication::restoreOverrideCursor();
-    if (!success) {
-        QMessageBox::warning(this,
-                             m_i18n ? m_i18n->t("editor", "export.error.title") : QStringLiteral("Export failed"),
-                             error);
-        return;
-    }
-
-    statusBar()->showMessage(
-        m_i18n ? m_i18n->t("editor", "export.success").arg(path) : QStringLiteral("Exported to %1").arg(path),
-        4000);
-
-    if (m_settings)
-        m_settings->setLastExportDir(QFileInfo(path).absolutePath());
-    markExported();
+    const ExportSettings settings = ExportCoordinator::quickPngSettings(true, id);
+    startRasterExport(settings, withPngSuffix(path));
 }
 
 void MainWindow::flipLayer(bool horizontal)
@@ -3520,6 +4315,11 @@ void MainWindow::openImageSizeDialog()
     const ImageResizeOptions options = dialog.options();
     if (options.size == QSize(m_document->width(), m_document->height()))
         return;
+    if (!ImageLimits::isSupportedSize(options.size)) {
+        showToast(i18nText("document.canvasTooLarge",
+                           "Canvas exceeds the 256 MP safety limit."), 4000);
+        return;
+    }
     auto command = std::make_unique<ResizeImageCommand>(*m_document, options);
     auto* raw = command.get();
     m_history->execute(std::move(command));
@@ -3657,11 +4457,55 @@ void MainWindow::openCanvasSizeDialog()
     const int newH = heightSpin->value();
     if (newW == m_document->width() && newH == m_document->height())
         return;
+    if (!ImageLimits::isSupportedSize(QSize(newW, newH))) {
+        showToast(i18nText("document.canvasTooLarge",
+                           "Canvas exceeds the 256 MP safety limit."), 4000);
+        return;
+    }
     const QPointF anchor = anchorCombo->currentData().toPointF();
     const QPointF offset((newW - m_document->width()) * anchor.x(),
                          (newH - m_document->height()) * anchor.y());
     m_history->execute(std::make_unique<ResizeCanvasCommand>(
         *m_document, newW, newH, offset));
+}
+
+void MainWindow::trimCanvasToContent()
+{
+    if (!m_document)
+        return;
+
+    QString error;
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    const QImage composite = renderDocumentForExport(*m_document, 1.0, true, &error);
+    QGuiApplication::restoreOverrideCursor();
+    if (composite.isNull()) {
+        showToast(error.isEmpty()
+                      ? i18nText("canvas.trim.failed", "Could not analyze the document content.")
+                      : error,
+                  5000);
+        return;
+    }
+
+    const QRect content = ImageProcessing::findAlphaContentBounds(composite);
+    if (!content.isValid()) {
+        showToast(i18nText("canvas.trim.noContent", "There is no visible content to trim to."));
+        return;
+    }
+    if (content == composite.rect()) {
+        showToast(i18nText("canvas.trim.unchanged", "The canvas already fits its content."));
+        return;
+    }
+
+    const QPointF offset(-content.x(), -content.y());
+    if (m_history) {
+        m_history->execute(std::make_unique<ResizeCanvasCommand>(
+            *m_document, content.width(), content.height(), offset,
+            QStringLiteral("canvas.trim")));
+    } else {
+        m_document->setCanvasSize(content.width(), content.height(), offset);
+    }
+    showToast(i18nText("canvas.trim.success", "Canvas trimmed to %1 × %2")
+                  .arg(content.width()).arg(content.height()));
 }
 
 void MainWindow::rotateCanvas(double degrees)
@@ -3673,20 +4517,70 @@ void MainWindow::rotateCanvas(double degrees)
 
 void MainWindow::deleteSelectedLayer()
 {
-    if (m_selectedId.isNull() || !m_document || !m_history) {
+    if (!m_document || !m_history) {
+        if (m_i18n)
+            statusBar()->showMessage(m_i18n->t("editor", "hints.selectLayerFirst"), 3000);
+        return;
+    }
+
+    QList<LayerId> targets = m_canvas ? m_canvas->selectedLayers() : QList<LayerId>{};
+    if (targets.isEmpty() && !m_selectedId.isNull())
+        targets.append(m_selectedId);
+
+    if (targets.isEmpty()) {
         // Nada selecionado: em silêncio a tecla Delete parece avariada.
         if (m_i18n)
             statusBar()->showMessage(m_i18n->t("editor", "hints.selectLayerFirst"), 3000);
         return;
     }
-    if (LayerOperations::deleteLayer(*m_document, m_history.get(), m_selectedId)) {
-        m_canvas->clearSelection();
-        showUndoToast(i18nText("layer.deletedToast", "Layer deleted"));
-    } else {
-        if (!m_document->findLayer(m_selectedId)) {
-            m_selectedId = LayerId();
-            m_canvas->clearSelection();
+
+    if (targets.size() == 1) {
+        const LayerId targetId = targets.first();
+        if (LayerOperations::deleteLayer(*m_document, m_history.get(), targetId)) {
+            if (m_canvas)
+                m_canvas->clearSelection();
+            showUndoToast(i18nText("layer.deletedToast", "Layer deleted"));
+        } else {
+            if (!m_document->findLayer(targetId)) {
+                m_selectedId = LayerId();
+                if (m_canvas)
+                    m_canvas->clearSelection();
+            }
         }
+        return;
+    }
+
+    QSet<LayerId> targetSet;
+    for (const LayerId& id : targets) {
+        if (!id.isNull())
+            targetSet.insert(id);
+    }
+
+    auto compound = std::make_unique<CompoundCommand>(QStringLiteral("layer.removeMultiple"));
+    QSet<LayerId> seen;
+    for (const LayerId& id : targets) {
+        if (id.isNull() || seen.contains(id))
+            continue;
+        seen.insert(id);
+        if (!m_document->findLayer(id) || m_document->effectiveLocks(id).all)
+            continue;
+        // Skip descendants whose ancestor group is already being deleted.
+        bool ancestorSelected = false;
+        for (GroupLayer* p = m_document->parentOf(id); p != nullptr; p = m_document->parentOf(p->id())) {
+            if (targetSet.contains(p->id())) {
+                ancestorSelected = true;
+                break;
+            }
+        }
+        if (!ancestorSelected)
+            compound->addCommand(std::make_unique<RemoveLayerCommand>(*m_document, id));
+    }
+
+    if (!compound->isEmpty()) {
+        m_history->execute(std::move(compound));
+        if (m_canvas)
+            m_canvas->clearSelection();
+        showUndoToast(i18nText("layer.deletedToast", "Layer deleted"));
     }
 }
 
@@ -3753,9 +4647,19 @@ bool MainWindow::saveDocument()
                                  error);
         return false;
     }
+    if (m_history)
+        m_history->markClean();   // emits stateChanged; novo checkpoint limpo
     m_modified = false;
+    if (m_currentTab >= 0 && m_currentTab < m_docTabsData.size()) {
+        DocumentTab& tab = m_docTabsData[m_currentTab];
+        tab.filePath = m_currentFilePath;
+        tab.title = QFileInfo(m_currentFilePath).fileName();
+        tab.modified = false;
+    }
     if (m_autosave)
         m_autosave->discardRecovery();
+    // Snapshot de sessão separado do projeto original recém-guardado.
+    saveCurrentTabToSlot();
     updateWindowTitle();
     return true;
 }
@@ -3789,10 +4693,19 @@ bool MainWindow::saveDocumentAs()
     }
     m_currentFilePath = path;
     m_modified = false;
+    if (m_history)
+        m_history->markClean();
+    if (m_currentTab >= 0 && m_currentTab < m_docTabsData.size()) {
+        DocumentTab& tab = m_docTabsData[m_currentTab];
+        tab.filePath = path;
+        tab.title = QFileInfo(path).fileName();
+        tab.modified = false;
+    }
     if (m_autosave) {
         m_autosave->discardRecovery();
         m_autosave->setSourcePath(path);
     }
+    saveCurrentTabToSlot();
     updateWindowTitle();
     return true;
 }
@@ -3811,17 +4724,97 @@ void MainWindow::openDocument()
     openFromPath(path);
 }
 
+void MainWindow::duplicateDocument()
+{
+    if (!m_document)
+        return;
+
+    // Serializa para um ficheiro temporário e volta a carregar: a cópia usa o
+    // mesmo caminho de validação do save/load normal, sem um deep-copy paralelo.
+    QTemporaryFile temp(QDir::tempPath() + QStringLiteral("/CreatorCanvas-duplicate-XXXXXX.creatorcanvas"));
+    if (!temp.open()) {
+        showToast(i18nText("document.duplicateFailed", "Could not duplicate the document."), 4000);
+        return;
+    }
+    temp.close();
+    QString error;
+    if (!cc::saveDocument(*m_document, temp.fileName(), &error)) {
+        showToast(error.isEmpty() ? i18nText("document.duplicateFailed", "Could not duplicate the document.") : error, 4000);
+        return;
+    }
+    auto copy = cc::loadDocument(temp.fileName(), &error);
+    if (!copy) {
+        showToast(error.isEmpty() ? i18nText("document.duplicateFailed", "Could not duplicate the document.") : error, 4000);
+        return;
+    }
+
+    if (m_autosave)
+        m_autosave->discardRecovery();
+    attachDocument(std::move(copy));
+    updateWindowTitle();
+    enterEditor();
+    showToast(i18nText("document.duplicated", "Document duplicated as an unsaved copy."), 3000);
+}
+
+void MainWindow::revealCurrentInFolder()
+{
+    QString targetDir;
+    if (!m_currentFilePath.isEmpty())
+        targetDir = QFileInfo(m_currentFilePath).absolutePath();
+    else if (m_settings) {
+        const QString last = m_settings->lastExportDir();
+        if (!last.isEmpty() && QDir(last).exists())
+            targetDir = last;
+    }
+    if (targetDir.isEmpty())
+        targetDir = QDir::homePath();
+
+    if (QDesktopServices::openUrl(QUrl::fromLocalFile(targetDir)))
+        showToast(i18nText("file.revealed", "Opened folder: %1").arg(targetDir), 2500);
+    else
+        showToast(i18nText("file.revealFailed", "Could not open the folder."), 3500);
+}
+
+void MainWindow::copyCurrentPath()
+{
+    QString path = m_currentFilePath;
+    if (path.isEmpty() && m_settings)
+        path = m_settings->lastExportDir();
+    if (path.isEmpty())
+        path = QDir::homePath();
+
+    if (QGuiApplication::clipboard())
+        QGuiApplication::clipboard()->setText(QDir::toNativeSeparators(path));
+    showToast(i18nText("file.pathCopied", "Copied path: %1").arg(path), 2500);
+}
+
 void MainWindow::openSampleProjects()
 {
-    QString examplesDir = QDir(QCoreApplication::applicationDirPath() + QStringLiteral("/../exemplos_projetos")).canonicalPath();
-    if (examplesDir.isEmpty() || !QDir(examplesDir).exists()) {
-        examplesDir = QStringLiteral("/home/theking1x/creatorcanvas/exemplos_projetos");
+    const QString appDir = QCoreApplication::applicationDirPath();
+    QStringList candidates;
+    const QString configuredDir = qEnvironmentVariable("CC_SAMPLE_PROJECTS_DIR");
+    if (!configuredDir.isEmpty())
+        candidates << configuredDir;
+    candidates << QDir(appDir + QStringLiteral("/../exemplos_projetos")).canonicalPath()
+               << QDir(appDir + QStringLiteral("/exemplos_projetos")).canonicalPath()
+               << QDir(appDir + QStringLiteral("/../share/creatorcanvas/exemplos_projetos")).canonicalPath()
+               << QDir::current().filePath(QStringLiteral("exemplos_projetos"));
+
+    QString examplesDir;
+    for (const QString& candidate : candidates) {
+        if (!candidate.isEmpty() && QDir(candidate).exists()) {
+            examplesDir = QDir(candidate).absolutePath();
+            break;
+        }
     }
+    if (examplesDir.isEmpty())
+        examplesDir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+
+    const QString title = m_i18n
+        ? m_i18n->t("editor", QStringLiteral("sampleProjects.title"))
+        : QStringLiteral("Open sample project");
     const QString path = QFileDialog::getOpenFileName(
-        this,
-        QStringLiteral("Abrir Projeto de Exemplo / Prática"),
-        examplesDir,
-        QStringLiteral("CreatorCanvas (*.creatorcanvas)"));
+        this, title, examplesDir, QStringLiteral("CreatorCanvas (*.creatorcanvas)"));
     if (path.isEmpty())
         return;
     openFromPath(path);
@@ -3852,6 +4845,61 @@ bool MainWindow::confirmDiscardUnsavedChanges()
     if (box.clickedButton() == saveButton)
         return saveDocument();
     return box.clickedButton() == discardButton;
+}
+
+bool MainWindow::confirmDiscardAllUnsavedChanges(bool* discardUnsaved)
+{
+    if (discardUnsaved)
+        *discardUnsaved = false;
+    if (m_suppressStartupInteractions || !m_i18n)
+        return true;
+
+    bool inactiveModified = false;
+    for (int i = 0; i < m_docTabsData.size(); ++i) {
+        if (i != m_currentTab && m_docTabsData[i].modified) {
+            inactiveModified = true;
+            break;
+        }
+    }
+    if (!m_modified && !inactiveModified)
+        return true;
+
+    QMessageBox box(this);
+    box.setWindowTitle(m_i18n->t("common", "dialog.unsaved.title"));
+    box.setText(m_i18n->t("common", "dialog.unsaved.body"));
+    QAbstractButton* saveButton =
+        box.addButton(m_i18n->t("common", "dialog.unsaved.save"),
+                      QMessageBox::AcceptRole);
+    QAbstractButton* discardButton =
+        box.addButton(m_i18n->t("common", "dialog.unsaved.discard"),
+                      QMessageBox::DestructiveRole);
+    box.addButton(QMessageBox::Cancel);
+    box.exec();
+
+    if (box.clickedButton() != saveButton && box.clickedButton() != discardButton)
+        return false;
+    if (box.clickedButton() == discardButton) {
+        if (discardUnsaved) *discardUnsaved = true;
+        return true;
+    }
+
+    // Guardar todas as abas modificadas, não só a actualmente carregada.
+    if (m_modified && !saveDocument())
+        return false;
+
+    QVector<int> targets;
+    for (int i = 0; i < m_docTabsData.size(); ++i) {
+        if (i != m_currentTab && m_docTabsData[i].modified)
+            targets.push_back(i);
+    }
+    for (int target : targets) {
+        if (target < 0 || target >= m_docTabsData.size() || target == m_currentTab)
+            continue;
+        switchToTab(target);
+        if (m_modified && !saveDocument())
+            return false;
+    }
+    return true;
 }
 
 void MainWindow::checkForRecoveryFile()
@@ -3946,6 +4994,66 @@ void MainWindow::onTransformEdited(const LayerId& id, AffineTransform oldTransfo
         m_docController->setModified(true);
 }
 
+void MainWindow::checkAccessibility()
+{
+    if (!m_document) return;
+    const QVector<AccessibilityFinding> findings = cc::checkAccessibility(*m_document);
+    const QString title = m_i18n
+        ? m_i18n->t("editor", QStringLiteral("accessibility.title"))
+        : QStringLiteral("Accessibility check");
+    if (findings.isEmpty()) {
+        const QString message = m_i18n
+            ? m_i18n->t("editor", QStringLiteral("accessibility.ok"))
+            : QStringLiteral("No basic accessibility issues found.");
+        QMessageBox::information(this, title, message);
+        return;
+    }
+
+    QStringList lines;
+    for (const AccessibilityFinding& finding : findings) {
+        QString message = m_i18n
+            ? m_i18n->t("editor", finding.messageKey)
+            : finding.messageKey;
+        if (!finding.detail.isEmpty())
+            message = message.arg(finding.detail);
+        lines << QStringLiteral("%1 — %2").arg(finding.layerName, message);
+    }
+    const QString summary = m_i18n
+        ? m_i18n->t("editor", QStringLiteral("accessibility.summary")).arg(findings.size())
+        : QStringLiteral("%1 finding(s)").arg(findings.size());
+    QMessageBox::warning(this, title, summary + QStringLiteral("\n\n") + lines.join(QLatin1Char('\n')));
+}
+
+void MainWindow::applySimpleWorkspace()
+{
+    if (m_settings)
+        m_settings->setAdvancedModeEnabled(false);
+    m_advancedMode = false;
+    if (m_toggleAdvancedModeAction)
+        m_toggleAdvancedModeAction->setChecked(false);
+
+    // Workspace leve: canvas + layers + image inspector; extras só sob pedido.
+    if (m_layersDock) m_layersDock->show();
+    if (m_imageDock) m_imageDock->show();
+    if (m_textDock) m_textDock->hide();
+    if (m_shapeDock) m_shapeDock->hide();
+    if (m_historyDock) m_historyDock->hide();
+    if (m_navigatorDock) m_navigatorDock->hide();
+    if (m_swatchesDock) m_swatchesDock->hide();
+
+    if (m_toggleLayersDockAction) m_toggleLayersDockAction->setChecked(true);
+    if (m_toggleImageDockAction) m_toggleImageDockAction->setChecked(true);
+    if (m_toggleTextDockAction) m_toggleTextDockAction->setChecked(false);
+    if (m_toggleShapeDockAction) m_toggleShapeDockAction->setChecked(false);
+    if (m_toggleHistoryAction) m_toggleHistoryAction->setChecked(false);
+    if (m_toggleNavigatorAction) m_toggleNavigatorAction->setChecked(false);
+    if (m_toggleSwatchesAction) m_toggleSwatchesAction->setChecked(false);
+    if (m_toggleToolsBarAction) m_toggleToolsBarAction->setChecked(true);
+    if (m_toggleRightPanelAction) m_toggleRightPanelAction->setChecked(true);
+
+    applyAdvancedMode();
+}
+
 void MainWindow::applyAdvancedMode()
 {
     // Ponto único onde as features profissionais se ligam ao modo.
@@ -4000,6 +5108,71 @@ void MainWindow::openRefineEdge()
         m_canvas->update();
 }
 
+void MainWindow::createDocumentCheckpoint()
+{
+    if (!m_document || !m_history) return;
+    const QString title = m_i18n
+        ? m_i18n->t("editor", QStringLiteral("checkpoint.createTitle"))
+        : QStringLiteral("Create document checkpoint");
+    bool nameOk = false;
+    QString name = QInputDialog::getText(
+        this, title,
+        m_i18n ? m_i18n->t("editor", QStringLiteral("checkpoint.name"))
+               : QStringLiteral("Checkpoint name:"),
+        QLineEdit::Normal, QStringLiteral("Checkpoint"), &nameOk);
+    if (!nameOk) return; // cancelled
+    name = name.trimmed();
+    if (name.isEmpty()) name = QStringLiteral("Checkpoint");
+
+    auto command = std::make_unique<CreateDocumentVersionCommand>(*m_document, name);
+    auto* raw = command.get();
+    m_history->execute(std::move(command));
+    if (raw->createdId().isNull()) {
+        showToast(m_i18n ? m_i18n->t("editor", QStringLiteral("checkpoint.createFailed"))
+                         : QStringLiteral("Could not create checkpoint."), 4000);
+        return;
+    }
+    showToast(m_i18n ? m_i18n->t("editor", QStringLiteral("checkpoint.created")).arg(name)
+                     : QStringLiteral("Checkpoint created: %1").arg(name), 3000);
+}
+
+void MainWindow::restoreDocumentCheckpoint()
+{
+    if (!m_document || !m_history) return;
+    const std::vector<Document::DocumentVersion> versions = m_document->documentVersions();
+    if (versions.empty()) {
+        showToast(m_i18n ? m_i18n->t("editor", QStringLiteral("checkpoint.none"))
+                         : QStringLiteral("No checkpoints yet."), 3000);
+        return;
+    }
+
+    QStringList labels;
+    for (const Document::DocumentVersion& version : versions) {
+        QString label = version.name.trimmed().isEmpty()
+            ? QStringLiteral("Checkpoint") : version.name;
+        if (version.createdAt.isValid())
+            label += QStringLiteral(" — ") + version.createdAt.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+        labels << label;
+    }
+
+    bool ok = false;
+    const QString selected = QInputDialog::getItem(
+        this,
+        m_i18n ? m_i18n->t("editor", QStringLiteral("checkpoint.restoreTitle"))
+               : QStringLiteral("Restore checkpoint"),
+        m_i18n ? m_i18n->t("editor", QStringLiteral("checkpoint.choose"))
+               : QStringLiteral("Choose checkpoint:"),
+        labels, labels.size() - 1, false, &ok);
+    if (!ok || selected.isEmpty()) return;
+    const int index = labels.indexOf(selected);
+    if (index < 0 || index >= static_cast<int>(versions.size())) return;
+
+    m_history->execute(std::make_unique<RestoreDocumentVersionCommand>(
+        *m_document, versions[static_cast<size_t>(index)].id));
+    showToast(m_i18n ? m_i18n->t("editor", QStringLiteral("checkpoint.restored")).arg(versions[static_cast<size_t>(index)].name)
+                     : QStringLiteral("Checkpoint restored."), 3000);
+}
+
 void MainWindow::openLayerComps()
 {
     if (!m_document)
@@ -4047,10 +5220,58 @@ void MainWindow::openAdjustments(cc::AdjustmentType type)
     }
 }
 
+void MainWindow::zoomToSelection()
+{
+    if (!m_canvas || !m_document)
+        return;
+
+    QRectF target;
+    if (!m_selectedId.isNull()) {
+        if (const Layer* layer = m_document->findLayer(m_selectedId))
+            target = layer->transform.matrix(layer->contentBounds()).mapRect(layer->contentBounds());
+    }
+    if (target.isEmpty()) {
+        const QImage selection = m_document->pixelSelection();
+        if (!selection.isNull()) {
+            int minX = selection.width(), minY = selection.height(), maxX = -1, maxY = -1;
+            for (int y = 0; y < selection.height(); ++y) {
+                for (int x = 0; x < selection.width(); ++x) {
+                    if (qAlpha(selection.pixel(x, y)) > 0) {
+                        minX = qMin(minX, x); maxX = qMax(maxX, x);
+                        minY = qMin(minY, y); maxY = qMax(maxY, y);
+                    }
+                }
+            }
+            if (maxX >= 0) {
+                const QRectF local(minX, minY, maxX - minX + 1, maxY - minY + 1);
+                if (m_document->pixelSelectionSpace() == SelectionSpace::Document)
+                    target = local;
+                else if (const Layer* layer = m_document->findLayer(m_selectedId))
+                    target = layer->transform.matrix(local).mapRect(local);
+            }
+        }
+    }
+    if (target.isEmpty())
+        target = QRectF(0, 0, m_document->width(), m_document->height());
+
+    const double zx = m_canvas->width() / target.width();
+    const double zy = m_canvas->height() / target.height();
+    const double zoom = qBound(0.1, qMin(zx, zy) * 0.9, 32.0);
+    m_canvas->zoomTo(zoom);
+    m_canvas->centerOn(target.center());
+}
+
 void MainWindow::openSettings()
 {
-    SettingsDialog dialog(m_i18n, m_settings, this);
-    dialog.exec();
+    // Uma única janela não modal: o utilizador pode aplicar, observar o
+    // editor e continuar a ajustar sem repetir Abrir → OK → Abrir.
+    if (!m_settingsDialog) {
+        m_settingsDialog = new SettingsDialog(m_i18n, m_settings, this);
+        m_settingsDialog->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    m_settingsDialog->show();
+    m_settingsDialog->raise();
+    m_settingsDialog->activateWindow();
 }
 
 void MainWindow::showToast(const QString& text, int msec)
@@ -4116,11 +5337,14 @@ void MainWindow::updateWindowTitle()
 
 void MainWindow::updateZoomLabel()
 {
-    if (!m_i18n || !m_zoomLabel)
+    if (!m_i18n || !m_zoomButton)
         return;
-    m_zoomLabel->setText(m_i18n->t("common", "statusbar.zoom")
+    m_zoomButton->setText(m_i18n->t("common", "statusbar.zoom")
                              .arg(QString::number(m_currentZoom * 100.0,
-                                                  'f', 0)));
+                                                  'f', 0))
+                         + QStringLiteral(" ▾"));
+    m_zoomButton->setToolTip(m_i18n->t("common", "statusbar.zoomOptionsTooltip"));
+    m_zoomButton->setAccessibleName(m_i18n->t("common", "statusbar.zoomOptions"));
 }
 
 void MainWindow::updatePositionLabel(const QPointF& documentPos)
@@ -4219,6 +5443,8 @@ void MainWindow::retranslateUi()
 
     if (m_toolOptionsBarWidget)
         m_toolOptionsBarWidget->retranslateUi();
+    if (m_transformBar)
+        m_transformBar->setI18n(m_i18n);
 
     // As dicas de iniciante vivem fora do sistema de tradução dos docks.
     showBeginnerTipsBar();

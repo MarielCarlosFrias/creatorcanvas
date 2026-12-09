@@ -26,11 +26,15 @@ public:
 
     /// Retorna os arquivos selecionados para processamento.
     QStringList inputFiles() const;
+    /// Adiciona caminhos sem duplicados (partilhado pelo picker e por testes).
+    void addInputFiles(const QStringList& files);
     /// Retorna o diretório de saída selecionado.
     QString outputDirectory() const;
     /// Retorna as operações selecionadas.
     QStringList operations() const;
     QSize resizeSize() const;
+    /// true preserva a proporção; false força as dimensões introduzidas.
+    bool keepAspectRatio() const;
     QByteArray outputFormat() const;
     int outputQuality() const;
     /// Retorna se deve sobrescrever arquivos existentes.
@@ -50,7 +54,9 @@ private:
     QStringList m_operations;
     bool m_overwriteExisting = false;
     QSize m_resizeSize;
-    QByteArray m_outputFormat = "png";
+    bool m_keepAspectRatio = true;
+    /// Vazio preserva PNG/JPEG/WebP; outros formatos usam PNG como fallback.
+    QByteArray m_outputFormat;
     int m_outputQuality = -1;
 
     // UI widgets
@@ -58,6 +64,11 @@ private:
     QLineEdit* m_outputEdit = nullptr;
     QCheckBox* m_resizeCheck = nullptr;
     QLineEdit* m_resizeEdit = nullptr;
+    QCheckBox* m_keepAspectCheck = nullptr;
+    QCheckBox* m_rotateCheck = nullptr;
+    QComboBox* m_rotateCombo = nullptr;
+    QCheckBox* m_flipHorizontalCheck = nullptr;
+    QCheckBox* m_flipVerticalCheck = nullptr;
     QCheckBox* m_formatCheck = nullptr;
     QComboBox* m_formatCombo = nullptr;
     QCheckBox* m_qualityCheck = nullptr;

@@ -163,12 +163,10 @@ void SmartFilterDialog::buildUi()
 
     auto* rightColumn = new QVBoxLayout;
     m_previewLabel = new QLabel(this);
-    m_previewLabel->setObjectName(QStringLiteral("smartFilterPreview"));
+    m_previewLabel->setObjectName(QStringLiteral("CanvasPreviewFrame"));
     m_previewLabel->setMinimumSize(260, 220);
     m_previewLabel->setAlignment(Qt::AlignCenter);
     m_previewLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    m_previewLabel->setStyleSheet(QStringLiteral(
-        "background-color: #202227; border: 1px solid #2b303c; border-radius: 6px;"));
     rightColumn->addWidget(m_previewLabel, 1);
     content->addLayout(rightColumn, 1);
     layout->addLayout(content, 1);

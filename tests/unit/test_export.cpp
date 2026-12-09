@@ -10,6 +10,8 @@
 #include <QtTest>
 #include <QXmlStreamReader>
 
+#include <limits>
+
 using namespace cc;
 
 class TestExport final : public QObject
@@ -36,6 +38,97 @@ private slots:
         QCOMPARE(loaded.width(), 100);
         QCOMPARE(loaded.height(), 100);
         QCOMPARE(loaded.pixelColor(50, 50), QColor(200, 30, 30));
+    }
+
+    void renderedImageCanBeWrittenSeparately()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Document doc(20, 10);
+        auto bg = std::make_unique<BackgroundLayer>();
+        bg->fill = QColor(12, 120, 230);
+        QVERIFY(doc.addLayer(std::move(bg)));
+
+        QString error;
+        const QImage rendered = renderDocumentForExport(doc, 2.0, true, &error);
+        QVERIFY2(!rendered.isNull(), qPrintable(error));
+        QCOMPARE(rendered.size(), QSize(40, 20));
+
+        const QString path = dir.filePath(QStringLiteral("separate.png"));
+        QVERIFY2(writeExportedImage(rendered, path, QStringLiteral("png"), 95,
+                                    doc.iccProfile(), doc.colorSpace(), &error),
+                 qPrintable(error));
+        const QImage loaded(path);
+        QCOMPARE(loaded.size(), rendered.size());
+        QCOMPARE(loaded.pixelColor(20, 10), QColor(12, 120, 230));
+    }
+
+    void failedEncodingKeepsPreviousFileUntouched()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("existing.img"));
+        const QByteArray original("previous-file-content");
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(original), original.size());
+        }
+
+        QImage image(8, 8, QImage::Format_ARGB32);
+        image.fill(Qt::red);
+        QString error;
+        QVERIFY(!writeExportedImage(image, path, QStringLiteral("not-a-format"),
+                                    90, {}, ColorSpace::sRGB, &error));
+        QVERIFY(!error.isEmpty());
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), original);
+    }
+
+    void malformedProfileFailureKeepsPreviousFileUntouched()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("profile.png"));
+        const QByteArray original("previous-png-content");
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(original), original.size());
+        }
+
+        Document doc(16, 16);
+        doc.setIccProfile(QByteArrayLiteral("not-an-icc-profile"));
+        QString error;
+        QVERIFY(!exportDocumentToImage(doc, path, QStringLiteral("png"),
+                                       95, 1.0, &error));
+        QVERIFY(error.contains(QStringLiteral("colour profile"), Qt::CaseInsensitive));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), original);
+    }
+
+    void failedSliceEncodingKeepsPreviousFileUntouched()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("slice.img"));
+        const QByteArray original("previous-slice-content");
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(original), original.size());
+        }
+
+        Document doc(16, 16);
+        QString error;
+        QVERIFY(!exportSliceToImage(doc, QRectF(0, 0, 8, 8), path,
+                                    QStringLiteral("not-a-format"), 90, 1.0, &error));
+        QVERIFY(!error.isEmpty());
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), original);
     }
 
     void exportScaleMultipliesSize()
@@ -106,6 +199,90 @@ private slots:
         QVERIFY(!exportDocumentToImage(doc, QString(), QStringLiteral("png"),
                                        95, 1.0, &error));
         QVERIFY(!error.isEmpty());
+    }
+
+    void invalidScalesAreRejectedBeforeRendering()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Document doc(20, 10);
+        auto layer = std::make_unique<ImageLayer>();
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+        const QString pdfPath = dir.filePath(QStringLiteral("invalid.pdf"));
+        const QString imagePath = dir.filePath(QStringLiteral("invalid.png"));
+
+        for (const double scale : {std::numeric_limits<double>::quiet_NaN(),
+                                   std::numeric_limits<double>::infinity(),
+                                   -std::numeric_limits<double>::infinity(),
+                                   0.0, -1.0,
+                                   std::numeric_limits<double>::max()}) {
+            QString error;
+            QVERIFY(renderDocumentForExport(doc, scale, true, &error).isNull());
+            QVERIFY(!error.isEmpty());
+            error.clear();
+            QVERIFY(renderLayerForExport(doc, layerId, scale, true, &error).isNull());
+            QVERIFY(!error.isEmpty());
+            error.clear();
+            QVERIFY(!exportSliceToImage(doc, QRectF(0, 0, 8, 8), imagePath,
+                                        QStringLiteral("png"), 90, scale, &error));
+            QVERIFY(!error.isEmpty());
+            error.clear();
+            QVERIFY(!exportDocumentToPdf(doc, pdfPath, scale, &error));
+            QVERIFY(!error.isEmpty());
+            QVERIFY(!QFileInfo::exists(pdfPath));
+        }
+    }
+
+    void excessiveDimensionsAreRejectedBeforeAllocation()
+    {
+        Document doc(100000, 100000);
+        QString error;
+        QVERIFY(renderDocumentForExport(doc, 1.0, true, &error).isNull());
+        QVERIFY(error.contains(QStringLiteral("256 MP"), Qt::CaseInsensitive));
+    }
+
+    void invalidScaleKeepsPreviousFileUntouched()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("existing.png"));
+        const QByteArray original("previous-content");
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(original), original.size());
+        }
+
+        Document doc(16, 16);
+        QString error;
+        QVERIFY(!exportDocumentToImage(doc, path, QStringLiteral("png"), 90,
+                                       std::numeric_limits<double>::quiet_NaN(),
+                                       &error));
+        QVERIFY(!error.isEmpty());
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), original);
+    }
+
+    void invalidSliceGeometryIsRejected()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Document doc(16, 16);
+        const QString path = dir.filePath(QStringLiteral("slice.png"));
+        const QRectF invalidOrigin(std::numeric_limits<double>::quiet_NaN(),
+                                   0.0, 8.0, 8.0);
+        const QRectF negativeWidth(0.0, 0.0, -8.0, 8.0);
+        const QRectF infiniteHeight(0.0, 0.0, 8.0,
+                                    std::numeric_limits<double>::infinity());
+        for (const QRectF& rect : {invalidOrigin, negativeWidth, infiniteHeight}) {
+            QString error;
+            QVERIFY(!exportSliceToImage(doc, rect, path, QStringLiteral("png"),
+                                        90, 1.0, &error));
+            QVERIFY(!error.isEmpty());
+            QVERIFY(!QFileInfo::exists(path));
+        }
     }
 
     void exportsPdf()
@@ -262,6 +439,39 @@ private slots:
         QVERIFY(!xml.hasError());
         QVERIFY(foundImage);
     }
+
+    void exportsSocialPackageWithIndependentOutputs()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Document doc(32, 32);
+        auto background = std::make_unique<BackgroundLayer>();
+        background->fill = Qt::red;
+        QVERIFY(doc.addLayer(std::move(background)));
+
+        QVector<SocialExportResult> results;
+        QString error;
+        QVERIFY(cc::exportSocialPackage(doc, dir.path(), QStringLiteral("My Project"),
+                                        false, &results, &error));
+        QCOMPARE(results.size(), socialExportPresets().size());
+        QVERIFY(!results.isEmpty());
+        const QVector<SocialExportPreset> presets = socialExportPresets();
+        for (int i = 0; i < results.size(); ++i) {
+            QVERIFY(results.at(i).ok);
+            QVERIFY(QFileInfo::exists(results.at(i).outputPath));
+            const QImage image(results.at(i).outputPath);
+            QVERIFY(!image.isNull());
+            QCOMPARE(image.size(), presets.at(i).size);
+        }
+        // Existing outputs are protected when overwrite=false.
+        QString collisionError;
+        QVector<SocialExportResult> collisionResults;
+        QVERIFY(!cc::exportSocialPackage(doc, dir.path(), QStringLiteral("My Project"),
+                                         false, &collisionResults, &collisionError));
+        QCOMPARE(collisionResults.size(), results.size());
+        QVERIFY(!collisionError.isEmpty());
+    }
+
 };
 
 QTEST_GUILESS_MAIN(TestExport)

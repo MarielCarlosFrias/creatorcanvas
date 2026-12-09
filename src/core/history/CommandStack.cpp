@@ -56,6 +56,12 @@ void CommandStack::dropOldestUndo()
 {
     if (m_undoStack.empty())
         return;
+    if (m_cleanValid) {
+        if (m_cleanIndex <= 0)
+            m_cleanValid = false;
+        else
+            --m_cleanIndex;
+    }
     auto dropped = std::move(m_undoStack.front());
     m_undoStack.erase(m_undoStack.begin());
     std::vector<std::unique_ptr<Command>> vec;
@@ -80,13 +86,19 @@ void CommandStack::execute(std::unique_ptr<Command> command)
 
     const bool wasUndoable = canUndo();
     const bool wasRedoable = canRedo();
+    const int currentBefore = static_cast<int>(m_undoStack.size());
 
     command->redo();
+
+    if (m_cleanValid && m_cleanIndex > currentBefore)
+        m_cleanValid = false;   // checkpoint estava no redo e será descartado
 
     // A continuous edit should not flood the history with intermediate
     // slider values. The existing command keeps its original value and lets
     // the incoming command provide the final value.
     if (!m_undoStack.empty() && m_undoStack.back()->mergeWith(*command)) {
+        if (m_cleanValid && m_cleanIndex == currentBefore)
+            m_cleanValid = false;   // checkpoint salvo foi alterado in-place
         reportOrphanedAssets(std::move(m_redoStack));
         emitStateChanged(wasUndoable, wasRedoable);
         return;
@@ -135,8 +147,11 @@ void CommandStack::redo()
 
 void CommandStack::clear()
 {
-    if (m_undoStack.empty() && m_redoStack.empty())
+    if (m_undoStack.empty() && m_redoStack.empty()) {
+        m_cleanIndex = 0;
+        m_cleanValid = true;
         return;
+    }
 
     const bool wasUndoable = canUndo();
     const bool wasRedoable = canRedo();
@@ -147,6 +162,8 @@ void CommandStack::clear()
     std::move(m_redoStack.begin(), m_redoStack.end(), std::back_inserter(all));
     m_undoStack.clear();
     m_redoStack.clear();
+    m_cleanIndex = 0;
+    m_cleanValid = true;
     reportOrphanedAssets(std::move(all));
 
     emitStateChanged(wasUndoable, wasRedoable);

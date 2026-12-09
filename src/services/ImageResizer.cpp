@@ -1,17 +1,30 @@
 #include "services/ImageResizer.h"
 
+#include "core/image/ImageLimits.h"
+
 #include <QtGlobal>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace cc {
 namespace {
 
 QSize scaledSize(const QSize& size, double scaleX, double scaleY)
 {
-    return QSize(qMax(1, static_cast<int>(std::lround(size.width() * scaleX))),
-                 qMax(1, static_cast<int>(std::lround(size.height() * scaleY))));
+    if (size.width() <= 0 || size.height() <= 0
+        || !std::isfinite(scaleX) || !std::isfinite(scaleY))
+        return {};
+    const double width = std::round(size.width() * scaleX);
+    const double height = std::round(size.height() * scaleY);
+    constexpr double maxDimension = static_cast<double>(std::numeric_limits<int>::max());
+    if (!std::isfinite(width) || !std::isfinite(height)
+        || width > maxDimension || height > maxDimension)
+        return {};
+    const QSize result(qMax(1, static_cast<int>(width)),
+                       qMax(1, static_cast<int>(height)));
+    return ImageLimits::isSupportedSize(result) ? result : QSize();
 }
 
 double cubicWeight(double distance)
@@ -67,11 +80,14 @@ QImage bicubicColor(const QImage& input, const QSize& targetSize)
                     alpha += qAlpha(pixel) * weight;
                 }
             }
-            const auto channel = [](double value) {
-                return qBound(0, static_cast<int>(std::lround(value)), 255);
+            const auto channel = [](double value, int maxVal) {
+                return qBound(0, static_cast<int>(std::lround(value)), maxVal);
             };
-            destination[x] = qRgba(channel(red), channel(green), channel(blue),
-                                   channel(alpha));
+            const int outAlpha = channel(alpha, 255);
+            destination[x] = qRgba(channel(red, outAlpha),
+                                   channel(green, outAlpha),
+                                   channel(blue, outAlpha),
+                                   outAlpha);
         }
     }
     return outputFormat == QImage::Format_Invalid

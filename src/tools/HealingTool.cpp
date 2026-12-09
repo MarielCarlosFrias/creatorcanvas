@@ -185,8 +185,11 @@ void HealingTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Too
             const QPoint dstLocal = documentToLayerPoint(*ctx.document, *layer, docPos).toPoint();
 
             if (m_mode == Mode::RedEye) {
-                // RedEye: um clique, uma correção — o arrasto não repete.
-                m_isHealing = false;
+                // RedEye: um clique, uma correção — o arrasto não repete, mas mantém m_isHealing
+                // para que mouseRelease faça o commit normalmente.
+                if (ctx.requestUpdate)
+                    ctx.requestUpdate();
+                return;
             } else {
                 // Restore only the previous patch, not the entire bitmap.
                 if (m_lastHealRect.isValid() && !m_strokeSnapshot.isNull()) {

@@ -36,23 +36,29 @@ void appendBE32(QByteArray& out, std::uint32_t value)
     out.append(static_cast<char>(value & 0xFF));
 }
 
-std::uint32_t crc32Update(std::uint32_t crc, const std::uint8_t* data,
-                          std::size_t length)
+const std::array<std::uint32_t, 256>& crcTable()
 {
-    static std::array<std::uint32_t, 256> table{};
-    static bool built = false;
-    if (!built)
-    {
+    // Inicialização estática local é thread-safe desde C++11. A versão
+    // anterior (static bool built) tinha uma data race quando uma exportação
+    // em worker e uma fatia Web na GUI incorporavam ICC em simultâneo.
+    static const std::array<std::uint32_t, 256> table = [] {
+        std::array<std::uint32_t, 256> values{};
         for (std::uint32_t n = 0; n < 256; ++n)
         {
             std::uint32_t c = n;
             for (int k = 0; k < 8; ++k)
                 c = (c & 1U) ? (0xEDB88320U ^ (c >> 1)) : (c >> 1);
-            table[n] = c;
+            values[n] = c;
         }
-        built = true;
-    }
+        return values;
+    }();
+    return table;
+}
 
+std::uint32_t crc32Update(std::uint32_t crc, const std::uint8_t* data,
+                          std::size_t length)
+{
+    const auto& table = crcTable();
     crc ^= 0xFFFFFFFFU;
     for (std::size_t i = 0; i < length; ++i)
         crc = table[(crc ^ data[i]) & 0xFFU] ^ (crc >> 8);
@@ -510,30 +516,35 @@ bool embedIccProfileInWebp(QByteArray& webp, const QByteArray& profile)
     return true;
 }
 
-bool tagImageFileWithProfile(const QString& path, const QString& format,
-                             const QByteArray& profile, ColorSpace space)
+bool tagImageDataWithProfile(QByteArray& bytes, const QString& format,
+                              const QByteArray& profile, ColorSpace space)
 {
     const QByteArray resolved = profile.isEmpty() ? iccProfileFor(space) : profile;
     if (resolved.isEmpty())
         return false;
 
+    const QString normalized = format.trimmed().toLower();
+    const bool isJpeg = normalized == QLatin1String("jpeg")
+                        || normalized == QLatin1String("jpg");
+    if (normalized == QLatin1String("png") && looksLikePng(bytes))
+        return embedIccProfileInPng(bytes, resolved);
+    if (isJpeg && looksLikeJpeg(bytes))
+        return embedIccProfileInJpeg(bytes, resolved);
+    if (normalized == QLatin1String("webp") && looksLikeWebp(bytes))
+        return embedIccProfileInWebp(bytes, resolved);
+    return false;
+}
+
+bool tagImageFileWithProfile(const QString& path, const QString& format,
+                             const QByteArray& profile, ColorSpace space)
+{
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return false;
     QByteArray bytes = file.readAll();
     file.close();
 
-    bool embedded = false;
-    if (format == QLatin1String("png") && looksLikePng(bytes))
-        embedded = embedIccProfileInPng(bytes, resolved);
-    else if (format == QLatin1String("jpeg") && looksLikeJpeg(bytes))
-        embedded = embedIccProfileInJpeg(bytes, resolved);
-    else if (format == QLatin1String("webp") && looksLikeWebp(bytes))
-        embedded = embedIccProfileInWebp(bytes, resolved);
-    else
-        return false;
-
-    if (!embedded)
+    if (!tagImageDataWithProfile(bytes, format, profile, space))
         return false;
 
     // Commit atomically so a short write or a crash cannot destroy the

@@ -174,8 +174,6 @@ private slots:
         QCOMPARE(target.pixelColor(50, 50), QColor(0, 0, 255));
         QCOMPARE(target.pixelColor(10, 10), QColor(255, 0, 0));
     }
-};
-
 
     void numericResizeHelpers()
     {
@@ -192,7 +190,7 @@ private slots:
         mirrored.scaleX = -1.0;
         const AffineTransform keptMirror = numericResize(mirrored, 100, 50, 50, 50);
         QCOMPARE(keptMirror.scaleX, -0.5);
-        QCOMPARE(keptMirror.scaleY, 0.5);
+        QCOMPARE(keptMirror.scaleY, 1.0);
 
         // Sem tamanho intrínseco: nada muda.
         QCOMPARE(numericResize(base, 0, 0, 300, 300), base);
@@ -210,6 +208,7 @@ private slots:
         QCOMPARE(noLock.first, 300.0);
         QCOMPARE(noLock.second, 400.0);
     }
+};
 
 QTEST_GUILESS_MAIN(TestTransform)
 #include "test_transform.moc"

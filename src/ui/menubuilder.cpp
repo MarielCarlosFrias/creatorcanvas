@@ -20,6 +20,8 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     // --- Arquivo ---
     fileMenu = m_menuBar->addMenu(QString());
     fileMenu->addAction(m_actions->newAction);
+    fileMenu->addAction(m_actions->newFromClipboardAction);
+    fileMenu->addAction(m_actions->duplicateDocumentAction);
     fileMenu->addAction(m_actions->openAction);
     openRecentMenu = fileMenu->addMenu(QString());
     fileMenu->addAction(m_actions->saveAction);
@@ -28,9 +30,13 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     fileMenu->addAction(m_actions->importAction);
     fileMenu->addAction(m_actions->exportAction);
     fileMenu->addAction(m_actions->exportDocumentPngAction);
+    fileMenu->addAction(m_actions->exportSocialPackageAction);
     fileMenu->addAction(m_actions->batchAction);
     fileMenu->addAction(m_actions->webSlicesAction);
     fileMenu->addAction(m_actions->workspaceLayoutAction);
+    fileMenu->addSeparator();
+    fileMenu->addAction(m_actions->revealInFolderAction);
+    fileMenu->addAction(m_actions->copyPathAction);
     fileMenu->addSeparator();
     fileMenu->addAction(m_actions->quitAction);
 
@@ -43,8 +49,10 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     editMenu->addAction(m_actions->cutAction);
     editMenu->addAction(m_actions->pasteAction);
     editMenu->addAction(m_actions->pasteIntoAction);
+    editMenu->addAction(m_actions->copyCanvasImageAction);
     editMenu->addSeparator();
     editMenu->addAction(m_actions->fillSelectionAction);
+    editMenu->addAction(m_actions->contentAwareFillAction);
     editMenu->addAction(m_actions->strokeSelectionAction);
     editMenu->addAction(m_actions->clearSelectionAction);
 
@@ -60,6 +68,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     imageMenu->addSeparator();
     imageMenu->addAction(m_actions->imageSizeAction);
     imageMenu->addAction(m_actions->canvasSizeAction);
+    imageMenu->addAction(m_actions->trimCanvasAction);
     rotateCanvasMenu = imageMenu->addMenu(QString());
     rotateCanvasMenu->addAction(m_actions->rotateCanvasCwAction);
     rotateCanvasMenu->addAction(m_actions->rotateCanvasCcwAction);
@@ -155,6 +164,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     alignMenu->addAction(m_actions->alignBottomAction);
     alignMenu->addSeparator();
     alignMenu->addAction(m_actions->alignCenterBothAction);
+    alignMenu->addAction(m_actions->centerOnCanvasAction);
     alignMenu->addSeparator();
     alignMenu->addAction(m_actions->distributeHAction);
     alignMenu->addAction(m_actions->distributeVAction);
@@ -169,6 +179,8 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     layerMenu->addAction(m_actions->flattenAction);
     layerMenu->addSeparator();
     layerMenu->addAction(m_actions->layerCompsAction);
+    layerMenu->addAction(m_actions->documentCheckpointAction);
+    layerMenu->addAction(m_actions->restoreCheckpointAction);
     layerMenu->addSeparator();
     layerMenu->addAction(m_actions->textBehindSubjectAction);
     layerMenu->addSeparator();
@@ -189,6 +201,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     viewMenu->addAction(m_actions->zoomInAction);
     viewMenu->addAction(m_actions->zoomOutAction);
     viewMenu->addAction(m_actions->zoomFitAction);
+    viewMenu->addAction(m_actions->zoomToSelectionAction);
     viewMenu->addSeparator();
     viewMenu->addAction(m_actions->toggleGridAction);
     viewMenu->addAction(m_actions->toggleSnapAction);
@@ -205,8 +218,11 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     safeZoneMenu->addAction(m_actions->safeYouTubeAction);
     safeZoneMenu->addAction(m_actions->safeInstagramAction);
     safeZoneMenu->addAction(m_actions->safeTikTokAction);
+    viewMenu->addSeparator();
+    viewMenu->addAction(m_actions->accessibilityCheckAction);
 
     panelsMenu = viewMenu->addMenu(QString());
+    panelsMenu->addAction(m_actions->simpleWorkspaceAction);
     panelsMenu->addAction(m_actions->toggleToolsBarAction);
     panelsMenu->addAction(m_actions->toggleRightPanelAction);
     panelsMenu->addSeparator();
@@ -243,6 +259,14 @@ void MenuBuilder::buildMenus(I18nService* i18n)
 
     // --- Janela ---
     windowMenu = m_menuBar->addMenu(QStringLiteral("Window"));
+    windowMenu->addSeparator();
+    windowMenu->addAction(m_actions->newTabAction);
+    windowMenu->addAction(m_actions->openInNewTabAction);
+    windowMenu->addAction(m_actions->closeTabAction);
+    windowMenu->addAction(m_actions->nextTabAction);
+    windowMenu->addAction(m_actions->previousTabAction);
+    windowMenu->addAction(m_actions->closeOtherTabsAction);
+    windowMenu->addAction(m_actions->closeAllTabsAction);
     windowMenu->addSeparator();
     windowMenu->addAction(m_actions->toggleAdvancedModeAction);
     windowMenu->addAction(m_actions->toggleLayersDockAction);

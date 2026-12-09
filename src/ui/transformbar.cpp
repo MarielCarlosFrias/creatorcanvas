@@ -57,6 +57,11 @@ TransformBar::TransformBar(QWidget* parent)
     m_wSpin = new QDoubleSpinBox(this);
     m_hSpin = new QDoubleSpinBox(this);
     m_rotSpin = new QDoubleSpinBox(this);
+    m_xSpin->setObjectName(QStringLiteral("TransformX"));
+    m_ySpin->setObjectName(QStringLiteral("TransformY"));
+    m_wSpin->setObjectName(QStringLiteral("TransformWidth"));
+    m_hSpin->setObjectName(QStringLiteral("TransformHeight"));
+    m_rotSpin->setObjectName(QStringLiteral("TransformRotation"));
 
     for (QDoubleSpinBox* s : {m_xSpin, m_ySpin, m_wSpin, m_hSpin, m_rotSpin}) {
         s->setDecimals(1);
@@ -100,6 +105,18 @@ void TransformBar::retranslate()
                                     : QStringLiteral("Proporção travada"));
     m_aspectLock->setText(m_i18n ? m_i18n->t("editor", "transformBar.aspectShort")
                                  : QStringLiteral("🔗"));
+    const auto label = [this](QDoubleSpinBox* spin, const char* key,
+                              const char* fallback) {
+        const QString text = m_i18n ? m_i18n->t("editor", key)
+                                    : QString::fromLatin1(fallback);
+        spin->setToolTip(text);
+        spin->setAccessibleName(text);
+    };
+    label(m_xSpin, "transformBar.x", "X position");
+    label(m_ySpin, "transformBar.y", "Y position");
+    label(m_wSpin, "transformBar.width", "Width");
+    label(m_hSpin, "transformBar.height", "Height");
+    label(m_rotSpin, "transformBar.rotation", "Rotation");
 }
 
 void TransformBar::setLayer(const Document& doc, const LayerId& id)

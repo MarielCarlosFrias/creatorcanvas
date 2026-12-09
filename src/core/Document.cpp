@@ -1,5 +1,7 @@
 #include "Document.h"
 
+#include "core/image/ImageLimits.h"
+#include "core/serialization/ProjectFile.h"
 #include "geometry/LayerTransform.h"
 
 #include <algorithm>
@@ -11,6 +13,8 @@
 #include <QDateTime>
 #include <QDataStream>
 #include <QIODevice>
+#include <QFile>
+#include <QTemporaryDir>
 #include <QTransform>
 #include <QtMath>
 
@@ -44,6 +48,42 @@ QImage selectionInLayerSpace(const Document& document, const Layer& layer,
     return result;
 }
 
+} // namespace
+
+std::unique_ptr<Layer> Document::cloneLayerWithIds(const Layer& src)
+{
+    auto copy = src.deepCopy();
+    std::function<void(const Layer&, Layer&)> copyIds = [&](const Layer& from, Layer& to) {
+        to.m_id = from.id();
+        if (from.type() == LayerType::Group && to.type() == LayerType::Group) {
+            const auto& fromGroup = static_cast<const GroupLayer&>(from);
+            auto& toGroup = static_cast<GroupLayer&>(to);
+            const std::size_t n = std::min(fromGroup.children.size(), toGroup.children.size());
+            for (std::size_t i = 0; i < n; ++i)
+                copyIds(*fromGroup.children[i], *toGroup.children[i]);
+        }
+    };
+    copyIds(src, *copy);
+    return copy;
+}
+
+void Document::normalizeClippedChildren(GroupLayer* group)
+{
+    if (!group)
+        return;
+    bool hasBase = false;
+    for (const auto& child : group->children) {
+        if (!child)
+            continue;
+        if (child->clipped) {
+            if (!hasBase) {
+                child->clipped = false;
+                emit layerPropertyChanged(child->id());
+            }
+        } else if (child->visible) {
+            hasBase = true;
+        }
+    }
 }
 
 Document::Document(int width, int height, int dpi, QObject* parent)
@@ -84,6 +124,8 @@ bool Document::setCanvasSize(int width, int height, const QPointF& layerOffset)
 {
     const int w = qMax(1, width);
     const int h = qMax(1, height);
+    if (!ImageLimits::isSupportedSize(QSize(w, h)))
+        return false;
     if (w == m_width && h == m_height && layerOffset.isNull())
         return false;
 
@@ -291,9 +333,11 @@ std::unique_ptr<Layer> Document::detachLayer(const LayerId& id)
 
 std::unique_ptr<Layer> Document::takeLayer(const LayerId& id)
 {
+    GroupLayer* parent = parentOf(id);
     auto layer = detachLayer(id);
     if (!layer)
         return nullptr;
+    normalizeClippedChildren(parent);
     bumpRevision();
     emit structureChanged();
     return layer;
@@ -316,6 +360,11 @@ QSet<LayerId> Document::referencedAssetIds(bool includeTransient) const
             return; // prévia de mockup: não persiste
         if (layer->type() == LayerType::Image)
             ids.insert(static_cast<const ImageLayer*>(layer)->assetId);
+        if (layer->type() == LayerType::Text) {
+            const auto& tex = static_cast<const TextLayer*>(layer)->effects.texture;
+            if (!tex.assetId.isNull())
+                ids.insert(tex.assetId);
+        }
         if (layer->type() == LayerType::Group)
             for (const auto& child :
                  static_cast<const GroupLayer*>(layer)->children)
@@ -358,6 +407,7 @@ bool Document::reorderLayer(const LayerId& id, GroupLayer* newParent, int newInd
             return false;
     }
 
+    GroupLayer* oldParent = parentOf(id);
     auto moved = detachLayer(id);
     if (!moved)
         return false;
@@ -369,6 +419,9 @@ bool Document::reorderLayer(const LayerId& id, GroupLayer* newParent, int newInd
         newIndex = qBound(0, newIndex, static_cast<int>(children.size()));
     children.insert(children.begin() + newIndex, std::move(moved));
 
+    normalizeClippedChildren(oldParent);
+    if (newParent != oldParent)
+        normalizeClippedChildren(newParent);
     bumpRevision();
     emit structureChanged();
     return true;
@@ -1482,31 +1535,40 @@ void Document::setGuides(std::vector<Guide> guides)
 
 QUuid Document::createDocumentVersion(const QString& name, const QString& description)
 {
+    QTemporaryDir tempDir;
+    if (!tempDir.isValid())
+        return QUuid();
+    const QString snapshotPath = tempDir.filePath(QStringLiteral("checkpoint.creatorcanvas"));
+    QString serializationError;
+    // Reutiliza o round-trip canónico: layers+assets+masks, ICC, seleções,
+    // guides, Layer Comps, Web Slices e metadata são serializados de forma
+    // coerente. Só o histórico de checkpoints em memória não entra no snapshot.
+    if (!saveDocument(*this, snapshotPath, &serializationError))
+        return QUuid();
+
+    QFile snapshotFile(snapshotPath);
+    if (!snapshotFile.open(QIODevice::ReadOnly))
+        return QUuid();
+    QByteArray snapshotData = snapshotFile.readAll();
+    snapshotFile.close();
+    if (snapshotData.isEmpty())
+        return QUuid();
+
     DocumentVersion version;
     version.id = QUuid::createUuid();
-    version.name = name.isEmpty() ? QStringLiteral("Version %1").arg(m_documentVersions.size() + 1) : name;
+    version.name = name.isEmpty()
+        ? QStringLiteral("Version %1").arg(m_documentVersions.size() + 1) : name;
     version.description = description;
     version.createdAt = QDateTime::currentDateTime();
     version.revision = m_revision;
-
-    // Serialize document state to QByteArray snapshot
-    QByteArray snapshotData;
-    QDataStream stream(&snapshotData, QIODevice::WriteOnly);
-    stream.setVersion(QDataStream::Qt_6_0);
-
-    // Serialize document metadata
-    stream << m_width << m_height << m_dpi << static_cast<int>(m_colorSpace);
-
-    // Serialize layer tree recursively
-
-    // Serialize pixel selection
-    stream << m_selection.image();
-
-    // Serialize layer comps
-
-    // Serialize web slices
-
     version.snapshot = snapshotData;
+    if (m_root) {
+        auto cloned = cloneLayerWithIds(*m_root);
+        version.rootSnapshot = std::shared_ptr<GroupLayer>(
+            static_cast<GroupLayer*>(cloned.release()));
+    }
+    version.layerComps = m_layerComps;
+    version.webSlices = m_webSlices;
     m_documentVersions.add(std::move(version));
     return m_documentVersions.back().id;
 }
@@ -1519,39 +1581,44 @@ std::vector<Document::DocumentVersion> Document::documentVersions() const
 bool Document::restoreDocumentVersion(const QUuid& versionId)
 {
     DocumentVersion* version = m_documentVersions.find(versionId);
-    if (!version)
+    if (!version || version->snapshot.isEmpty())
         return false;
 
-    // Restore document metadata from snapshot
-    QDataStream stream(&version->snapshot, QIODevice::ReadOnly);
-    stream.setVersion(QDataStream::Qt_6_0);
-
-    int w, h, dpi, csInt;
-    stream >> w >> h >> dpi >> csInt;
-
-    QImage pixelSelection;
-    stream >> pixelSelection;
-
-    std::vector<LayerComp> layerComps;
-    
-    std::vector<WebSlice> webSlices;
-    
-    // Apply metadata changes
-    if (m_width != w || m_height != h || m_dpi != dpi || static_cast<int>(m_colorSpace) != csInt) {
-        m_width = w;
-        m_height = h;
-        m_dpi = dpi;
-        m_colorSpace = static_cast<ColorSpace>(csInt);
-        bumpRevision();
-        emit structureChanged();
+    QTemporaryDir tempDir;
+    if (!tempDir.isValid())
+        return false;
+    const QString snapshotPath = tempDir.filePath(QStringLiteral("checkpoint.creatorcanvas"));
+    QFile snapshotFile(snapshotPath);
+    if (!snapshotFile.open(QIODevice::WriteOnly))
+        return false;
+    if (snapshotFile.write(version->snapshot) != version->snapshot.size()) {
+        snapshotFile.close();
+        return false;
     }
+    snapshotFile.close();
 
-    const SelectionSpace selectionSpace = inferredSelectionSpace(pixelSelection);
-    m_selection.setImage(std::move(pixelSelection), selectionSpace);
-    m_layerComps = layerComps;
-    m_webSlices = webSlices;
+    QString serializationError;
+    auto loaded = loadDocument(snapshotPath, &serializationError);
+    if (!loaded || !loaded->m_root)
+        return false;
+
+    const bool sizeChanged = (m_width != loaded->m_width || m_height != loaded->m_height);
+    m_width = loaded->m_width;
+    m_height = loaded->m_height;
+    m_dpi = loaded->m_dpi;
+    m_colorSpace = loaded->m_colorSpace;
+    m_iccProfile = loaded->m_iccProfile;
+    m_root = std::move(loaded->m_root);
+    m_assets = std::move(loaded->m_assets);   // move preserva m_index
+    m_selection = std::move(loaded->m_selection);
+    m_layerComps = std::move(loaded->m_layerComps);
+    m_webSlices = std::move(loaded->m_webSlices);
+    m_guides = std::move(loaded->m_guides);
+    // m_documentVersions intentionally preserved.
 
     bumpRevision();
+    if (sizeChanged)
+        emit canvasSizeChanged(m_width, m_height);
     emit structureChanged();
     return true;
 }
@@ -1564,6 +1631,13 @@ bool Document::removeDocumentVersion(const QUuid& versionId)
 void Document::clearDocumentVersions()
 {
     m_documentVersions.clear();
+}
+
+void Document::replaceDocumentVersions(std::vector<DocumentVersion> versions)
+{
+    m_documentVersions.clear();
+    for (auto& version : versions)
+        m_documentVersions.add(std::move(version));
 }
 
 } // namespace cc

@@ -17,8 +17,14 @@ RecentFiles::RecentFiles(QString storageFilePath)
     if (!file.open(QIODevice::ReadOnly))
         return;
     const auto doc = QJsonDocument::fromJson(file.readAll());
-    for (const auto& value : doc.array())
-        m_paths.append(value.toString());
+    const QJsonArray array = doc.isObject()
+        ? doc.object().value(QStringLiteral("recent")).toArray()
+        : doc.array();
+    for (const auto& value : array) {
+        const QString path = value.toString();
+        if (!path.isEmpty())
+            m_paths.append(path);
+    }
 }
 
 void RecentFiles::save()

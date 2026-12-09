@@ -7,6 +7,7 @@
 #include <optional>
 
 #include "core/color/ColorSpace.h"
+#include "core/image/ImageLimits.h"
 
 namespace cc {
 
@@ -34,7 +35,7 @@ struct ImportResult
 
 ImportResult importImageFromFile(const QString& filePath,
                                  qint64 maxFileBytes = 64LL * 1024 * 1024,
-                                 qint64 maxPixels = 64LL * 1024 * 1024);
+                                 qint64 maxPixels = ImageLimits::kMaxPixels);
 
 /// Converts an imported image into an existing document's working profile,
 /// then re-encodes the asset as PNG so later decoding sees converted pixels.

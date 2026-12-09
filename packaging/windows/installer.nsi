@@ -123,6 +123,10 @@ Section "Uninstall"
     Delete "$SMPROGRAMS\CreatorCanvas\*.*"
     RMDir "$SMPROGRAMS\CreatorCanvas"
 
-    ; Remove installed files
+    ; Remove installed files. SetOutPath para $TEMP evita que o diretório de
+    ; trabalho atual (o próprio $INSTDIR) impeça a remoção do uninstall.exe
+    ; e do binário em execução durante o teste silencioso.
+    SetOutPath "$TEMP"
+    Delete "$INSTDIR\CreatorCanvas.exe"
     RMDir /r "$INSTDIR"
 SectionEnd

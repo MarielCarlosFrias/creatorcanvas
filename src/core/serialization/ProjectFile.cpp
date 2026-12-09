@@ -1,6 +1,7 @@
 #include "ProjectFile.h"
 
 #include "core/Document.h"
+#include "core/image/ImageLimits.h"
 #include "core/layers/Layer.h"
 
 #include <QDebug>
@@ -246,6 +247,200 @@ QColor colorFromString(const QString& value)
     return color.isValid() ? color : QColor(0, 0, 0, 0);
 }
 
+bool requireFinite(double value, const QString& field, QString* error)
+{
+    if (std::isfinite(value))
+        return true;
+    if (error)
+        *error = QStringLiteral("Cannot save non-finite number in %1.").arg(field);
+    return false;
+}
+
+bool requireFinitePoint(const QPointF& point, const QString& field, QString* error)
+{
+    return requireFinite(point.x(), field + QStringLiteral(".x"), error)
+        && requireFinite(point.y(), field + QStringLiteral(".y"), error);
+}
+
+bool requireFiniteTransform(const AffineTransform& transform, const QString& field, QString* error)
+{
+    return requireFinitePoint(transform.position, field + QStringLiteral(".position"), error)
+        && requireFinite(transform.rotationDeg, field + QStringLiteral(".rotation"), error)
+        && requireFinite(transform.scaleX, field + QStringLiteral(".scaleX"), error)
+        && requireFinite(transform.scaleY, field + QStringLiteral(".scaleY"), error)
+        && requireFinite(transform.shearX, field + QStringLiteral(".shearX"), error)
+        && requireFinite(transform.shearY, field + QStringLiteral(".shearY"), error);
+}
+
+bool requireFiniteGradient(const Gradient& gradient, const QString& field, QString* error)
+{
+    if (!requireFinite(gradient.angleDeg, field + QStringLiteral(".angle"), error)
+        || !requireFinitePoint(gradient.center, field + QStringLiteral(".center"), error)
+        || !requireFinite(gradient.radius, field + QStringLiteral(".radius"), error))
+        return false;
+    for (int i = 0; i < gradient.stops.size(); ++i) {
+        if (!requireFinite(gradient.stops.at(i).position,
+                           field + QStringLiteral(".stops[%1].position").arg(i), error))
+            return false;
+    }
+    return true;
+}
+
+bool validateLayerFinite(const Layer& layer, const QString& field, QString* error)
+{
+    if (!requireFiniteTransform(layer.transform, field + QStringLiteral(".transform"), error)
+        || !requireFinite(layer.opacity(), field + QStringLiteral(".opacity"), error)
+        || !requireFinite(layer.fillOpacity(), field + QStringLiteral(".fillOpacity"), error))
+        return false;
+
+    switch (layer.type()) {
+    case LayerType::Image: {
+        const auto& image = static_cast<const ImageLayer&>(layer);
+        const auto& e = image.effects;
+        const QString f = field + QStringLiteral(".effects");
+        return requireFinite(e.outline.width, f + QStringLiteral(".outline.width"), error)
+            && requireFinite(e.outline.blur, f + QStringLiteral(".outline.blur"), error)
+            && requireFinite(e.outline.opacity, f + QStringLiteral(".outline.opacity"), error)
+            && requireFinite(e.dropShadow.distance, f + QStringLiteral(".dropShadow.distance"), error)
+            && requireFinite(e.dropShadow.angleDeg, f + QStringLiteral(".dropShadow.angleDeg"), error)
+            && requireFinite(e.dropShadow.blur, f + QStringLiteral(".dropShadow.blur"), error)
+            && requireFinite(e.dropShadow.opacity, f + QStringLiteral(".dropShadow.opacity"), error)
+            && requireFinite(e.innerShadow.distance, f + QStringLiteral(".innerShadow.distance"), error)
+            && requireFinite(e.innerShadow.angleDeg, f + QStringLiteral(".innerShadow.angleDeg"), error)
+            && requireFinite(e.innerShadow.blur, f + QStringLiteral(".innerShadow.blur"), error)
+            && requireFinite(e.innerShadow.opacity, f + QStringLiteral(".innerShadow.opacity"), error)
+            && requireFinite(e.colorOverlay.opacity, f + QStringLiteral(".colorOverlay.opacity"), error);
+    }
+    case LayerType::Text: {
+        const auto& text = static_cast<const TextLayer&>(layer);
+        const auto& e = text.effects;
+        const QString f = field + QStringLiteral(".effects");
+        return requireFinite(text.sizePt, field + QStringLiteral(".sizePt"), error)
+            && requireFinite(text.letterSpacingPx, field + QStringLiteral(".letterSpacingPx"), error)
+            && requireFinite(text.lineHeightMult, field + QStringLiteral(".lineHeightMult"), error)
+            && requireFinite(text.box.width(), field + QStringLiteral(".boxW"), error)
+            && requireFinite(text.box.height(), field + QStringLiteral(".boxH"), error)
+            && requireFinite(text.pathOffsetPct, field + QStringLiteral(".pathOffsetPct"), error)
+            && requireFinite(e.outline.width, f + QStringLiteral(".outline.width"), error)
+            && requireFinite(e.shadow.offsetX, f + QStringLiteral(".shadow.offsetX"), error)
+            && requireFinite(e.shadow.offsetY, f + QStringLiteral(".shadow.offsetY"), error)
+            && requireFinite(e.shadow.blur, f + QStringLiteral(".shadow.blur"), error)
+            && requireFinite(e.gradient.angleDeg, f + QStringLiteral(".gradient.angleDeg"), error)
+            && requireFinite(e.texture.opacity, f + QStringLiteral(".texture.opacity"), error)
+            && requireFinite(e.badge.paddingX, f + QStringLiteral(".badge.paddingX"), error)
+            && requireFinite(e.badge.paddingY, f + QStringLiteral(".badge.paddingY"), error)
+            && requireFinite(e.badge.cornerRadius, f + QStringLiteral(".badge.cornerRadius"), error);
+    }
+    case LayerType::Shape: {
+        const auto& shape = static_cast<const ShapeLayer&>(layer);
+        if (!requireFinite(shape.strokeWidth, field + QStringLiteral(".strokeWidth"), error)
+            || !requireFinite(shape.cornerRadius, field + QStringLiteral(".cornerRadius"), error)
+            || !requireFinite(shape.starInnerRatio, field + QStringLiteral(".starInnerRatio"), error)
+            || !requireFinite(shape.strokeDashRatio, field + QStringLiteral(".strokeDashRatio"), error))
+            return false;
+        for (int i = 0; i < shape.points.size(); ++i) {
+            if (!requireFinitePoint(shape.points.at(i), field + QStringLiteral(".points[%1]").arg(i), error))
+                return false;
+        }
+        if (shape.gradient.enabled
+            && !requireFiniteGradient(shape.gradient, field + QStringLiteral(".gradient"), error))
+            return false;
+        if (shape.shadow.enabled
+            && (!requireFinite(shape.shadow.offsetX, field + QStringLiteral(".shadow.offsetX"), error)
+                || !requireFinite(shape.shadow.offsetY, field + QStringLiteral(".shadow.offsetY"), error)
+                || !requireFinite(shape.shadow.blur, field + QStringLiteral(".shadow.blur"), error)))
+            return false;
+        return true;
+    }
+    case LayerType::Background: {
+        const auto& background = static_cast<const BackgroundLayer&>(layer);
+        return !background.gradient.enabled
+            || requireFiniteGradient(background.gradient, field + QStringLiteral(".gradient"), error);
+    }
+    case LayerType::Adjustment: {
+        const auto& adjustment = static_cast<const AdjustmentLayer&>(layer);
+        for (auto it = adjustment.parameters.begin(); it != adjustment.parameters.end(); ++it) {
+            if (!requireFinite(it->second, field + QStringLiteral(".parameters.%1").arg(it->first), error))
+                return false;
+        }
+        return true;
+    }
+    case LayerType::Fill: {
+        const auto& fill = static_cast<const FillLayer&>(layer);
+        if (fill.gradient.enabled
+            && !requireFiniteGradient(fill.gradient, field + QStringLiteral(".gradient"), error))
+            return false;
+        return requireFinitePoint(fill.patternOffset, field + QStringLiteral(".patternOffset"), error);
+    }
+    case LayerType::Vector: {
+        const auto& vector = static_cast<const VectorLayer&>(layer);
+        if (!requireFinite(vector.strokeWidth, field + QStringLiteral(".strokeWidth"), error))
+            return false;
+        for (qsizetype i = 0; i < static_cast<qsizetype>(vector.nodes.size()); ++i) {
+            const VectorNode& node = vector.nodes.at(static_cast<size_t>(i));
+            if (!requireFinitePoint(node.position, field + QStringLiteral(".nodes[%1].position").arg(i), error)
+                || !requireFinitePoint(node.handleIn, field + QStringLiteral(".nodes[%1].handleIn").arg(i), error)
+                || !requireFinitePoint(node.handleOut, field + QStringLiteral(".nodes[%1].handleOut").arg(i), error))
+                return false;
+        }
+        return true;
+    }
+    case LayerType::Group:
+        break;
+    }
+
+    if (layer.type() == LayerType::Group) {
+        const auto& group = static_cast<const GroupLayer&>(layer);
+        int i = 0;
+        for (const auto& child : group.children) {
+            if (!child || child->transient)
+                continue;
+            if (!validateLayerFinite(*child, field + QStringLiteral(".children[%1]").arg(i++), error))
+                return false;
+        }
+    }
+    return true;
+}
+bool validateDocumentFinite(const Document& doc, QString* error)
+{
+    if (doc.width() < 1 || doc.height() < 1
+        || static_cast<qint64>(doc.width()) * doc.height() <= 0) {
+        if (error) *error = QStringLiteral("Invalid canvas dimensions.");
+        return false;
+    }
+    // ImageLimits é verificado separadamente; aqui só rejeitamos valores
+    // não-finitos antes de QJsonDocument os converter silenciosamente em null.
+    for (const auto& child : doc.rootGroup()->children) {
+        if (!child || child->transient)
+            continue;
+        if (!validateLayerFinite(*child, QStringLiteral("layers"), error))
+            return false;
+    }
+    for (const Guide& guide : doc.guides()) {
+        if (!requireFinite(guide.position, QStringLiteral("guides.position"), error))
+            return false;
+    }
+    for (const LayerComp& comp : doc.layerComps()) {
+        for (const CompLayerState& state : comp.states) {
+            if (state.position
+                && !requireFinitePoint(*state.position, QStringLiteral("layerComps.position"), error))
+                return false;
+            if (state.opacity
+                && !requireFinite(*state.opacity, QStringLiteral("layerComps.opacity"), error))
+                return false;
+        }
+    }
+    for (const WebSlice& slice : doc.webSlices()) {
+        if (!requireFinite(slice.rect.x(), QStringLiteral("webSlices.x"), error)
+            || !requireFinite(slice.rect.y(), QStringLiteral("webSlices.y"), error)
+            || !requireFinite(slice.rect.width(), QStringLiteral("webSlices.width"), error)
+            || !requireFinite(slice.rect.height(), QStringLiteral("webSlices.height"), error))
+            return false;
+    }
+    return true;
+}
+
+
 QJsonObject gradientToJson(const Gradient& g)
 {
     QJsonObject o;
@@ -270,9 +465,7 @@ Gradient gradientFromJson(const QJsonObject& o)
 {
     Gradient g;
     g.enabled = o.value(QStringLiteral("enabled")).toBool(false);
-    g.kind = o.value(QStringLiteral("kind")).toString() == QLatin1String("radial")
-                 ? GradientKind::Radial
-                 : GradientKind::Linear;
+    g.kind = gradientKindFromName(o.value(QStringLiteral("kind")).toString());
     g.angleDeg = o.value(QStringLiteral("angle")).toDouble(90.0);
     g.center = QPointF(o.value(QStringLiteral("centerX")).toDouble(0.5),
                        o.value(QStringLiteral("centerY")).toDouble(0.5));
@@ -343,7 +536,7 @@ QJsonObject writeLayer(const Layer& layer)
         o.insert(QStringLiteral("linkGroup"), static_cast<double>(*layer.linkGroup));
 
     if (!layer.vectorMask.isNull()) {
-        const QString entry = QStringLiteral("masks/%1.png")
+        const QString entry = QStringLiteral("masks/vector_%1.png")
             .arg(layer.id().toString(QUuid::WithoutBraces));
         o.insert(QStringLiteral("vectorMask"), entry);
     }
@@ -354,8 +547,11 @@ QJsonObject writeLayer(const Layer& layer)
         const auto& group = static_cast<const GroupLayer&>(layer);
         o.insert(QStringLiteral("isExpanded"), group.isExpanded);
         QJsonArray children;
-        for (const auto& child : group.children)
+        for (const auto& child : group.children) {
+            if (!child || child->transient)
+                continue;
             children.append(writeLayer(*child));
+        }
         o.insert(QStringLiteral("children"), children);
         break;
     }
@@ -366,6 +562,7 @@ QJsonObject writeLayer(const Layer& layer)
                  image.assetId.toString(QUuid::WithoutBraces));
         o.insert(QStringLiteral("naturalWidth"), image.naturalWidth);
         o.insert(QStringLiteral("naturalHeight"), image.naturalHeight);
+        o.insert(QStringLiteral("colorSpace"), static_cast<int>(image.colorSpace));
         if (image.adjustmentLayerId)
             o.insert(QStringLiteral("adjustmentLayerId"),
                      image.adjustmentLayerId->toString(QUuid::WithoutBraces));
@@ -579,6 +776,8 @@ QString alphaMaskEntry(const Layer& layer)
 
 bool writeLayerMasks(mz_zip_archive* zip, const Layer& layer)
 {
+    if (layer.transient)
+        return true;
     if (layer.type() == LayerType::Group) {
         const auto& group = static_cast<const GroupLayer&>(layer);
         for (const auto& child : group.children) {
@@ -788,6 +987,27 @@ QJsonObject buildProjectJson(const Document& doc)
         root.insert(QStringLiteral("layerComps"), compsArr);
     }
 
+    // Checkpoints persistentes: snapshot `.creatorcanvas` canónico em base64.
+    // Não serializamos QDataStream legacy nem shared_ptr rootSnapshot.
+    if (!doc.documentVersions().empty()) {
+        QJsonArray checkpointArr;
+        for (const DocumentVersion& version : doc.documentVersions()) {
+            if (version.snapshot.isEmpty()) continue;
+            QJsonObject checkpoint;
+            checkpoint.insert(QStringLiteral("id"), version.id.toString(QUuid::WithoutBraces));
+            checkpoint.insert(QStringLiteral("name"), version.name);
+            checkpoint.insert(QStringLiteral("description"), version.description);
+            checkpoint.insert(QStringLiteral("createdAt"),
+                              version.createdAt.toString(Qt::ISODateWithMs));
+            checkpoint.insert(QStringLiteral("revision"), static_cast<double>(version.revision));
+            checkpoint.insert(QStringLiteral("snapshot"),
+                              QString::fromLatin1(version.snapshot.toBase64()));
+            checkpointArr.append(checkpoint);
+        }
+        if (!checkpointArr.isEmpty())
+            root.insert(QStringLiteral("documentCheckpoints"), checkpointArr);
+    }
+
     if (!doc.webSlices().empty()) {
         QJsonArray slicesArr;
         for (const auto& slice : doc.webSlices()) {
@@ -963,6 +1183,34 @@ bool writeArchive(const QString& filePath, const QByteArray& jsonBytes,
     return true;
 }
 
+
+bool isSafeArchiveEntryName(const QString& name)
+{
+    if (name.isEmpty() || name.contains(QChar::Null) || name.contains(QLatin1Char('\\')))
+        return false;
+    if (name.startsWith(QLatin1Char('/')) || name.startsWith(QStringLiteral("//"))
+        || QFileInfo(name).isAbsolute())
+        return false;
+    if (name.size() >= 2 && name.at(1) == QLatin1Char(':')
+        && name.at(0).isLetter())
+        return false;
+    const QStringList components = name.split(QLatin1Char('/'));
+    for (const QString& component : components) {
+        if (component == QLatin1String(".."))
+            return false;
+    }
+    return true;
+}
+
+bool isWantedArchiveEntry(const QString& name)
+{
+    return name == QLatin1String(kEntryName)
+        || name == QLatin1String("selection.png")
+        || name.startsWith(QLatin1String("media/"))
+        || name.startsWith(QLatin1String("masks/"))
+        || name.startsWith(QLatin1String("selections/"));
+}
+
 std::unique_ptr<Document> loadFail(QString* out, const QString& message,
                                    const QString& detail = {})
 {
@@ -1046,6 +1294,11 @@ public:
         if (width < 1 || height < 1) {
             *error = QStringLiteral(
                 "The project file contains invalid canvas dimensions.");
+            return nullptr;
+        }
+        if (!ImageLimits::isSupportedSize(QSize(width, height))) {
+            *error = QStringLiteral(
+                "The project canvas exceeds the 256 MP safety limit.");
             return nullptr;
         }
 
@@ -1292,6 +1545,42 @@ public:
             }
         }
 
+        if (m_root.contains(QStringLiteral("documentCheckpoints"))) {
+            const QJsonArray checkpointArr =
+                m_root.value(QStringLiteral("documentCheckpoints")).toArray();
+            std::vector<DocumentVersion> versions;
+            versions.reserve(static_cast<size_t>(checkpointArr.size()));
+            for (const QJsonValue& val : checkpointArr) {
+                const QJsonObject checkpointObj = val.toObject();
+                DocumentVersion version;
+                version.id = QUuid::fromString(checkpointObj.value(QStringLiteral("id")).toString());
+                if (version.id.isNull()) {
+                    *error = QStringLiteral("The project contains an invalid checkpoint id.");
+                    return nullptr;
+                }
+                version.name = checkpointObj.value(QStringLiteral("name")).toString();
+                version.description = checkpointObj.value(QStringLiteral("description")).toString();
+                version.createdAt = QDateTime::fromString(
+                    checkpointObj.value(QStringLiteral("createdAt")).toString(), Qt::ISODateWithMs);
+                if (!version.createdAt.isValid())
+                    version.createdAt = QDateTime::currentDateTime();
+                version.revision = checkpointObj.value(QStringLiteral("revision"))
+                                      .toVariant().toULongLong();
+                const QString snapshotB64 = checkpointObj.value(QStringLiteral("snapshot")).toString();
+                version.snapshot = QByteArray::fromBase64(snapshotB64.toLatin1());
+                if (version.snapshot.isEmpty()) {
+                    *error = QStringLiteral("The project contains an empty checkpoint snapshot.");
+                    return nullptr;
+                }
+                if (static_cast<mz_uint64>(version.snapshot.size()) > kMaxTotalUncompressedBytes) {
+                    *error = QStringLiteral("Checkpoint snapshot exceeds safety size limits.");
+                    return nullptr;
+                }
+                versions.push_back(std::move(version));
+            }
+            doc->replaceDocumentVersions(std::move(versions));
+        }
+
         return doc;
     }
 
@@ -1382,6 +1671,11 @@ private:
         image->assetId = LayerId(o.value(QStringLiteral("assetId")).toString());
         image->naturalWidth = o.value(QStringLiteral("naturalWidth")).toInt();
         image->naturalHeight = o.value(QStringLiteral("naturalHeight")).toInt();
+        const int colorSpace = o.value(QStringLiteral("colorSpace"))
+                                   .toInt(static_cast<int>(ColorSpace::sRGB));
+        if (colorSpace >= static_cast<int>(ColorSpace::sRGB) &&
+            colorSpace <= static_cast<int>(ColorSpace::Lab))
+            image->colorSpace = static_cast<ColorSpace>(colorSpace);
         const QString adjustmentId = o.value(QStringLiteral("adjustmentLayerId")).toString();
         if (!adjustmentId.isEmpty()) {
             const QUuid parsed = QUuid::fromString(adjustmentId);
@@ -1747,6 +2041,18 @@ bool saveDocument(const Document& doc, const QString& filePath,
                   const QImage* thumbnail)
 {
     const QSize documentSize(doc.width(), doc.height());
+    QString validationError;
+    if (!validateDocumentFinite(doc, &validationError)) {
+        if (errorMessage)
+            *errorMessage = validationError;
+        return false;
+    }
+    if (!ImageLimits::isSupportedSize(documentSize)) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("Canvas exceeds the 256 MP safety limit.");
+        return false;
+    }
+
     auto validateMask = [&](const QImage& mask, SelectionSpace space,
                             const QString& description) {
         if (mask.width() <= 0 || mask.height() <= 0) {
@@ -1797,6 +2103,95 @@ bool saveDocument(const Document& doc, const QString& filePath,
     return true;
 }
 
+bool validateProjectJsonNumbers(const QJsonValue& value, QString* error,
+                                const QString& path = QStringLiteral("project"))
+{
+    const auto fail = [&](const QString& message) {
+        if (error) *error = message;
+        return false;
+    };
+    if (value.isDouble() && !std::isfinite(value.toDouble()))
+        return fail(QStringLiteral("Non-finite number at %1.").arg(path));
+    if (value.isArray()) {
+        const QJsonArray array = value.toArray();
+        for (int i = 0; i < array.size(); ++i) {
+            if (!validateProjectJsonNumbers(array.at(i), error,
+                                            QStringLiteral("%1[%2]").arg(path).arg(i)))
+                return false;
+        }
+        return true;
+    }
+    if (!value.isObject())
+        return true;
+
+    static const QSet<QString> numericKeys = {
+        QStringLiteral("value"), QStringLiteral("x"), QStringLiteral("y"),
+        QStringLiteral("w"), QStringLiteral("h"), QStringLiteral("posX"),
+        QStringLiteral("posY"), QStringLiteral("transformX"), QStringLiteral("transformY"),
+        QStringLiteral("rotation"), QStringLiteral("scaleX"), QStringLiteral("scaleY"),
+        QStringLiteral("shearX"), QStringLiteral("shearY"), QStringLiteral("opacity"),
+        QStringLiteral("fillOpacity"), QStringLiteral("sizePt"),
+        QStringLiteral("letterSpacingPx"), QStringLiteral("lineHeightMult"),
+        QStringLiteral("boxW"), QStringLiteral("boxH"), QStringLiteral("pathOffsetPct"),
+        QStringLiteral("strokeWidth"), QStringLiteral("cornerRadius"),
+        QStringLiteral("starInnerRatio"), QStringLiteral("strokeDashRatio"),
+        QStringLiteral("patternOffsetX"), QStringLiteral("patternOffsetY"),
+        QStringLiteral("angle"), QStringLiteral("centerX"), QStringLiteral("centerY"),
+        QStringLiteral("radius"), QStringLiteral("offsetX"),
+        QStringLiteral("offsetY"), QStringLiteral("blur"), QStringLiteral("distance"),
+        QStringLiteral("angleDeg"), QStringLiteral("width"), QStringLiteral("height"),
+        QStringLiteral("paddingX"), QStringLiteral("paddingY"),
+        QStringLiteral("handleInX"), QStringLiteral("handleInY"),
+        QStringLiteral("handleOutX"), QStringLiteral("handleOutY")
+    };
+
+    const QJsonObject object = value.toObject();
+    for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+        const QString childPath = path + QLatin1Char('.') + it.key();
+        if (numericKeys.contains(it.key())) {
+            if (!it.value().isDouble()
+                || !std::isfinite(it.value().toDouble()))
+                return fail(QStringLiteral("Invalid numeric value at %1.").arg(childPath));
+        }
+
+        // Formas: pontos [x,y]; gradient stops [position,color].
+        if (it.key() == QLatin1String("points") && it.value().isArray()) {
+            const QJsonArray points = it.value().toArray();
+            for (int i = 0; i < points.size(); ++i) {
+                const QJsonArray point = points.at(i).toArray();
+                if (point.size() < 2
+                    || !point.at(0).isDouble() || !point.at(1).isDouble()
+                    || !std::isfinite(point.at(0).toDouble())
+                    || !std::isfinite(point.at(1).toDouble()))
+                    return fail(QStringLiteral("Invalid point at %1[%2].").arg(childPath).arg(i));
+            }
+        }
+        if (it.key() == QLatin1String("stops") && it.value().isArray()) {
+            const QJsonArray stops = it.value().toArray();
+            for (int i = 0; i < stops.size(); ++i) {
+                const QJsonArray stop = stops.at(i).toArray();
+                if (!stop.isEmpty()
+                    && (!stop.at(0).isDouble() || !std::isfinite(stop.at(0).toDouble())))
+                    return fail(QStringLiteral("Invalid gradient stop at %1[%2].").arg(childPath).arg(i));
+            }
+        }
+
+        if (it.key() == QLatin1String("guides") && it.value().isArray()) {
+            const QJsonArray guides = it.value().toArray();
+            for (int i = 0; i < guides.size(); ++i) {
+                const QJsonValue position = guides.at(i).toObject().value(QStringLiteral("position"));
+                if (position.isUndefined())
+                    continue;   // legacy/default
+                if (!position.isDouble() || !std::isfinite(position.toDouble()))
+                    return fail(QStringLiteral("Invalid guide at %1[%2].").arg(childPath).arg(i));
+            }
+        }
+        if (!validateProjectJsonNumbers(it.value(), error, childPath))
+            return false;
+    }
+    return true;
+}
+
 std::unique_ptr<Document> loadDocument(const QString& filePath,
                                        QString* errorMessage)
 {
@@ -1820,6 +2215,7 @@ std::unique_ptr<Document> loadDocument(const QString& filePath,
         }
 
         mz_uint64 totalUncompressedBytes = 0;
+        QSet<QString> seenEntryNames;
 
         for (mz_uint i = 0; i < entryCount; ++i) {
             mz_zip_archive_file_stat stat;
@@ -1843,19 +2239,41 @@ std::unique_ptr<Document> loadDocument(const QString& filePath,
             }
 
             const QString entryName = QString::fromUtf8(stat.m_filename);
+            if (!isSafeArchiveEntryName(entryName)) {
+                mz_zip_reader_end(&zip);
+                return loadFail(errorMessage, QStringLiteral(
+                    "The project archive contains an unsafe entry path."), entryName);
+            }
+            if (seenEntryNames.contains(entryName)) {
+                mz_zip_reader_end(&zip);
+                return loadFail(errorMessage, QStringLiteral(
+                    "The project archive contains duplicate entries."), entryName);
+            }
+            seenEntryNames.insert(entryName);
+
+            // Não gastar memória com entries que não fazem parte do projeto.
+            if (!isWantedArchiveEntry(entryName))
+                continue;
 
             size_t size = 0;
             if (void* data = mz_zip_reader_extract_to_heap(&zip, i, &size, 0)) {
+                if (static_cast<mz_uint64>(size) > kMaxSingleAssetSize) {
+                    mz_free(data);
+                    mz_zip_reader_end(&zip);
+                    return loadFail(errorMessage, QStringLiteral(
+                        "A file in the project archive exceeds safety size limits."));
+                }
                 const QByteArray entryBytes(static_cast<const char*>(data),
                                             static_cast<qint64>(size));
                 if (entryName == QLatin1String(kEntryName))
                     bytes = entryBytes;
-                else if (entryName.startsWith(QLatin1String("media/"))
-                         || entryName.startsWith(QLatin1String("masks/"))
-                         || entryName.startsWith(QLatin1String("selections/"))
-                         || entryName == QLatin1String("selection.png"))
+                else
                     media.insert(entryName, entryBytes);
                 mz_free(data);
+            } else {
+                mz_zip_reader_end(&zip);
+                return loadFail(errorMessage, QStringLiteral(
+                    "Could not extract a project archive entry."), entryName);
             }
         }
         mz_zip_reader_end(&zip);
@@ -1873,6 +2291,12 @@ std::unique_ptr<Document> loadDocument(const QString& filePath,
         return loadFail(errorMessage, QStringLiteral(
             "The project description inside the file is not valid."),
             parseError.errorString());
+    }
+
+    QString numericError;
+    if (!validateProjectJsonNumbers(parsed.object(), &numericError)) {
+        return loadFail(errorMessage, QStringLiteral(
+            "The project contains invalid or non-finite numeric values."), numericError);
     }
 
     QString error;

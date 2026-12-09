@@ -1,6 +1,7 @@
 #include "aibackgrounddialog.h"
 
 #include "designtokens.h"
+#include "themeicons.h"
 #include "core/image/BackgroundRemover.h"
 #include "localization/i18nservice.h"
 #include <QGridLayout>
@@ -176,7 +177,7 @@ void AiBackgroundDialog::setupUi()
     bgPreviewLabel->setVisible(!m_selectionMode);
     m_bgColorCombo->setVisible(!m_selectionMode);
 
-    tabWidget->addTab(aiTab, m_i18n ? m_i18n->t("editor", "aiBackground.tabAi") : QStringLiteral("✨ Inteligência Artificial (IA)"));
+    tabWidget->addTab(aiTab, ThemeIcons::actionSparklesAi(), m_i18n ? m_i18n->t("editor", "aiBackground.tabAi") : QStringLiteral("Inteligência Artificial (IA)"));
 
     // Aba 2: Remoção por Cor (Solid Color / Pixel Art / Chroma)
     auto* colorTab = new QWidget(this);
@@ -254,7 +255,7 @@ void AiBackgroundDialog::setupUi()
     cRow2->addStretch();
     colorLayout->addLayout(cRow2);
 
-    tabWidget->addTab(colorTab, m_i18n ? m_i18n->t("editor", "aiBackground.tabColor") : QStringLiteral("🎨 Remover por Cor (Pixel Art / Sólido)"));
+    tabWidget->addTab(colorTab, ThemeIcons::actionColorRange(), m_i18n ? m_i18n->t("editor", "aiBackground.tabColor") : QStringLiteral("Remover por Cor (Pixel Art / Sólido)"));
 
     mainLayout->addWidget(tabWidget);
 
@@ -266,6 +267,13 @@ void AiBackgroundDialog::setupUi()
     auto* toolsLayout = new QHBoxLayout(toolsCard);
     toolsLayout->setContentsMargins(10, 6, 10, 6);
     toolsLayout->setSpacing(10);
+
+    // Criar o canvas antes de ligar as acções de retoque. O widget continua a
+    // ser adicionado ao layout mais abaixo, mas já existe quando os controlos
+    // "Desfazer" e "Repor" criam as respectivas ligações. Conectar a um
+    // receptor nulo gerava avisos Qt e deixava estas acções sem efeito.
+    m_editCanvas = new MaskEditCanvas(this);
+    m_editCanvas->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
     auto* toolsHeader = new QLabel(m_i18n ? m_i18n->t("editor", "aiBackground.touchup") : QStringLiteral("Pincel de Retoque:"), this);
     toolsHeader->setStyleSheet(QStringLiteral("color: #888; font-size: 11px; font-weight: bold;"));
@@ -416,8 +424,8 @@ void AiBackgroundDialog::setupUi()
     mainLayout->addWidget(refineCard);
 
     // --- Canvas de Edição e Visualização ---
-    m_editCanvas = new MaskEditCanvas(this);
-    m_editCanvas->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    // O widget foi criado antes da barra de retoque para que as acções
+    // "Desfazer" e "Repor" sejam ligadas a um receptor válido.
     mainLayout->addWidget(m_editCanvas, 1);
 
     // --- Rodapé: status em linha própria + botões sempre visíveis ---
@@ -553,17 +561,28 @@ void AiBackgroundDialog::runAiInference()
         options.cutLevel = cutLevel;
         options.removeSpecks = removeSpecks;
         QImage rawAlpha;
-        QImage result = remover.removeBackground(input, cancelPtr, options, &rawAlpha);
+        QString inferenceError;
+        QImage result = remover.removeBackground(input, cancelPtr, options, &rawAlpha, &inferenceError);
 
-        QMetaObject::invokeMethod(qApp, [self, result, rawAlpha, cancelFlag]() {
+        QMetaObject::invokeMethod(qApp, [self, result, rawAlpha, inferenceError, cancelFlag]() {
             if (!self)
                 return;
             self->m_progressBar->setVisible(false);
             self->m_runAiButton->setEnabled(true);
             self->m_modelCombo->setEnabled(true);
             self->m_browseModelBtn->setEnabled(true);
-            if (cancelFlag->load() || result.isNull()) {
+            if (cancelFlag->load()) {
                 self->m_statusLabel->setText(self->m_i18n ? self->m_i18n->t("editor", "aiBackground.tip") : QStringLiteral("Processamento cancelado ou interrompido."));
+                return;
+            }
+            if (!inferenceError.isEmpty()) {
+                self->m_statusLabel->setText(inferenceError);
+                return;
+            }
+            if (result.isNull() || rawAlpha.isNull()) {
+                self->m_statusLabel->setText(self->m_i18n
+                    ? self->m_i18n->t("editor", "aiBackground.inferenceFailed")
+                    : QStringLiteral("Inferência de IA falhou; imagem original preservada."));
                 return;
             }
 

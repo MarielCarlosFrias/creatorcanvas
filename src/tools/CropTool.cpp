@@ -191,15 +191,71 @@ void CropTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolCo
             const double curW = right - left;
             const double curH = bottom - top;
             if (m_activeCropHandle == 4 || m_activeCropHandle == 6) {
-                // Vertical drag adjusts width centered
-                const double targetW = curH * m_aspectRatio;
-                const double diff = (targetW - curW) / 2.0;
-                left = std::max(0.0, left - diff);
-                right = std::min(maxW, right + diff);
+                // Vertical drag (T/B): adjust width centered, clamp to [0, maxW], then re-clamp height
+                double targetW = std::min(maxW, curH * m_aspectRatio);
+                const double centerX = (left + right) * 0.5;
+                left = centerX - targetW * 0.5;
+                right = centerX + targetW * 0.5;
+                if (left < 0.0) {
+                    right = std::min(maxW, right - left);
+                    left = 0.0;
+                }
+                if (right > maxW) {
+                    left = std::max(0.0, left - (right - maxW));
+                    right = maxW;
+                }
+                const double actualH = (right - left) / m_aspectRatio;
+                if (m_activeCropHandle == 4)
+                    top = bottom - actualH;
+                else
+                    bottom = top + actualH;
+            } else if (m_activeCropHandle == 5 || m_activeCropHandle == 7) {
+                // Horizontal drag (R/L): adjust height centered, clamp to [0, maxH], then re-clamp width
+                double targetH = std::min(maxH, curW / m_aspectRatio);
+                const double centerY = (top + bottom) * 0.5;
+                top = centerY - targetH * 0.5;
+                bottom = centerY + targetH * 0.5;
+                if (top < 0.0) {
+                    bottom = std::min(maxH, bottom - top);
+                    top = 0.0;
+                }
+                if (bottom > maxH) {
+                    top = std::max(0.0, top - (bottom - maxH));
+                    bottom = maxH;
+                }
+                const double actualW = (bottom - top) * m_aspectRatio;
+                if (m_activeCropHandle == 5)
+                    right = left + actualW;
+                else
+                    left = right - actualW;
+            } else if (m_activeCropHandle == 0 || m_activeCropHandle == 1) {
+                // Top corner handles (TL/TR): bottom edge is anchored
+                double targetH = curW / m_aspectRatio;
+                if (bottom - targetH < 0.0) {
+                    targetH = bottom;
+                    top = 0.0;
+                    const double actualW = targetH * m_aspectRatio;
+                    if (m_activeCropHandle == 0)
+                        left = right - actualW;
+                    else
+                        right = left + actualW;
+                } else {
+                    top = bottom - targetH;
+                }
             } else {
-                // Adjust height to match aspect
-                const double targetH = curW / m_aspectRatio;
-                bottom = std::min(maxH, top + targetH);
+                // Bottom corner handles (BR/BL): top edge is anchored
+                double targetH = curW / m_aspectRatio;
+                if (top + targetH > maxH) {
+                    targetH = maxH - top;
+                    bottom = maxH;
+                    const double actualW = targetH * m_aspectRatio;
+                    if (m_activeCropHandle == 2)
+                        right = left + actualW;
+                    else
+                        left = right - actualW;
+                } else {
+                    bottom = top + targetH;
+                }
             }
         }
 

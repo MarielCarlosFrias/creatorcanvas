@@ -12,7 +12,7 @@ Create high-impact YouTube thumbnails, social media posts, stories, banners, and
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-blue?style=for-the-badge)](https://github.com/MarielCarlosFrias/creatorcanvas)
 [![Build Status](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge)](#)
-[![Tests](https://img.shields.io/badge/tests-54%2F54_passing-brightgreen?style=for-the-badge)](#)
+[![Tests](https://img.shields.io/badge/tests-74%2F74_passing-brightgreen?style=for-the-badge)](#)
 
 <br/>
 
@@ -32,7 +32,7 @@ Most photo editing tools are either overly basic web canvas tools or intimidatin
 - 📐 **Format-First Workflow** — Built-in templates & safe zones for YouTube, Instagram, TikTok, LinkedIn, and Twitter/X.
 - 🛡️ **Rock-Solid Stability** — Centralized `DocumentController`, atomic project autosave, and complete crash recovery dialog.
 - ✂️ **Non-Destructive Alpha Masks & Selections** — Cut, copy, isolate, and mask raster layers without destroying source pixels.
-- 🤖 **Offline AI Background Removal** — Integrated local ONNX model (`u2netp`) removes backgrounds in one click without sending your data to the cloud.
+- 🤖 **Offline AI Background Removal** — Integrated local ONNX model (U²-Netp `u2netp.onnx`, with optional ISNet/U²-Net or custom models) removes backgrounds in one click without sending your data to the cloud.
 - 📦 **Zero Lock-in** — Projects are stored in `.creatorcanvas` (standard ZIP containing clean PNG assets and readable JSON manifests).
 
 ---
@@ -67,8 +67,9 @@ Most photo editing tools are either overly basic web canvas tools or intimidatin
 ### 🖼️ Image, Canvas & Export
 - **Image Size / Resample**: resample image assets and masks with Nearest Neighbor, Bilinear or Bicubic, preserving selections, guides, slices and undo/redo without cumulative resampling.
 - **Canvas Size / Rotate Canvas**: crop/expand or rotate the canvas independently of Image Size.
+- **Trim to Content**: remove transparent outer margins automatically from the visible composite, preserving layers, selections, guides, slices and undo/redo.
 - **Rulers & draggable guides**: pull horizontal/vertical guides directly from the rulers; guides persist in the project.
-- **Batch processing**: resize and convert PNG/JPEG/WebP, import flattened PSD composites, and export PDF/SVG.
+- **Batch processing**: resize proportionally or to exact dimensions, rotate 90°/180°/270°, flip horizontally/vertically, convert PNG/JPEG/WebP, import safe SVG + flattened PSD composites, and export PDF/SVG.
 
 ### ✂️ Centralized Selection & Cut Suite
 - **Selection Tools**: Rectangular/Elliptical Marquee (Shift adds, Alt subtracts, feather), Polygonal Scissors, and Magic Wand with adjustable color tolerance.
@@ -98,10 +99,19 @@ Most photo editing tools are either overly basic web canvas tools or intimidatin
 - Breakpoint-driven chrome (620 / 980 / 1440 px): the vertical tool rail turns into a compact horizontal bar on narrow or short windows, tool options compact themselves, and inspectors auto-hide with their previous visibility restored.
 - Canvas keeps `auto-fit` until you zoom/pan manually; after that, resizing preserves your zoom instead of resetting it.
 - **Numeric transform**: X/Y/W/H/rotation fields for the selected layer, aspect-locked, one undo step per drag.
+- **Center on Canvas**: `Layer ▸ Align ▸ Center on Canvas` centers the selected layer's bounds on the canvas in a single undoable step.
 - **Workspace layouts** — save, restore and delete named dock layouts (`Window ▸ Workspace Layout`).
 - **Customizable shortcuts** — reassign any action in `Help ▸ Keyboard Shortcuts`; overrides persist across sessions.
 - **Command palette** — press `Ctrl+K` (or `Help ▸ Command Palette…`) and type to find *any* command by name — menus, tools, shapes, filters and adjustments included — then `Enter` to run it. No more hunting through 11 menus.
+- **Zoom to Selection** — `View ▸ Zoom to Selection` fits and centers the viewport on the selected layer or the active pixel selection (handy after a wand/scissors cut).
+- **Social Export Package** — `File ▸ Social Package…` (`file.exportSocialPackage`) creates independently checked PNG outputs for YouTube thumbnail, Instagram square/portrait, Story/TikTok, X banner and LinkedIn, preserving aspect ratio, reporting per-output errors and protecting existing files.
 - **One-click PNG copy** — `Ctrl+Shift+E` (`File ▸ Save PNG Copy…`) exports the whole document as PNG in a single file dialog and confirms in the status bar.
+- **Copy canvas as image** — `Ctrl+Shift+C` (`Edit ▸ Copy Canvas as Image`) renders the whole document to a transparent PNG on the system clipboard, ready to paste into chat, social posts or another editor.
+- **New from clipboard image** — `Ctrl+Shift+N` (`File ▸ New from Clipboard Image...`) creates a new document sized exactly to the image currently on the system clipboard and inserts it as the first layer.
+- **Reveal in File Manager** — `File ▸ Reveal in File Manager` opens the folder of the current project, or the last export folder when no project is saved, so exported assets are one click away.
+- **Copy Path** — `File ▸ Copy Path` copies the current project path (or last export folder) to the clipboard as native separators, ready to paste into a ticket, chat or terminal.
+- **Duplicate Document** — `File ▸ Duplicate Document` opens an in-memory, unsaved copy of the current project (round-tripped through the normal save/load path) for quick what-if variants.
+- **Multiple document tabs** — `Window ▸ New Tab` (`Ctrl+Shift+T`), `Open in New Tab`, `Close Tab` (`Ctrl+W`), `Next/Previous Tab` (`Ctrl+PgDown/PgUp`), `Close Other/All Tabs`; tabs show thumbnail icons, persist per-tab state to a slot file when you switch, and the whole tab bar (with active tab) is restored on the next launch.
 - **Simple mode by default** — the app starts with only the essential tools; professional surfaces (histogram, node editing, Refine Edge, multi-stop gradients, text on path) appear when you switch **Advanced Mode** — now also a checkbox in `Settings`, applying immediately.
 - **Quick Reference at `F1`** — a single page with the shortcuts that matter (move, brush, text, crop, wand, duplicate, group, export), so a newcomer never has to hunt for them.
 - **Beginner help everywhere** — every tool explains itself in the status bar when you pick it, an empty canvas tells you how to start (drag an image, `T` for text, `Ctrl+K` for commands), a one-time tips bar introduces `Ctrl+K`, and the start screen's empty state links straight to the shortcut list and to sample projects.
@@ -120,7 +130,7 @@ Most photo editing tools are either overly basic web canvas tools or intimidatin
 - **Persistent selection channels** — named document/layer-space selections survive project save/load; **Reselect**, **Fill**, **Stroke** and **Clear** are undoable.
 - **Canvas Size & Rotate Canvas** — with anchor selection and coherent selection, guide and web-slice transforms, including undo/redo.
 - **Filter gallery** — Gaussian/Motion Blur, monochrome or colour Noise, and Twirl/Pinch/Ripple distortions, computed asynchronously with selection and lock awareness.
-- **Hybrid SVG & PDF export** — vector content is preserved where supported; **minimal PSD import** handles flattened 8/16-bit grayscale/RGB files, raw or PackBits RLE.
+- **Hybrid SVG & PDF export** — vector content is preserved where supported; **minimal PSD import** handles flattened 8/16-bit-source grayscale/RGB files, raw or PackBits RLE, converting samples to 8-bit output.
 - **Navigator & Swatches docks**, rulers, persistent guides and a status-bar colour readout.
 - **Rendering correctness & speed** — cached blend modes, bounded composite caches, masked effects, and group/re-parent transforms that preserve nested flip/shear/rotation.
 
@@ -148,10 +158,10 @@ CreatorCanvas Architecture
 | **Language** | C++20 | Modern idioms, RAII, strict `-Werror` compliance |
 | **Framework** | Qt 6 (6.8 LTS reference) | Qt Widgets, Core, Gui, Test — builds with Qt ≥ 6.2 |
 | **Build System** | CMake ≥ 3.24 | Presets for Linux (`linux-debug`, `linux-release`, `linux-asan`) and Windows |
-| **Machine Learning** | ONNX Runtime | Local, offline inference (`u2netp.onnx`) |
+| **Machine Learning** | ONNX Runtime | Local, offline inference (`u2netp.onnx`, optional ISNet/U²-Net/custom) |
 | **Archive Engine** | miniz | Clean project bundling into `.creatorcanvas` containers |
 | **Compositor** | `IRenderer` seam | Software QPainter renderer + per-layer pixmap cache (text/shape/vector/fill, revision-keyed, LRU) |
-| **Testing** | QTest / CTest | 40 automated test suites with 100% pass rate |
+| **Testing** | QTest / CTest | 74 automated test suites with 100% pass rate |
 
 ---
 
@@ -208,12 +218,17 @@ build\windows-release\bin\Release\CreatorCanvas.exe
 
 Every commit passes a comprehensive verification pipeline:
 
-- **Unit Test Suites**: 54/54 test executables passing (`test_document`, `test_layers`, `test_tools`, `test_serialization`, `test_effects`, `test_layer_clipboard`, `test_selection_transform`, `test_image_size`, `test_smart_filters`, `test_batch`, `test_panels`, etc.).
+- **Unit Test Suites**: 74/74 test executables passing (`test_document`, `test_layers`, `test_tools`, `test_serialization`, `test_effects`, `test_layer_clipboard`, `test_selection_transform`, `test_image_size`, `test_smart_filters`, `test_batch`, `test_coordinators`, `test_panels`, etc.).
 - **Self-Diagnostic Smoke Test**:
   ```bash
   ./build/linux-debug/bin/CreatorCanvas --smoke-test
   ```
   *Validates locales, ONNX AI inference, ZIP save/load roundtrip, thumbnail generation, and headless UI initialization.*
+- **Render Benchmark** (dev tool):
+  ```bash
+  QT_QPA_PLATFORM=offscreen ./build/linux-debug/bin/CreatorCanvas --render-benchmark
+  ```
+  *Renders a synthetic 1920×1080 document with 40 layers five times and prints per-run timings.*
 - **UI Snapshot** (layout regression):
   ```bash
   QT_QPA_PLATFORM=offscreen ./build/linux-debug/bin/CreatorCanvas --ui-snapshot /tmp/shots
@@ -226,14 +241,14 @@ Every commit passes a comprehensive verification pipeline:
 
 Contribuições são bem-vindas! Comece por aqui:
 
-1. **Leia o guia completo**: [`CONTRIBUTING.md`](CONTRIBUTING.md) e [`DOCUMENTATION.md`](DOCUMENTATION.md)
+1. **Leia o guia completo**: [`AGENTS.md`](AGENTS.md), [`CONTRIBUTING.md`](CONTRIBUTING.md) e [`DOCUMENTATION.md`](DOCUMENTATION.md)
 2. **Verifique o estado atual**: abra uma issue antes de começar a implementar algo grande
 3. **Faça o fork**, crie uma branch (`git checkout -b feat/minha-mudanca`), faça suas alterações e envie um PR
-4. **Testes**: os 54 testes automatizados ativos devem passar (`ctest --output-on-failure`; o smoke test interativo do MiniPaint fica desativado por padrão quando não há display)
+4. **Testes**: os 74 testes automatizados ativos devem passar (`ctest --output-on-failure`; o smoke test interativo do MiniPaint fica desativado por padrão quando não há display)
 5. **Strings de usuário**: nada hardcoded — use `I18nService::t("namespace", "chave")` e adicione a chave em todos os catálogos embarcados (`en`, `pt-BR`, `sv`)
 6. **Commits**: use Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, etc.) ou marque com milestone (`M<n>: <descrição>`)
 
-Leia o [Código de Conduta](CODE_OF_CONDUCT.md) antes de participar.
+Leia o [Código de Conduta](CODE_OF_CONDUCT.md) antes de participar. Para reportar vulnerabilidades em privado, veja [SECURITY.md](SECURITY.md).
 
 ---
 

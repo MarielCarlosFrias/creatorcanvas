@@ -33,18 +33,31 @@ public:
 
     void createActions(I18nService* i18n);
     void retranslate(I18nService* i18n);
+    void refreshIcons();
     void selectToolByName(const QString& name);
 
     QAction* newAction = nullptr;
+    QAction* newFromClipboardAction = nullptr;
+    QAction* duplicateDocumentAction = nullptr;
     QAction* openAction = nullptr;
     QAction* saveAction = nullptr;
     QAction* saveAsAction = nullptr;
     QAction* importAction = nullptr;
     QAction* exportAction = nullptr;
     QAction* exportDocumentPngAction = nullptr;
+    QAction* exportSocialPackageAction = nullptr;
     QAction* batchAction = nullptr;
     QAction* workspaceLayoutAction = nullptr;
+    QAction* newTabAction = nullptr;
+    QAction* openInNewTabAction = nullptr;
+    QAction* closeTabAction = nullptr;
+    QAction* nextTabAction = nullptr;
+    QAction* previousTabAction = nullptr;
+    QAction* closeOtherTabsAction = nullptr;
+    QAction* closeAllTabsAction = nullptr;
     QAction* quitAction = nullptr;
+    QAction* revealInFolderAction = nullptr;
+    QAction* copyPathAction = nullptr;
 
     QAction* undoAction = nullptr;
     QAction* redoAction = nullptr;
@@ -54,15 +67,18 @@ public:
     QAction* cutAction = nullptr;
     QAction* pasteAction = nullptr;
     QAction* pasteIntoAction = nullptr;
+    QAction* copyCanvasImageAction = nullptr;
 
     // Edit ▸ Fill / Stroke / Clear (atuam sobre a seleção de píxeis ativa)
     QAction* fillSelectionAction = nullptr;
+    QAction* contentAwareFillAction = nullptr;
     QAction* strokeSelectionAction = nullptr;
     QAction* clearSelectionAction = nullptr;
 
     QAction* zoomInAction = nullptr;
     QAction* zoomOutAction = nullptr;
     QAction* zoomFitAction = nullptr;
+    QAction* zoomToSelectionAction = nullptr;
 
     QAction* addTextAction = nullptr;
     QAction* addFillLayerAction = nullptr;
@@ -85,6 +101,7 @@ public:
     QAction* alignCenterYAction = nullptr;
     QAction* alignBottomAction = nullptr;
     QAction* alignCenterBothAction = nullptr;
+    QAction* centerOnCanvasAction = nullptr;
     QAction* distributeHAction = nullptr;
     QAction* distributeVAction = nullptr;
 
@@ -106,6 +123,7 @@ public:
     // Image ▸ Image Size / Canvas Size / Rotate Canvas
     QAction* imageSizeAction = nullptr;
     QAction* canvasSizeAction = nullptr;
+    QAction* trimCanvasAction = nullptr;
     QAction* rotateCanvasCwAction = nullptr;
     QAction* rotateCanvasCcwAction = nullptr;
     QAction* rotateCanvas180Action = nullptr;
@@ -168,7 +186,11 @@ public:
     QAction* backgroundsAction = nullptr;
     QAction* quickReferenceAction = nullptr;
     QAction* layerCompsAction = nullptr;
+    QAction* documentCheckpointAction = nullptr;
+    QAction* restoreCheckpointAction = nullptr;
     QAction* toggleAdvancedModeAction = nullptr;
+    QAction* simpleWorkspaceAction = nullptr;
+    QAction* accessibilityCheckAction = nullptr;
     QAction* refineEdgeAction = nullptr;
     QAction* webSlicesAction = nullptr;
     QAction* startScreenAction = nullptr;
@@ -204,6 +226,7 @@ public:
 
     /// Id estável de uma acção no registo de atalhos (vazio se não constar).
     QString actionId(const QAction* action) const;
+    QString actionText(const QString& actionId) const;
 
     QMap<QString, QKeySequence> getAllShortcuts() const;
     bool setShortcut(const QString& actionName, const QKeySequence& key);

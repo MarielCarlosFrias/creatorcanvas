@@ -23,6 +23,9 @@ struct ScissorsCutResult {
 class ImageProcessing {
 public:
     static QImage cropImage(const QImage& source, const QRect& cropRect);
+    /// Menor retângulo que contém todos os píxeis com alfa > 0; inválido se
+    /// a imagem for nula ou totalmente transparente.
+    static QRect findAlphaContentBounds(const QImage& source);
     static QRect calculateAspectCropRect(const QSize& sourceSize, double aspectRatio);
     static QImage removeBackground(const QImage& source, const QPoint& seedPoint,
                                    int tolerance = 20, bool contiguous = true);
@@ -124,6 +127,11 @@ public:
     static QImage applyPresetFilter(const QImage& source, PresetFilter preset);
     static QImage applyGradientMap(const QImage& source, const QColor& color1,
                                    const QColor& color2, bool reverse = false);
+
+    /// Content-aware inpainting local: reconstrói píxeis marcados pela máscara
+    /// a partir da estrutura circundante, preservando píxeis conhecidos.
+    /// |mask| Alpha8, mesmo tamanho; valores >0 marcam região a reconstruir.
+    static QImage contentAwareFill(const QImage& source, const QImage& mask);
 
     /// Channel Mixer simplificado: ganho por canal de saída
     /// (saída = clamp(canal × ganho)). O mixer completo do Photoshop soma

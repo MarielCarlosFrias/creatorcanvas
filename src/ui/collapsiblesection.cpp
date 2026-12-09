@@ -1,6 +1,7 @@
 #include "collapsiblesection.h"
 #include "themeicons.h"
 
+#include <QEvent>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QFrame>
@@ -75,6 +76,13 @@ void CollapsibleSection::updateHeader()
 {
     m_headerButton->setIcon(m_expanded ? ThemeIcons::iconChevronDown() : ThemeIcons::iconChevronRight());
     m_headerButton->setText(m_title);
+}
+
+void CollapsibleSection::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange)
+        updateHeader();
 }
 
 } // namespace cc

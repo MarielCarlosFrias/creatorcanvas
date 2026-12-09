@@ -1375,36 +1375,82 @@ void CanvasView::keyPressEvent(QKeyEvent* event)
             return;
     }
 
-    if ((event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace)
-        && !m_selectedId.isNull()) {
-        if (!m_document || !m_document->effectiveLocks(m_selectedId).all) {
-            emit deleteRequested(m_selectedId);
+    if (event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace) {
+        if (m_document && !m_document->pixelSelection().isNull()) {
+            emit clearPixelSelectionRequested();
+            event->accept();
+            return;
         }
-        event->accept();
-        return;
+        if (!m_selectedId.isNull() || !m_multiSelection.isEmpty()) {
+            const LayerId targetId = !m_selectedId.isNull() ? m_selectedId : m_multiSelection.first();
+            if (!m_document || !m_document->effectiveLocks(targetId).all) {
+                emit deleteRequested(targetId);
+            }
+            event->accept();
+            return;
+        }
     }
 
     // Nudge: movimentação fina de 1px (ou 10px segurando Shift) com as setas do teclado
-    if (!m_selectedId.isNull() && m_document &&
+    if ((!m_selectedId.isNull() || !m_multiSelection.isEmpty()) && m_document &&
         (event->key() == Qt::Key_Left || event->key() == Qt::Key_Right ||
          event->key() == Qt::Key_Up || event->key() == Qt::Key_Down)) {
-        Layer* layer = m_document->findLayer(m_selectedId);
-        const auto locks = m_document->effectiveLocks(m_selectedId);
-        if (layer && !locks.position && !locks.all && layer->type() != LayerType::Background) {
-            const double step = (event->modifiers() & Qt::ShiftModifier) ? 10.0 : 1.0;
-            const AffineTransform oldT = layer->transform;
-            AffineTransform newT = oldT;
-            if (event->key() == Qt::Key_Left)
-                newT.position.rx() -= step;
-            else if (event->key() == Qt::Key_Right)
-                newT.position.rx() += step;
-            else if (event->key() == Qt::Key_Up)
-                newT.position.ry() -= step;
-            else if (event->key() == Qt::Key_Down)
-                newT.position.ry() += step;
+        const double step = (event->modifiers() & Qt::ShiftModifier) ? 10.0 : 1.0;
+        double dx = 0.0;
+        double dy = 0.0;
+        if (event->key() == Qt::Key_Left)
+            dx = -step;
+        else if (event->key() == Qt::Key_Right)
+            dx = step;
+        else if (event->key() == Qt::Key_Up)
+            dy = -step;
+        else if (event->key() == Qt::Key_Down)
+            dy = step;
 
-            m_document->setLayerTransform(m_selectedId, newT);
-            emit transformCommitted(m_selectedId, oldT, newT);
+        QList<LayerId> targets = m_multiSelection;
+        if (!m_selectedId.isNull() && !targets.contains(m_selectedId))
+            targets.prepend(m_selectedId);
+
+        struct NudgeEntry {
+            LayerId id;
+            AffineTransform oldT;
+            AffineTransform newT;
+        };
+        QList<NudgeEntry> moves;
+        QSet<LayerId> seen;
+        for (const LayerId& id : targets) {
+            if (id.isNull() || seen.contains(id))
+                continue;
+            seen.insert(id);
+            Layer* layer = m_document->findLayer(id);
+            const auto locks = m_document->effectiveLocks(id);
+            if (layer && !locks.position && !locks.all && layer->type() != LayerType::Background) {
+                const AffineTransform oldT = layer->transform;
+                AffineTransform newT = oldT;
+                newT.position.rx() += dx;
+                newT.position.ry() += dy;
+                moves.append({id, oldT, newT});
+            }
+        }
+
+        if (!moves.isEmpty()) {
+            if (moves.size() == 1) {
+                const auto& m = moves.first();
+                m_document->setLayerTransform(m.id, m.newT);
+                emit transformCommitted(m.id, m.oldT, m.newT);
+            } else if (m_history) {
+                auto compound = std::make_unique<CompoundCommand>(QStringLiteral("layer.nudge"));
+                for (const auto& m : moves) {
+                    compound->addCommand(std::make_unique<SetLayerTransformCommand>(
+                        *m_document, m.id, m.oldT, m.newT));
+                }
+                m_history->execute(std::move(compound));
+            } else {
+                for (const auto& m : moves) {
+                    m_document->setLayerTransform(m.id, m.newT);
+                    emit transformCommitted(m.id, m.oldT, m.newT);
+                }
+            }
             update();
             event->accept();
             return;
@@ -1455,9 +1501,31 @@ void CanvasView::contextMenuEvent(QContextMenuEvent* event)
     Layer* layer = hitTestLayer(docPos, true);
     if (!layer || layer->type() == LayerType::Background)
     {
-        // Clique direito em área vazia não deve operar sobre a camada que
-        // estava selecionada anteriormente.
-        event->ignore();
+        QMenu menu(this);
+        const QString pasteText = m_i18n ? m_i18n->t("common", "menu.edit.paste") : QStringLiteral("Paste");
+        QAction* pasteAct = menu.addAction(pasteText);
+        connect(pasteAct, &QAction::triggered, this, &CanvasView::pasteRequested);
+
+        if (!m_document->pixelSelection().isNull()) {
+            const QString deselectText = m_i18n
+                ? m_i18n->t("editor", "canvas.context.cancelSelection")
+                : QStringLiteral("Deselect");
+            QAction* deselectAct = menu.addAction(deselectText);
+            connect(deselectAct, &QAction::triggered, this, [this] {
+                if (m_document) {
+                    cc::executeSetPixelSelection(*m_document, m_history, QImage(), QStringLiteral("selection.clear"));
+                    update();
+                }
+            });
+        }
+
+        menu.addSeparator();
+        const QString fitText = m_i18n ? m_i18n->t("common", "action.zoomFit") : QStringLiteral("Fit to Window");
+        QAction* fitAct = menu.addAction(fitText);
+        connect(fitAct, &QAction::triggered, this, &CanvasView::fitToViewport);
+
+        menu.exec(event->globalPos());
+        event->accept();
         return;
     }
 

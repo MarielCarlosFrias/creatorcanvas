@@ -2,7 +2,7 @@
 
 Technical reference for CreatorCanvas: architecture, data model, rendering, persistence, i18n, testing, build/packaging, conventions, and known limitations.
 
-**Scope of this document:** current **`main`**, version **0.3.0**. Last tagged release is **v0.2.2** (2026-11-20). This branch includes the complete M0–M23 foundation and, after it, the AI/adjustments/layer-comps/web-slices work plus: multi-layer clipboard with cross-document asset remapping, persistent document/layer-space selections, Canvas Size/Rotate with undoable selection/guide/slice transforms, Image Size/Resample, Transform Selection, editable Smart Filters, hybrid SVG/PDF export, minimal PSD composite import and PSD/PDF/SVG Batch processing, draggable rulers/guides, Navigator and Swatches panels, and substantial correctness/performance work in grouping and the rendering caches. The CMake `project()` version is **0.3.0**.
+**Scope of this document:** current **`main`**, version **0.3.0**. Last tagged release is **v0.3.0** (2026-11-26). This branch includes the complete M0–M23 foundation and, after it, the AI/adjustments/layer-comps/web-slices work plus: multi-layer clipboard with cross-document asset remapping, persistent document/layer-space selections, Canvas Size/Rotate with undoable selection/guide/slice transforms, Image Size/Resample, Transform Selection, editable Smart Filters, hybrid SVG/PDF export, minimal PSD composite import and PSD/PDF/SVG Batch processing, draggable rulers/guides, Navigator and Swatches panels, and substantial correctness/performance work in grouping and the rendering caches. The CMake `project()` version is **0.3.0**.
 
 ## Table of contents
 
@@ -27,7 +27,7 @@ Technical reference for CreatorCanvas: architecture, data model, rendering, pers
 
 ## 1. Overview
 
-CreatorCanvas is a layer-based image editor aimed at digital content creators. Typical flow: *pick a platform preset or layout template → compose images, shapes, and brush strokes → style text (outline, shadow, gradient) → crop / cut out / adjust color / remove background → export PNG, JPEG, WebP, hybrid SVG or PDF*. PSD flattened composites can also be imported (8/16-bit grayscale/RGB, raw or PackBits RLE).
+CreatorCanvas is a layer-based image editor aimed at digital content creators. Typical flow: *pick a platform preset or layout template → compose images, shapes, and brush strokes → style text (outline, shadow, gradient) → crop / cut out / adjust color / remove background → export PNG, JPEG, WebP, hybrid SVG or PDF*. PSD flattened composites can also be imported (8/16-bit source grayscale/RGB, raw or PackBits RLE; output is converted to 8-bit).
 
 **Shipped in v0.2.1 (M0–M23):** document model, command stack, ZIP+JSON projects, software canvas renderer, transform gestures, layers panel, text + shape tools, settings, export, autosave, start screen, packaging, snapping, paint/fill, text gradients, shear, image inspector, ONNX background removal, multi-select, group/align/distribute, grid, safe zones, templates, crop/scissors/wand/clone/flood-fill/gradient/retouch/healing/marquee tools, the modular `cc_tools` architecture, Photoshop-style layer drag-and-drop, clipping masks, perspective mockups, pen (Bézier) tool, batch processing, workspace layouts, and customizable shortcuts.
 
@@ -106,6 +106,7 @@ CMake targets (`src/CMakeLists.txt`):
 | `cc_rendering` | `rendering/CanvasRenderer.*` + `rendering/IRenderer.*` |
 | `cc_services` | settings, autosave, recents, log, presets |
 | `cc_localization` | i18n + locale `.qrc` |
+| `cc_ui_coordinators` | `ui/exportcoordinator.*` + `ui/batchcoordinator.*` + `ui/mainwindowutil.*`, compiled once for app and window tests |
 | `creatorcanvas` | `main.cpp` + `ui/*` (output name `CreatorCanvas`) |
 
 There is **no** `src/platform/` tree and **no** `core/paint/` module — raster drawing lives in `cc::ImageProcessing`. The compositor interface exists since o cache de camadas: `rendering/IRenderer.h` (ver §5).
@@ -349,9 +350,9 @@ Breakpoints and tokens live in `src/ui/designtokens.h` (`BreakXS` 620, `BreakSM`
 `src/core/image/BackgroundRemover.{h,cpp}` and `src/ui/aibackgrounddialog.{h,cpp}` (+ `maskeditcanvas` for mask touch-up). Quick removal can also run from `CanvasView`.
 
 - **Engine:** ONNX Runtime C API.
-- **Default model:** `u2netp.onnx`. User may pick another `.onnx` on disk.
-- **Resolution order:** install/bundle `models/` → user data `CreatorCanvas/models/` → file picker.
-- **Pipeline:** resize to 320×320, ImageNet normalize, NCHW inference, resize/feather mask, apply alpha.
+- **Default / preferred models:** `isnet-general-use.onnx`, `u2net.onnx`, `u2netp.onnx`, `isnet-anime.onnx`; `u2netp.onnx` can be fetched by `scripts/fetch_onnx.*`. User may pick another `.onnx` on disk; model validation checks tensor type/count and finite output, not arbitrary ONNX operator compatibility.
+- **Resolution order:** installed/bundle `models/` → application/share model dirs → user data `CreatorCanvas/models/` → file picker. `CC_*` model discovery does not grant cloud access; inference is local.
+- **Pipeline:** model-specific square input (`m_inputSize`, usually 320; ISNet uses 1024), ImageNet normalize, NCHW inference, resize/feather mask, apply alpha. Inference and model-loading failures are returned to the caller; cancellation is distinct from failure.
 - **Cancellation:** `cancelFlag` checked around inference and mask scaling.
 - **UI:** dialog controls locked while a run is in flight; quick-AI uses a worker `QThread` and a shared atomic flag.
 
@@ -373,8 +374,8 @@ Setup scripts: `scripts/fetch_onnx.sh` (Linux), `scripts/fetch_onnx.bat` (Window
 `src/localization/i18nservice.{h,cpp}`:
 
 - Namespaces: `common`, `editor`, `settings`, `templates` under `resources/locales/<lang>/`.
-- Languages: `en` (reference), `pt-BR` (complete), `sv` (community contribution; 38 of 384 editor keys — mostly export presets, tools and filters — are still English placeholders pending translation).
-- New language directories under `resources/locales/` are discovered automatically by `I18nService`; every JSON file must also be listed in `resources/locales.qrc` so it is embedded in the application.
+- Languages: `en` (reference), `pt-BR`, `sv`. `python3 scripts/check_locales.py` verifies JSON validity, exact key parity (currently **1250 reference keys** at the time of writing; run the checker for the current count), `.qrc` coverage and can be complemented with `scripts/check_i18n_hardcoded.py`. Native-language review of any identical-to-English values and direct `QStringLiteral` construction strings still requires human triage; key parity alone does not prove translation quality.
+- New language directories under `resources/locales/` are discovered automatically by `I18nService`; every JSON file must also be listed in `resources/locales.qrc` so it is embedded in the application. Run `python3 scripts/check_locales.py` locally (CI also runs it) to verify JSON validity, key parity with `en`, and `.qrc` coverage.
 - Translation contributions are welcome. See [Adding or updating a translation](CONTRIBUTING.md#-adicionando-ou-atualizando-uma-tradução).
 - Runtime switch in Preferences; UI calls `retranslateUi`.
 - Missing key → English catalog → humanized fallback + log warning.
@@ -404,8 +405,15 @@ The manifest also carries the document color space, the pixel selection, and the
 - Max entries: 2,000
 - Max single entry: 128 MB
 - Max total uncompressed: 1 GB
-- Reject `..` and absolute entry paths
+- Reject `..`, absolute entry paths, `\`, drive-letter/UNC-style paths, NUL, duplicate entries and unsafe normalization
+- Extract only project/media/mask/selection entries; verify actual extracted size as well as central-directory size
 - Each media asset must match the SHA-256 stored in the manifest
+
+### TemplateVariables + DataMerge
+
+`services/TemplateVariables.{h,cpp}` renders `{{name}}` / `{{ name }}` with `renderTemplate()`. Names accept ASCII letters, digits, `_`, `.`, `-`, starting with a letter or `_`. `{{` / `}}` in replacement values is inserted literally, never recursively expanded. Optional mode preserves missing placeholders; strict mode reports missing values. Invalid syntax and missing values are reported, not silently rendered; DataMerge additionally rejects placeholders with no matching CSV column. Extra CSV columns without matching placeholders are allowed.
+
+`services/DataMerge.{h,cpp}` exposes `parseCsv()`, `mergeCsv()`, `CsvTable`, `DataMergeResult`. CSV parsing supports quoted fields, escaped `""`, embedded commas/CR/LF, CRLF/CR/LF, UTF-8 BOM, blank physical lines and trailing commas; headers must be non-empty and unique; every data record must match the header width. `mergeCsv(template, csvUtf8, requireAll=true)` returns one rendered string per data record plus per-record errors. Unknown fields are rejected when `requireAll` is true; no files are read/written and no user document mutation occurs.
 
 ## 10. Export
 
@@ -414,7 +422,8 @@ The manifest also carries the document color space, the pixel selection, and the
 - PNG (lossless), JPEG (flattened onto background), WebP
 - Hybrid SVG (`SvgExporter.{h,cpp}`): vector shapes/text/paths where supported, embedded PNG for images/complex compositing; scale changes output dimensions without scaling the `viewBox`
 - PDF (`exportDocumentToPdf`): paints through `SoftwareRenderer` directly into `QPdfWriter`, avoiding the caching renderer's pixmap path where possible
-- PSD import (`PsdImporter.{h,cpp}`): flattened 8/16-bit grayscale/RGB composite, raw or PackBits RLE, bounds-checked and re-encoded as PNG
+- Safe SVG import (`ImageImporter` + QtSvg runtime plugin): safe SVG documents are rendered to an 8-bit PNG asset at intrinsic size (1024×1024 fallback), with output pixel checks. Rejects DTDs, custom/undefined entity declarations or references, processing instructions, scripts/foreign content, event handlers, external/data references and CSS external `url(...)`; only local `#id` references are accepted. Original untrusted SVG is not retained for re-rendering. The Qt SVG image-format plugin is required at runtime (`QtSvg` package in packaged builds); unsupported runtimes report an error.
+- PSD import (`PsdImporter.{h,cpp}`): flattened 8/16-bit-source grayscale/RGB composite, raw or PackBits RLE, bounds-checked and re-encoded as 8-bit PNG; 16-bit source samples are converted to 8-bit (high byte retained), not preserved as 16-bit output
 - Scale multiplier and JPEG/WebP quality
 - `transparentBackground` flag on `exportDocumentToImage()`/`exportLayerToImage()`: keeps the alpha channel (PNG/WebP) or flattens onto white when off — JPEG is always opaque
 - `core/color/IccProfiles.{h,cpp}` resolves installed ICC profiles (`CC_ICC_DIR` overrides the search paths) and tags exported PNG (`iCCP`, before IDAT), JPEG (`ICC_PROFILE` APP2 markers) and WebP (RIFF `ICCP`) files, including web slices. Tagging is atomic and a missing profile is a no-op
@@ -426,6 +435,8 @@ The manifest also carries the document color space, the pixel selection, and the
 `ExportDialog` (`src/ui/exportdialog.{h,cpp}`) is the `File ▸ Export As...` surface: scope control (full canvas vs selected layer), one row of platform preset chips (Original, Instagram, Story/TikTok, YouTube, Twitter/X — each applies format/quality/scale), the output card (format, quality, scale, transparency), a live checkerboard preview and the estimated file size (proxy render scaled by pixel ratio). Translating between languages re-renders the preview in place. JPEG has no alpha: the transparency toggle disables itself and the choice is remembered, restored when an alpha-capable format returns (covered by `test_export_dialog`).
 
 `MiniPaintBridge` (`src/services/minipaintbridge.cpp`) — `Image ▸ Edit in MiniPaint` — is covered by `test_minipaint_bridge`: a stub on `PATH` replays the documented launch contract (argument set, exit codes, output import) without the real editor.
+
+**Social Export Package:** `File ▸ Social Package…` / `MainWindow::exportSocialPackage()` calls `cc::exportSocialPackage`. It renders once and creates six PNG outputs — YouTube thumbnail 1280×720, Instagram square 1080×1080, Instagram portrait 1080×1350, Story/TikTok 1080×1920, X banner 1500×500 and LinkedIn 1200×627 — preserving aspect ratio with transparent padding. `socialExportPresets()` is the single size list; outputs are sanitized, independently checked, atomically written, collision-protected when `overwrite=false`, and individually reported. Registered as `file.exportSocialPackage`, so it is searchable in the command palette and shortcut editor.
 
 **Fast paths:** `File ▸ Save PNG Copy…` (`Ctrl+Shift+E`) exports the whole document as PNG in one file dialog (quality 95, scale 1, transparency on), and the layers-panel context menu keeps the per-layer variant; both confirm in the status bar instead of a modal popup — only real failures raise a `QMessageBox`. `MainWindow::exportImage()` also switched its success message to the status bar, so a routine export never interrupts the flow.
 
@@ -502,7 +513,7 @@ documented in `resources/packs/README.md`.
 
 ## 12. Testing & Verification
 
-**54** registered CTest tests: 52 `cc_add_test` suites plus the optional `minipaint_smoke` (skipped cleanly when no display is available). All Qt tests run with `QT_QPA_PLATFORM=offscreen`. The current suites cover:
+**74** registered CTest tests: 73 `cc_add_test` suites plus the optional `minipaint_smoke` (skipped cleanly when no display is available). All Qt tests run with `QT_QPA_PLATFORM=offscreen`. The current suites cover:
 
 1. `test_settings` — preferences persistence
 2. `test_i18n` — catalogs, key symmetry, fallback, and a **source scan** that fails if any `t("section", "key")` used in `src/` is missing from either catalog (regression: the status bar showed the raw key `editor.canvas.status.paintHelp`)
@@ -569,13 +580,21 @@ QT_QPA_PLATFORM=offscreen CreatorCanvas --smoke-test
 
 Checks catalog load, optional ONNX inference, in-memory document, `.creatorcanvas` save/load, thumbnail extract, PNG/JPEG/WebP export, and a headless `MainWindow` load.
 
+### Render benchmark (dev tool)
+
+```bash
+QT_QPA_PLATFORM=offscreen CreatorCanvas --render-benchmark
+```
+
+Builds a deterministic 1920×1080 document with 40 text layers, renders it five times through `renderDocumentForExport`, and prints per-run timings. Use it to compare renderer changes without relying on wall-clock claims in the README.
+
 ### UI snapshot (layout regression)
 
 ```bash
 QT_QPA_PLATFORM=offscreen CreatorCanvas --ui-snapshot /tmp/shots
 ```
 
-Renders the editor at 1600×1000, 1280×800, 1024×700, 900×620 and 800×520 for every tool (13 tools → 65 PNGs) so responsive layout can be reviewed headlessly through the same `MainWindow` the user runs.
+Renders the editor at 1600×1000, 1280×800, 1024×700, 900×620 and 800×520 for 12 snapshot-listed tools (60 PNGs), plus 2 Settings + 2 PackBrowser + 2 AI snapshots (66 total on a clean output directory). `CanvasTool` has more tools than this hardcoded snapshot list; generate the list from the tool registry for complete coverage. Layout can be reviewed headlessly through the same `MainWindow` the user runs.
 
 ### Beginner help (hints)
 
@@ -651,7 +670,7 @@ Delivered after `v0.2.2` (in addition to the `v0.2.1`+ list below): clipboard (c
 
 Still ahead:
 
-1. **Split `CanvasView` / `MainWindow`** — in progress: overlays live in `CanvasOverlayRenderer`, handle/hit-testing in `CanvasGestureHandler` (213), the context menu in `CanvasContextMenu` (212), inline text in `InlineTextEditor` (122), zoom/transform/fit in the widget-free `CanvasTransform` (unit-tested by `test_canvas_transform`), and selection/clipboard/filter-apply in `ui/mainwindow_selection.cpp`; `CanvasView` keeps viewport/transform *use*, hit-testing and event orchestration, and `mainwindow.cpp` (~3.5k lines) still needs further incremental cuts with tests.
+1. **Split `CanvasView` / `MainWindow`** — in progress: overlays live in `CanvasOverlayRenderer`, handle/hit-testing in `CanvasGestureHandler` (213), the context menu in `CanvasContextMenu` (212), inline text in `InlineTextEditor` (122), zoom/transform/fit in the widget-free `CanvasTransform` (unit-tested by `test_canvas_transform`), and selection/clipboard/filter-apply in `ui/mainwindow_selection.cpp`; `CanvasView` keeps viewport/transform *use*, hit-testing and event orchestration, and `mainwindow.cpp` (~4.5k lines) still needs further incremental cuts with tests.
 2. **GPU viewport** — blocked by the environment, not by the code: the `IRenderer` seam exists and both rendering paths are cached (fast path 3.1×, compositing path 4.3×), but a QRhi needs a native surface, which does not exist under `QT_QPA_PLATFORM=offscreen`. Any Vulkan/Direct3D/RHI backend must be written and verified on a machine with a real display before it can ship.
 3. **Richer blend modes** — only if compositing moves beyond the current twelve `QPainter` modes.
 4. **macOS** — real bundle, notarization, and CI; `MACOSX_BUNDLE` on the target is not a shipping product.
@@ -677,9 +696,9 @@ Logs live under the OS application data directory used by `LogService` / `Settin
 - **Adjustment commits are non-destructive by default** — the *Adjustments* dialog exposes a "Não-destrutivo (camada de ajuste)" checkbox, checked by default, and `executeApplyAdjustment()` creates/updates an `AdjustmentLayer` that renders at render time (undo/redo as a single command); unchecking it bakes a new raster asset as before. Image layers linked to an adjustment layer can be re-edited live from the image inspector (advanced mode) via `setAdjustmentParameters()`.
 - **`Layer` encapsulation** — production mutations are command-driven, including Layer Comp undo notifications, but public fields still make future accidental bypasses possible. Encapsulation is a maintenance follow-up, not a known current UI undo defect.
 - **MiniPaint needs SFML 3 at build time** — *Image ▸ Edit in MiniPaint* is built in-tree and packages bundle its SFML runtime. CI installs it on Linux and downloads the SDK on Windows; the Windows portable path still needs validation on a Windows runner, which cannot be reproduced on this Linux host.
-- **UI concentration** — `CanvasView`'s overlays, gestures, context menu, inline text and transform are extracted, and selection/clipboard/filter-apply live in `ui/mainwindow_selection.cpp`, but `mainwindow.cpp` (about 3.5k lines) remains the main composition root and should be split incrementally with tests, not in a risky bulk rewrite.
+- **UI concentration** — `CanvasView`'s overlays, gestures, context menu, inline text and transform are extracted, and selection/clipboard/filter-apply live in `ui/mainwindow_selection.cpp`, but `mainwindow.cpp` (about 4.5k lines) remains the main composition root; export/batch orchestration now live in `ui/exportcoordinator.*` and `ui/batchcoordinator.*`, and the next cuts should be incremental and test-backed.
 - **Hybrid vector export** — SVG and PDF preserve vector elements where supported, but images, masks and some compositing/effect paths necessarily remain raster. PDF deliberately uses `SoftwareRenderer` rather than the caching path to avoid rasterizing vector layers through pixmaps. SVG scale changes output dimensions while preserving the document `viewBox`.
-- **PSD support is intentionally minimal** — only the flattened composite of 8/16-bit grayscale/RGB PSD files, raw or PackBits RLE. Layers, PSB, CMYK and other colour modes are rejected safely.
+- **PSD support is intentionally minimal** — only the flattened composite of 8/16-bit-source grayscale/RGB PSD files, raw or PackBits RLE; output is 8-bit. Layers, PSB, CMYK and other colour modes are rejected safely.
 - **Spot Healing source is picked per stroke, not per click** — right-click (or `Shift`+click) sets the healing source point, then clicking heals; locked pixels are still respected. There is no patch-match synthesis (the patch is cloned from the source point).
 - **Gradients** — linear, radial, conical and multi-stop ramps are available in the normal inspector; conical is serialized as `"conical"` and older readers fall back to linear.
 - **Platform isolation is intentionally small** — production C++ currently has only two `Q_OS_*` branches (MiniPaint executable suffix and ICC search paths); larger platform differences remain in build/packaging scripts. A `platform/` module should be introduced only when those branches actually grow.

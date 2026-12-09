@@ -14,9 +14,9 @@ void DockVisibilityPolicy::setDocks(QDockWidget* layers, QDockWidget* text,
 
 void DockVisibilityPolicy::apply(bool ultraCompact)
 {
-    if (m_layers)
-        m_layers->setVisible(true);
-
+    // Nunca reabrir Layers aqui: esta política corre em resize e em cada
+    // mudança de ferramenta. A visibilidade escolhida pelo utilizador é
+    // soberana; apenas os docks secundários têm ocultação automática.
     if (ultraCompact) {
         if (!m_autoHidden) {
             m_savedVisibility.clear();

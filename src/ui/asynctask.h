@@ -1,11 +1,13 @@
 #pragma once
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QImage>
 #include <QMetaObject>
 #include <QRunnable>
 #include <QThreadPool>
 
+#include <exception>
 #include <functional>
 
 namespace cc {
@@ -28,14 +30,25 @@ public:
 
     void run() override
     {
-        QImage result = m_work();
+        QImage result;
+        try {
+            result = m_work();
+        } catch (const std::exception& e) {
+            qWarning() << "AsyncImageTask work failed:" << e.what();
+        } catch (...) {
+            qWarning() << "AsyncImageTask work failed with unknown error.";
+        }
         QCoreApplication* app = QCoreApplication::instance();
         if (!app)
             return;
 
         QMetaObject::invokeMethod(app,
             [completion = std::move(m_completion), result = std::move(result)]() mutable {
-                completion(std::move(result));
+                try {
+                    completion(std::move(result));
+                } catch (...) {
+                    qWarning() << "AsyncImageTask completion failed.";
+                }
             }, Qt::QueuedConnection);
     }
 

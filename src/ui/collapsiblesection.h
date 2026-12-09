@@ -31,6 +31,9 @@ public:
 signals:
     void toggled(bool expanded);
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
     void updateHeader();
 

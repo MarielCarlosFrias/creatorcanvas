@@ -23,11 +23,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Validate locale catalogs
+        run: python3 scripts/check_locales.py
+
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.*'
           cache: true
+          modules: qtimageformats qtsvg
 
       - name: Install build tools (Linux)
         if: runner.os == 'Linux'
@@ -145,6 +149,13 @@ jobs:
             } | while IFS= read -r l; do echo "::error title=Relatorio da falha::$l"; done
           fi
           exit $rc
+
+      - name: Smoke test required WebP output
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          CC_REQUIRE_WEBP=1 QT_QPA_PLATFORM=offscreen \
+            ./build/${{ matrix.preset }}/bin/CreatorCanvas --smoke-test
 
       # Sempre publica o relatório: com `if: failure()` os logs ficam
       # anexados ao run e a falha passa a ser diagnosticável sem precisar

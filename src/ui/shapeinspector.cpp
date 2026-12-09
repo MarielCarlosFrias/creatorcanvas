@@ -579,7 +579,16 @@ void ShapeInspector::buildUi()
             [this](double value) {
         if (m_loading || !m_document)
             return;
-        m_document->setShapeStrokeWidth(m_id, value);
+        const auto* layer = dynamic_cast<const ShapeLayer*>(m_document->findLayer(m_id));
+        if (!layer || qFuzzyCompare(layer->strokeWidth + 1.0, value + 1.0))
+            return;
+        if (m_history) {
+            m_history->execute(std::make_unique<SetShapeStrokeWidthCommand>(
+                *m_document, m_id, QStringLiteral("shape.strokeWidth"),
+                &Document::setShapeStrokeWidth, layer->strokeWidth, value));
+        } else {
+            m_document->setShapeStrokeWidth(m_id, value);
+        }
         refresh();
     });
 
@@ -597,7 +606,16 @@ void ShapeInspector::buildUi()
             [this](double value) {
         if (m_loading || !m_document)
             return;
-        m_document->setShapeCornerRadius(m_id, value);
+        const auto* layer = dynamic_cast<const ShapeLayer*>(m_document->findLayer(m_id));
+        if (!layer || qFuzzyCompare(layer->cornerRadius + 1.0, value + 1.0))
+            return;
+        if (m_history) {
+            m_history->execute(std::make_unique<SetShapeCornerRadiusCommand>(
+                *m_document, m_id, QStringLiteral("shape.cornerRadius"),
+                &Document::setShapeCornerRadius, layer->cornerRadius, value));
+        } else {
+            m_document->setShapeCornerRadius(m_id, value);
+        }
     });
 
     mainLayout->addWidget(m_groupBox);

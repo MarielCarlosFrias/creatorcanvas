@@ -41,6 +41,7 @@ void Layer::copyCommonFrom(const Layer& other)
     m_fillOpacity = other.m_fillOpacity;
     clipped = other.clipped;
     linkGroup = other.linkGroup;
+    colorTag = other.colorTag;
     vectorMask = other.vectorMask;
 }
 

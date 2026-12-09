@@ -3,6 +3,7 @@
 #include <QPainter>
 #include <cmath>
 #include "core/layers/Layer.h"
+#include "core/geometry/LayerTransform.h"
 #include "core/history/DocumentCommands.h"
 #include "core/history/CommandStack.h"
 #include "core/snap/SnapEngine.h"
@@ -17,6 +18,46 @@ double distance(const QPointF& a, const QPointF& b) {
     const double dx = a.x() - b.x();
     const double dy = a.y() - b.y();
     return std::sqrt(dx * dx + dy * dy);
+}
+
+Layer* hitTestGroup(const Document& doc, const GroupLayer* group, const QPointF& docPos)
+{
+    if (!group) return nullptr;
+    for (auto it = group->children.rbegin(); it != group->children.rend(); ++it) {
+        Layer* layer = it->get();
+        if (!layer->visible || layer->locked) continue;
+        if (layer->type() == LayerType::Background) continue;
+        if (layer->type() == LayerType::Group) {
+            if (Layer* childHit = hitTestGroup(doc, static_cast<const GroupLayer*>(layer), docPos))
+                return childHit;
+            continue;
+        }
+        const QRectF cb = layer->contentBounds();
+        if (cb.isEmpty()) continue;
+        const QPointF local = layerToDocumentMatrix(doc, *layer).inverted().map(docPos);
+        if (cb.contains(local))
+            return layer;
+    }
+    return nullptr;
+}
+
+void collectRubberBandHits(const Document& doc, const GroupLayer* group,
+                           const QRectF& rubberBandRect, QList<LayerId>& out)
+{
+    if (!group) return;
+    for (const auto& child : group->children) {
+        Layer* l = child.get();
+        if (!l->visible || l->locked || l->type() == LayerType::Background) continue;
+        if (l->type() == LayerType::Group) {
+            collectRubberBandHits(doc, static_cast<const GroupLayer*>(l), rubberBandRect, out);
+            continue;
+        }
+        const QRectF cb = l->contentBounds();
+        if (cb.isEmpty()) continue;
+        const QRectF tb = layerToDocumentMatrix(doc, *l).mapRect(cb);
+        if (rubberBandRect.intersects(tb) && !out.contains(l->id()))
+            out.append(l->id());
+    }
 }
 } // namespace
 
@@ -47,7 +88,7 @@ QRectF SelectTool::computeSelectionBounds(const ToolContext& ctx) const
         if (!layer) continue;
         const QRectF cb = layer->contentBounds();
         if (cb.isEmpty()) continue;
-        const QRectF tb = layer->transform.matrix(cb).mapRect(cb);
+        const QRectF tb = layerToDocumentMatrix(*ctx.document, *layer).mapRect(cb);
         if (combined.isEmpty())
             combined = tb;
         else
@@ -67,7 +108,7 @@ SelectTool::HandleSet SelectTool::computeHandleSet(const ToolContext& ctx) const
         if (!layer) return hs;
         const QRectF cb = layer->contentBounds();
         if (cb.isEmpty()) return hs;
-        const QTransform mat = layer->transform.matrix(cb);
+        const QTransform mat = layerToDocumentMatrix(*ctx.document, *layer);
 
         hs.points[0] = mat.map(cb.topLeft());
         hs.points[1] = mat.map(QPointF((cb.left() + cb.right()) * 0.5, cb.top()));
@@ -79,8 +120,10 @@ SelectTool::HandleSet SelectTool::computeHandleSet(const ToolContext& ctx) const
         hs.points[7] = mat.map(QPointF(cb.left(), (cb.top() + cb.bottom()) * 0.5));
 
         const QPointF topMid = hs.points[1];
-        const double rad = layer->transform.rotationDeg * M_PI / 180.0;
-        const QPointF upDir(-std::sin(rad), -std::cos(rad));
+        const QPointF centerDoc = mat.map(cb.center());
+        QPointF upVec = topMid - centerDoc;
+        const double upLen = std::hypot(upVec.x(), upVec.y());
+        const QPointF upDir = upLen > 1e-6 ? (upVec / upLen) : QPointF(0.0, -1.0);
         const double zoomScale = ctx.zoom > 0.0 ? (ROTATE_HANDLE_OFFSET / ctx.zoom) : ROTATE_HANDLE_OFFSET;
         hs.points[8] = topMid + upDir * zoomScale;
         hs.valid = true;
@@ -122,32 +165,24 @@ void SelectTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Too
     const int hit = hitTestHandle(docPos, handles, ctx.zoom);
 
     if (hit >= 0) {
+        QMap<LayerId, AffineTransform> initial;
+        for (const auto& id : m_selectedLayers) {
+            if (Layer* l = ctx.document->findLayer(id)) {
+                if (!l->locked)
+                    initial[id] = l->transform;
+            }
+        }
+        if (initial.isEmpty())
+            return;
         m_activeHandle = hit;
         m_gesture = (hit == 8) ? Gesture::Rotate : Gesture::Scale;
         m_dragStartDocPos = docPos;
-        m_initialTransforms.clear();
-        for (const auto& id : m_selectedLayers) {
-            if (Layer* l = ctx.document->findLayer(id))
-                m_initialTransforms[id] = l->transform;
-        }
+        m_initialTransforms = std::move(initial);
         return;
     }
 
-    // Hit test layers
-    Layer* hitLayer = nullptr;
-    const auto& children = ctx.document->rootGroup()->children;
-    for (auto it = children.rbegin(); it != children.rend(); ++it) {
-        Layer* layer = it->get();
-        if (!layer->visible || layer->locked) continue;
-        if (layer->type() == LayerType::Background) continue;
-        const QRectF cb = layer->contentBounds();
-        if (cb.isEmpty()) continue;
-        const QPointF local = layer->transform.matrix(cb).inverted().map(docPos);
-        if (cb.contains(local)) {
-            hitLayer = layer;
-            break;
-        }
-    }
+    // Hit test layers (including inside GroupLayers)
+    Layer* hitLayer = hitTestGroup(*ctx.document, ctx.document->rootGroup(), docPos);
 
     if (hitLayer) {
         if (event->modifiers() & Qt::ShiftModifier) {
@@ -179,15 +214,16 @@ namespace {
 
 // Aplica um gesto de escala a uma única camada. O ponto oposto ao handle
 // arrastado permanece fixo no documento; scaleX/scaleY são derivados da
-// variação proporcional do tamanho dos bounds.
-void applyScale(Layer* layer, AffineTransform& t, const QPointF& delta,
+// variação proporcional do tamanho dos bounds a partir da transformação inicial.
+void applyScale(Layer* layer, const Document& doc, const AffineTransform& initialTransform,
+                AffineTransform& t, const QPointF& delta,
                 int activeHandle, const QPointF& anchorDocPos)
 {
     if (!layer) return;
     const QRectF cb = layer->contentBounds();
     if (cb.isEmpty() || cb.width() <= 0 || cb.height() <= 0) return;
 
-    const QTransform mat = layer->transform.matrix(cb);
+    const QTransform mat = layerToDocumentMatrix(doc, *layer, initialTransform);
     const QRectF docBounds = mat.mapRect(cb);
     if (docBounds.isEmpty() || docBounds.width() <= 0 || docBounds.height() <= 0)
         return;
@@ -233,27 +269,28 @@ void applyScale(Layer* layer, AffineTransform& t, const QPointF& delta,
     if (r.width() <= 0 || r.height() <= 0)
         return;
 
-    const double newScaleX = r.width() / docBounds.width();
-    const double newScaleY = r.height() / docBounds.height();
+    const double factorX = r.width() / docBounds.width();
+    const double factorY = r.height() / docBounds.height();
 
-    // Expressa o ponto de ancoragem em coordenadas locais da camada (antes da
-    // transformação), para poder reposicionar mantendo-o fixo após a escala.
+    // Expressa o ponto de ancoragem em coordenadas locais da camada (a partir da
+    // transformação inicial), para poder reposicionar mantendo-o fixo após a escala.
     const QPointF anchorLocal = mat.inverted().map(anchorDocPos);
-    const QPointF centerLocal = cb.center();
 
-    t.scaleX = std::max(0.01, newScaleX);
-    t.scaleY = std::max(0.01, newScaleY);
+    t.scaleX = std::max(0.01, initialTransform.scaleX * factorX);
+    t.scaleY = std::max(0.01, initialTransform.scaleY * factorY);
 
-    // A nova position é aquela que coloca o ponto de ancoragem no mesmo lugar
-    // do documento após aplicar escala em torno do centro local.
-    const QPointF offsetFromCenter = anchorLocal - centerLocal;
-    const QPointF newOffset(offsetFromCenter.x() * t.scaleX, offsetFromCenter.y() * t.scaleY);
-    t.position = anchorDocPos - newOffset + (centerLocal - QPointF(0, 0));
+    // A nova position é aquela que coloca anchorLocal em anchorDocPos no espaço do documento.
+    const QTransform parentToDoc = layerParentToDocumentMatrix(doc, *layer);
+    const QPointF anchorParentPos = parentToDoc.inverted().map(anchorDocPos);
+    AffineTransform tZero = t;
+    tZero.position = QPointF(0.0, 0.0);
+    t.position = anchorParentPos - tZero.matrix(cb).map(anchorLocal);
 }
 
 // Aplica um gesto de rotação a uma única camada. O ângulo é medido entre o
-// vetor centro->pontoInicial e o vetor centro->pontoAtual.
-void applyRotate(Layer* /*layer*/, AffineTransform& t, const QPointF& docPos,
+// vetor centro->pontoInicial e o vetor centro->pontoAtual, orbitando em torno de centerDocPos.
+void applyRotate(Layer* layer, const Document& doc, const AffineTransform& initialTransform,
+                 AffineTransform& t, const QPointF& docPos,
                  const QPointF& dragStartDocPos, const QPointF& centerDocPos)
 {
     const double initialAngle = std::atan2(dragStartDocPos.y() - centerDocPos.y(),
@@ -266,7 +303,18 @@ void applyRotate(Layer* /*layer*/, AffineTransform& t, const QPointF& docPos,
     while (deltaDeg > 180.0) deltaDeg -= 360.0;
     while (deltaDeg < -180.0) deltaDeg += 360.0;
 
-    t.rotationDeg += deltaDeg;
+    t.rotationDeg = initialTransform.rotationDeg + deltaDeg;
+
+    if (layer) {
+        const QTransform parentToDoc = layerParentToDocumentMatrix(doc, *layer);
+        const QPointF layerCenterDoc = parentToDoc.map(initialTransform.position);
+        QTransform orbit;
+        orbit.translate(centerDocPos.x(), centerDocPos.y());
+        orbit.rotate(deltaDeg);
+        orbit.translate(-centerDocPos.x(), -centerDocPos.y());
+        const QPointF newCenterDoc = orbit.map(layerCenterDoc);
+        t.position = parentToDoc.inverted().map(newCenterDoc);
+    }
 }
 
 } // namespace
@@ -283,19 +331,30 @@ void SelectTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Tool
     }
 
     const QPointF delta = docPos - m_dragStartDocPos;
-    const QRectF selectionBounds = computeSelectionBounds(ctx);
-    const QPointF selectionCenter = selectionBounds.isEmpty()
+    QRectF initialSelectionBounds;
+    for (const auto& id : m_selectedLayers) {
+        Layer* l = ctx.document->findLayer(id);
+        if (!l || !m_initialTransforms.contains(id)) continue;
+        const QRectF cb = l->contentBounds();
+        if (cb.isEmpty()) continue;
+        const QRectF tb = layerToDocumentMatrix(*ctx.document, *l, m_initialTransforms[id]).mapRect(cb);
+        initialSelectionBounds = initialSelectionBounds.isEmpty() ? tb : initialSelectionBounds.united(tb);
+    }
+    const QPointF selectionCenter = initialSelectionBounds.isEmpty()
         ? QPointF()
-        : selectionBounds.center();
+        : initialSelectionBounds.center();
 
     for (const auto& id : m_selectedLayers) {
         Layer* layer = ctx.document->findLayer(id);
-        if (!layer || !m_initialTransforms.contains(id)) continue;
+        if (!layer || layer->locked || !m_initialTransforms.contains(id)) continue;
 
-        AffineTransform t = m_initialTransforms[id];
+        const AffineTransform& initialT = m_initialTransforms[id];
+        AffineTransform t = initialT;
 
         if (m_gesture == Gesture::Move) {
-            t.position += delta;
+            const QTransform parentToDoc = layerParentToDocumentMatrix(*ctx.document, *layer);
+            const QPointF initialPosDoc = parentToDoc.map(initialT.position);
+            t.position = parentToDoc.inverted().map(initialPosDoc + delta);
             // Pela API do Document: clamp + bumpRevision + sinal, em vez de
             // mutar o membro direto (que não notificava nada).
             ctx.document->setLayerTransform(id, t);
@@ -305,7 +364,7 @@ void SelectTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Tool
             if (m_selectedLayers.size() == 1) {
                 const QRectF cb = layer->contentBounds();
                 if (!cb.isEmpty()) {
-                    const QTransform mat = layer->transform.matrix(cb);
+                    const QTransform mat = layerToDocumentMatrix(*ctx.document, *layer, initialT);
                     const QRectF docBounds = mat.mapRect(cb);
                     if (!docBounds.isEmpty()) {
                         // O ponto fixo é o canto/lado oposto ao handle ativo.
@@ -323,10 +382,10 @@ void SelectTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Tool
                     }
                 }
             }
-            applyScale(layer, t, delta, m_activeHandle, anchor);
+            applyScale(layer, *ctx.document, initialT, t, delta, m_activeHandle, anchor);
             ctx.document->setLayerTransform(id, t);
         } else if (m_gesture == Gesture::Rotate) {
-            applyRotate(layer, t, docPos, m_dragStartDocPos, selectionCenter);
+            applyRotate(layer, *ctx.document, initialT, t, docPos, m_dragStartDocPos, selectionCenter);
             ctx.document->setLayerTransform(id, t);
         }
     }
@@ -339,18 +398,8 @@ void SelectTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const T
 
     if (m_gesture == Gesture::RubberBand) {
         if (!m_rubberBandRect.isEmpty()) {
-            const auto& children = ctx.document->rootGroup()->children;
-            for (const auto& child : children) {
-                Layer* l = child.get();
-                if (!l->visible || l->locked || l->type() == LayerType::Background) continue;
-                const QRectF cb = l->contentBounds();
-                if (cb.isEmpty()) continue;
-                const QRectF tb = l->transform.matrix(cb).mapRect(cb);
-                if (m_rubberBandRect.intersects(tb)) {
-                    if (!m_selectedLayers.contains(l->id()))
-                        m_selectedLayers.append(l->id());
-                }
-            }
+            collectRubberBandHits(*ctx.document, ctx.document->rootGroup(),
+                                  m_rubberBandRect, m_selectedLayers);
         }
     } else if (m_gesture == Gesture::Move || m_gesture == Gesture::Scale || m_gesture == Gesture::Rotate) {
         if (ctx.history) {
@@ -381,7 +430,11 @@ void SelectTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const T
 
 void SelectTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
 {
-    if (!ctx.document || m_selectedLayers.isEmpty())
+    if (!ctx.document)
+        return;
+
+    const bool hasRubberBand = (m_gesture == Gesture::RubberBand && !m_rubberBandRect.isEmpty());
+    if (m_selectedLayers.isEmpty() && !hasRubberBand)
         return;
 
     painter->save();

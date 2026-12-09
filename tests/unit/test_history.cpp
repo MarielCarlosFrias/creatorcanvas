@@ -1,5 +1,6 @@
 #include "core/Document.h"
 #include "core/history/CommandStack.h"
+#include "core/commands/DocumentCheckpointCommands.h"
 #include "core/history/DocumentCommands.h"
 
 #include <QSignalSpy>
@@ -545,6 +546,89 @@ private slots:
         stack.undo();
         QCOMPARE(doc.assets().assets().size(), 1);
     }
+
+    void savedCheckpointFollowsUndoRedoAndClearsOnNewEdit()
+    {
+        Document doc(100, 100);
+        auto layer = makeText(QStringLiteral("A"));
+        const LayerId id = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        CommandStack stack;
+        stack.markClean();
+        QVERIFY(stack.isClean());
+
+        stack.execute(std::make_unique<LayerPropertyCommand<QString>>(
+            doc, id, QStringLiteral("layer.name"), &Document::setLayerName,
+            QStringLiteral("A"), QStringLiteral("B")));
+        QVERIFY(!stack.isClean());
+
+        stack.undo();
+        QVERIFY(stack.isClean());
+        stack.redo();
+        QVERIFY(!stack.isClean());
+        stack.undo();
+        QVERIFY(stack.isClean());
+
+        stack.execute(std::make_unique<LayerPropertyCommand<QString>>(
+            doc, id, QStringLiteral("layer.name"), &Document::setLayerName,
+            QStringLiteral("A"), QStringLiteral("C")));
+        QVERIFY(!stack.isClean());
+        stack.undo();
+        QVERIFY(stack.isClean());
+    }
+
+    void mergedEditAfterSavedCheckpointCannotReturnToCheckpoint()
+    {
+        Document doc(100, 100);
+        auto layer = makeText(QStringLiteral("A"));
+        const LayerId id = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        CommandStack stack;
+        stack.execute(std::make_unique<LayerPropertyCommand<QString>>(
+            doc, id, QStringLiteral("layer.text"), &Document::setLayerName,
+            QStringLiteral("A"), QStringLiteral("B")));
+        stack.markClean();
+
+        stack.execute(std::make_unique<LayerPropertyCommand<QString>>(
+            doc, id, QStringLiteral("layer.text"), &Document::setLayerName,
+            QStringLiteral("B"), QStringLiteral("C")));
+        QVERIFY(!stack.isClean());
+        stack.undo();
+        QVERIFY(!stack.isClean());   // saved B não pode ser recuperado por undo
+        QCOMPARE(doc.findLayer(id)->name, QStringLiteral("A"));
+    }
+
+
+    void restoreDocumentCheckpointIsOneUndoRedoStep()
+    {
+        Document doc(32, 32);
+        auto layer = makeText(QStringLiteral("Original"));
+        const LayerId id = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+        doc.addGuide(Guide{true, 3.0});
+
+        const QUuid checkpoint = doc.createDocumentVersion(QStringLiteral("Target"));
+        QVERIFY(!checkpoint.isNull());
+
+        QVERIFY(doc.setLayerName(id, QStringLiteral("Changed")));
+        doc.clearGuides();
+
+        CommandStack stack;
+        stack.execute(std::make_unique<RestoreDocumentVersionCommand>(doc, checkpoint));
+        QCOMPARE(doc.findLayer(id)->name, QStringLiteral("Original"));
+        QVERIFY(!doc.guides().empty());
+
+        stack.undo();
+        QCOMPARE(doc.findLayer(id)->name, QStringLiteral("Changed"));
+        QVERIFY(doc.guides().empty());
+
+        stack.redo();
+        QCOMPARE(doc.findLayer(id)->name, QStringLiteral("Original"));
+        QVERIFY(!doc.guides().empty());
+    }
+
 };
 
 QTEST_GUILESS_MAIN(TestHistory)

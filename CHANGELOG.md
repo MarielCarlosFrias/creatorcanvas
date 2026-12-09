@@ -4,6 +4,100 @@ All notable changes to CreatorCanvas are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **TemplateVariables + DataMerge** — pure C++/QtCore rendering of `{{field}}` / `{{ field }}` placeholders; RFC-4180 CSV parsing (quoted `""`, embedded commas/newlines, CRLF/CR/LF, UTF-8 BOM, blank lines); strict validation for invalid syntax, missing/unknown fields, duplicate/empty headers, field-count mismatches and per-record errors; no recursive expansion; one output per record; tests. No new user-facing action or file output added.
+
+- **Safe SVG import** — sanitized SVG rendering to PNG with intrinsic-size output checks; rejects scripts, DTDs/custom entities, processing instructions, event handlers, external/data references and external CSS URLs; local `#id` references only. Requires QtSvg runtime; dialogs/batch, MIME registration and en/pt-BR/sv labels updated; adversarial tests.
+
+- **Accessibility Checker** — `View ▸ Check Accessibility` / `view.accessibilityCheck`; checks contrast (solid backgrounds), small/faint/empty text, unnamed layers, missing assets, low opacity, off-canvas content. Non-destructive + i18n + tests.
+- **Persistent Document Checkpoints** — `Layer ▸ Document Checkpoint…` + `Restore Checkpoint…`; complete named `.creatorcanvas` checkpoint snapshots (layers+assets+masks, ICC, canvas, selections, guides, Layer Comps, Web Slices), persisted in project `documentCheckpoints`, restore as one Undo/Redo step; `CreateDocumentVersionCommand`, `RestoreDocumentVersionCommand`.
+- **Content-Aware Fill** — `Edit ▸ Content-Aware Fill…` / `edit.contentAwareFill`; selection-aware local inpainting preserves known pixels, requires masked region + surrounding content, respects image locks + selection spaces, one undo. `ImageProcessing::contentAwareFill`; tests. (Not Photoshop patch-match quality.)
+- **Simple Workspace** — `View ▸ Panels ▸ Simple Workspace` / `view.simpleWorkspace`; disables Advanced, keeps canvas + Layers + Image inspector + tools, hides extra panels. Registered in ActionManager + command palette + shortcuts + i18n.
+- **Social Export Package** — `File ▸ Social Package…` / `file.exportSocialPackage` creates a six-format social package (YouTube, Instagram square/portrait, Story/TikTok, X, LinkedIn) with independent per-output results, collision protection and atomic PNG writes. `cc::exportSocialPackage`, `socialExportPresets`, `SocialExportResult`.
+- **Saved history checkpoint** — `CommandStack::markClean()` / `isClean()`; Save/Save As mark a checkpoint and Undo/Redo/jumping back to it restore `m_modified` instead of leaving the document permanently dirty.
+- **I18n checks** — `scripts/check_i18n_hardcoded.py`, a report/strict scanner for likely hardcoded Qt UI strings; Export PDF/SVG, Layers blend modes, Adjustments, Mockup, Layer Comps, Web Slices, `openSampleProjects`, and Social Export keys were added to en/pt-BR/sv.
+- **AGENTS.md** — practical repo guide for coding agents and contributors: build/test commands, `--smoke-test`, `--render-benchmark`, `--ui-snapshot`, locale gate, shortcut registration rules, export/batch coordinators, untrusted-input limits and known limitations.
+- **Locale CI gate** — `scripts/check_locales.py` validates that all `resources/locales/**/*.json` parse, have the same flattened keys as `en`, and are listed in `resources/locales.qrc`; it runs in CI before Qt setup and locally with `python3 scripts/check_locales.py`.
+- **Security policy** — `SECURITY.md` documents supported versions and private vulnerability reporting through GitHub Security Advisories.
+- **Focused coordinator tests** — `test_coordinators` covers export path/filter/name rules and batch output paths, missing files, success aggregation and cancellation.
+- **Performance smoke budget** — `test_performance_smoke` renders a 1920×1080 document with many layers and fails on pathological regressions instead of trusting an unmeasured "blazing fast" claim.
+
+- **Trim to Content** — Image ▸ Trim to Content removes transparent outer
+  margins from the visible composite, repositions layers and preserves
+  selections, guides, web slices and undo/redo. Empty or already-trimmed
+  documents do not create a history step.
+
+### Changed
+
+- **Performance** — reduce `ContentAwareFill` per-iteration allocations with in-place Gauss-Seidel; cache inactive document-tab thumbnails by slot + mtime; reduce repeated tab chrome renders; `Simple Workspace`.
+- **AI dialog regression coverage** — `test_ai_quick` now triggers the dialog's Reset action and asserts it reaches `MaskEditCanvas` (`editingDone`), so the Undo/Reset wiring cannot silently regress to a null receiver again. `MaskEditCanvas::clearEdits()` also emits `editingDone()` like `undo()` does.
+- **Duplicate Document** — `File ▸ Duplicate Document` (id `file.duplicateDocument`) saves the current document to a temporary `.creatorcanvas`, reloads it, and attaches the copy as an unsaved document, so experiments can be made without touching the original. Covered by `test_shortcuts`.
+- **Center on Canvas** — `Layer ▸ Align ▸ Center on Canvas` (`layer.centerOnCanvas`) moves the selected layer so its transformed bounds are centered on the canvas, committed as one undo step via `SetLayerTransformCommand`. Covered by `test_shortcuts`.
+- **Per-tab autosave in multi-tab mode** — a dedicated timer persists the active tab's slot while more than one tab is open (the global autosave still covers the single-document case), so unsaved work in background tabs is also protected.
+- **Tab bar polish** — each document tab shows a thumbnail icon (live for the active tab, loaded from the slot for the others), plus `Window ▸ Close Other Tabs` and `Window ▸ Close All Tabs` (`window.closeOtherTabs` / `window.closeAllTabs`). Covered by `test_shortcuts`.
+- **Open tabs persist across restarts** — `MainWindow` stores `tabs/open` + `tabs/current` in settings (title, file path, slot path, temp flag, modified) and restores the tab bar and active tab on startup; temp slots survive in the OS temp dir until reboot.
+- **Document tabs (multi-environment)** — a `QTabBar` above the canvas with `Window ▸ New Tab` (`Ctrl+Shift+T`), `Open in New Tab`, `Close Tab` (`Ctrl+W`) and `Next/Previous Tab` (`Ctrl+PgDown/PgUp`). Switching tabs persists the current document to a per-tab slot (real `.creatorcanvas` or temp file) and reloads the target, so unsaved work is preserved across tabs. Covered by `test_shortcuts`.
+- **Zoom to Selection** — `View ▸ Zoom to Selection` (id `view.zoomToSelection`) computes the bounds of the selected layer or the active pixel selection (Document or Layer space), clamps the zoom, and centers the viewport on it. Covered by `test_shortcuts`.
+- **Copy Path** — `File ▸ Copy Path` (id `file.copyPath`) copies the current project path, falling back to the last export folder and then home, to the system clipboard using native separators. Covered by `test_shortcuts`.
+- **Reveal in File Manager** — `File ▸ Reveal in File Manager` (id `file.revealInFolder`) opens the current project folder, falling back to the last export folder and then home, via the OS file manager. Covered by `test_shortcuts`.
+- **New from Clipboard Image** — `File ▸ New from Clipboard Image...` (`Ctrl+Shift+N`, id `file.newFromClipboard`) takes the image currently on the system clipboard and creates a new document at its exact size with that image as the base layer. Enforces the 256 MP safety limit and is covered by `test_shortcuts`.
+- **Copy Canvas as Image** — `Edit ▸ Copy Canvas as Image` (`Ctrl+Shift+C`, id `edit.copyImage`) renders the whole document to a transparent PNG and puts it on the system clipboard, so the current design can be pasted straight into chat, social media or another editor. Registered in the shortcut editor and covered by `test_shortcuts`.
+- **Render benchmark CLI** — `--render-benchmark` renders a deterministic 1920×1080 / 40-layer document five times and prints per-run timings, so performance claims can be measured instead of asserted.
+- **Export/batch contracts centralized** — `ExportCoordinator` now owns initial export dir resolution, quick-PNG settings and filename sanitization; `BatchCoordinator::validateJob()` rejects incomplete batch jobs before starting the progress dialog. Covered by `test_coordinators`.
+- **Export filename sanitization** — `ExportCoordinator::sanitizeFileStem()` centralizes the invalid-character cleanup used by document/layer quick exports, trims edge dots/spaces and falls back safely; covered by `test_coordinators`.
+- **AI dialog reliability** — the mask canvas is created before the touch-up actions are wired, so Undo/Reset no longer connect to a null receiver and the headless snapshot no longer emits Qt warnings.
+- **Responsive layout plan extracted** — the breakpoint math in `MainWindow::updateResponsiveLayout()` is now a pure `computeResponsivePlan(width, height)` in `ui/mainwindowutil.*`, covered by `responsivePlanMatchesBreakpoints` in `test_coordinators`. Pure refactor, same breakpoints.
+- **MainWindow helpers extracted** — `withPngSuffix`, `generateThumbnail` and `warnDuplicateShortcuts` moved from an anonymous namespace in `mainwindow.cpp` to `ui/mainwindowutil.*`, compiled once in `cc_ui_coordinators` and covered by `test_coordinators`. Pure move, no behavior change.
+- **MainWindow orchestration** — export naming/filter/suffix rules and the raster write thread moved to `ExportCoordinator`; batch output paths, per-file processing, progress and cancellation moved to `BatchCoordinator`. UI behaviour is unchanged, covered by `test_coordinators`.
+- **Windows release gate** — the NSIS uninstaller now changes the working directory before recursive removal, and CI treats a silent uninstall that leaves `CreatorCanvas.exe` as a blocking failure instead of publishing it.
+
+- **Non-modal Settings preview** — Apply keeps the reusable dialog open,
+  Reset/Cancel discard only pending edits, and grid/snap changes synchronize
+  immediately with the canvas and View menu.
+- **Responsive raster export** — PNG/JPEG/WebP encoding and writing now run
+  on a worker after composition. The status bar shows honest indeterminate
+  phase feedback instead of only a wait cursor; quick exports use the same
+  path. JPEG output accepts both `.jpg` and `.jpeg` without double suffixes.
+- **Export reliability** — image bytes and ICC metadata are prepared before a
+  single atomic commit, preserving the previous file on encoding/profile/write
+  failure. PNG ICC initialization is thread-safe, slices share the safe writer,
+  format matching accepts case variants and the `jpg` alias, and closing the
+  window waits for an active worker. Non-finite/non-positive scales and outputs
+  above 256 MP are rejected before allocation or opening the destination.
+- **Batch raster reliability** — PNG/JPEG/WebP now share the atomic,
+  ICC-preserving writer used by the main exporter. Resize without Convert
+  Format preserves the detected source format and chooses a matching suffix.
+  Resize offers proportional fitting by default or exact dimensions when Keep
+  aspect ratio is off. Quality requires an explicit JPEG/WebP conversion
+  instead of silently producing PNG or doing nothing.
+- **Batch transform operations** — rotate images 90°/180°/270° and flip them
+  horizontally or vertically, composable with resize, conversion, ICC
+  preservation and atomic output.
+- **Settings hardening** — unrelated external changes are no longer overwritten
+  by a pending draft. Combos retain at most one custom value, Settings/Export
+  labels expose accessible names, and hint text meets contrast requirements.
+- **Responsive editor workflow** — First steps and Layers share a tab only when
+  vertical space is limited, avoiding overlapping docks. The status-bar zoom is
+  now a preset/fit menu and stays synchronized with programmatic zoom changes.
+  Export dialogs remember format, quality, scale and the intended transparency
+  for the session without reusing a stale layer selection or letting a
+  format-forced JPEG/PDF/SVG state overwrite that choice. Quick PNG exports
+  always receive a `.png` suffix.
+- **Contextual editor controls** — manually hidden Layers stay hidden across
+  tools and breakpoints. Numeric transform fields appear only for a selection
+  in the Select tool, leaving compact tool options room for Paint size/opacity;
+  their labels and accessible names also follow language changes immediately.
+- **Clear export/batch contracts** — social presets now describe proportional
+  width instead of promising incorrect output dimensions. Batch accepts typed
+  output directories, validates inputs visibly and reports aggregated failure
+  details instead of returning silently.
+- **Honest import contracts** — pickers no longer advertise TIFF without a
+  decoder, the unsupported-format message includes PSD, and the main import
+  filter is translated like the rest of the dialog.
+
 ## [0.3.0] - 2026-11-26
 
 Feature and usability release: command palette, three built-in resource packs

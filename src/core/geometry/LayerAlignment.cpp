@@ -1,4 +1,5 @@
 #include "LayerAlignment.h"
+#include "LayerTransform.h"
 #include "core/Document.h"
 #include "core/history/CommandStack.h"
 #include "core/commands/BaseCommands.h"
@@ -8,6 +9,20 @@
 #include <cmath>
 
 namespace cc {
+
+namespace {
+
+QPointF documentDeltaToLocal(const Document& doc, const Layer& layer,
+                             double dx, double dy)
+{
+    const QTransform parentToDoc = layerParentToDocumentMatrix(doc, layer);
+    if (parentToDoc.isIdentity() || !parentToDoc.isInvertible())
+        return QPointF(dx, dy);
+    const QTransform inv = parentToDoc.inverted();
+    return inv.map(QPointF(dx, dy)) - inv.map(QPointF(0.0, 0.0));
+}
+
+} // namespace
 
 bool LayerAlignment::alignLayer(Document& doc, CommandStack* history, const LayerId& id, AlignTarget target)
 {
@@ -26,7 +41,7 @@ bool LayerAlignment::alignLayer(Document& doc, CommandStack* history, const Laye
     if (local.isEmpty())
         return false;
 
-    const QRectF docBounds = layer->transform.matrix(local).mapRect(local);
+    const QRectF docBounds = layerToDocumentMatrix(doc, *layer).mapRect(local);
     const double docW = doc.width();
     const double docH = doc.height();
 
@@ -63,7 +78,7 @@ bool LayerAlignment::alignLayer(Document& doc, CommandStack* history, const Laye
 
     const AffineTransform oldT = layer->transform;
     AffineTransform newT = oldT;
-    newT.position += QPointF(dx, dy);
+    newT.position += documentDeltaToLocal(doc, *layer, dx, dy);
 
     if (history) {
         history->execute(std::make_unique<SetLayerTransformCommand>(
@@ -81,6 +96,7 @@ bool LayerAlignment::alignLayers(Document& doc, CommandStack* history, const QLi
 
     struct LayerInfo {
         LayerId id;
+        const Layer* layer;
         QRectF docBounds;
         AffineTransform oldTransform;
     };
@@ -97,8 +113,8 @@ bool LayerAlignment::alignLayers(Document& doc, CommandStack* history, const QLi
         const QRectF local = layer->contentBounds();
         if (local.isEmpty())
             continue;
-        const QRectF docBounds = layer->transform.matrix(local).mapRect(local);
-        infos.append({lid, docBounds, layer->transform});
+        const QRectF docBounds = layerToDocumentMatrix(doc, *layer).mapRect(local);
+        infos.append({lid, layer, docBounds, layer->transform});
         unionRect = unionRect.isNull() ? docBounds : unionRect.united(docBounds);
     }
 
@@ -140,7 +156,7 @@ bool LayerAlignment::alignLayers(Document& doc, CommandStack* history, const QLi
         if (!qFuzzyIsNull(dx) || !qFuzzyIsNull(dy)) {
             anyMoved = true;
             AffineTransform newT = info.oldTransform;
-            newT.position += QPointF(dx, dy);
+            newT.position += documentDeltaToLocal(doc, *info.layer, dx, dy);
             if (history) {
                 compound->addCommand(std::make_unique<SetLayerTransformCommand>(
                     doc, info.id, info.oldTransform, newT));
@@ -163,6 +179,7 @@ bool LayerAlignment::distributeHorizontally(Document& doc, CommandStack* history
 
     struct Info {
         LayerId id;
+        const Layer* layer;
         QRectF docBounds;
         AffineTransform oldTransform;
         double centerX;
@@ -179,8 +196,8 @@ bool LayerAlignment::distributeHorizontally(Document& doc, CommandStack* history
         const QRectF local = layer->contentBounds();
         if (local.isEmpty())
             continue;
-        const QRectF db = layer->transform.matrix(local).mapRect(local);
-        infos.append({lid, db, layer->transform, db.center().x()});
+        const QRectF db = layerToDocumentMatrix(doc, *layer).mapRect(local);
+        infos.append({lid, layer, db, layer->transform, db.center().x()});
     }
 
     if (infos.size() < 3)
@@ -203,7 +220,7 @@ bool LayerAlignment::distributeHorizontally(Document& doc, CommandStack* history
         if (!qFuzzyIsNull(dx)) {
             anyMoved = true;
             AffineTransform newT = infos[i].oldTransform;
-            newT.position += QPointF(dx, 0.0);
+            newT.position += documentDeltaToLocal(doc, *infos[i].layer, dx, 0.0);
             if (history) {
                 compound->addCommand(std::make_unique<SetLayerTransformCommand>(
                     doc, infos[i].id, infos[i].oldTransform, newT));
@@ -226,6 +243,7 @@ bool LayerAlignment::distributeVertically(Document& doc, CommandStack* history, 
 
     struct Info {
         LayerId id;
+        const Layer* layer;
         QRectF docBounds;
         AffineTransform oldTransform;
         double centerY;
@@ -242,8 +260,8 @@ bool LayerAlignment::distributeVertically(Document& doc, CommandStack* history, 
         const QRectF local = layer->contentBounds();
         if (local.isEmpty())
             continue;
-        const QRectF db = layer->transform.matrix(local).mapRect(local);
-        infos.append({lid, db, layer->transform, db.center().y()});
+        const QRectF db = layerToDocumentMatrix(doc, *layer).mapRect(local);
+        infos.append({lid, layer, db, layer->transform, db.center().y()});
     }
 
     if (infos.size() < 3)
@@ -266,7 +284,7 @@ bool LayerAlignment::distributeVertically(Document& doc, CommandStack* history, 
         if (!qFuzzyIsNull(dy)) {
             anyMoved = true;
             AffineTransform newT = infos[i].oldTransform;
-            newT.position += QPointF(0.0, dy);
+            newT.position += documentDeltaToLocal(doc, *infos[i].layer, 0.0, dy);
             if (history) {
                 compound->addCommand(std::make_unique<SetLayerTransformCommand>(
                     doc, infos[i].id, infos[i].oldTransform, newT));

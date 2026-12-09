@@ -237,18 +237,41 @@ QImage applyAdjustmentParameters(const QImage& source, AdjustmentType kind,
         adjusted = adjusted.convertToFormat(source.format());
 
     const float s = std::clamp(strength, 0.0f, 1.0f);
+    if (s <= 0.001f)
+        return source;
     if (s >= 0.999f)
         return adjusted;
 
-    // Mistura original→ajustado (equivalente à opacidade da camada).
-    QImage blended(source.size(), source.format());
-    blended.fill(Qt::transparent);
-    QPainter bp(&blended);
-    bp.drawImage(0, 0, source);
-    bp.setOpacity(s);
-    bp.drawImage(0, 0, adjusted);
-    bp.end();
-    return blended;
+    // Linear interpolation (1-s)*source + s*adjusted without SourceOver double-alpha.
+    const QImage::Format blendFmt = (source.format() == QImage::Format_ARGB32)
+        ? QImage::Format_ARGB32
+        : QImage::Format_ARGB32_Premultiplied;
+    const QImage srcImg = source.format() == blendFmt ? source : source.convertToFormat(blendFmt);
+    const QImage adjImg = adjusted.format() == blendFmt ? adjusted : adjusted.convertToFormat(blendFmt);
+
+    QImage blended(srcImg.size(), blendFmt);
+    const int w = srcImg.width();
+    const int h = srcImg.height();
+    const int weightAdj = static_cast<int>(std::lround(s * 256.0f));
+    const int weightSrc = 256 - weightAdj;
+
+    for (int y = 0; y < h; ++y) {
+        const QRgb* sLine = reinterpret_cast<const QRgb*>(srcImg.constScanLine(y));
+        const QRgb* aLine = reinterpret_cast<const QRgb*>(adjImg.constScanLine(y));
+        QRgb* dLine = reinterpret_cast<QRgb*>(blended.scanLine(y));
+        for (int x = 0; x < w; ++x) {
+            const QRgb sp = sLine[x];
+            const QRgb ap = aLine[x];
+            const int r = (qRed(sp) * weightSrc + qRed(ap) * weightAdj + 128) >> 8;
+            const int g = (qGreen(sp) * weightSrc + qGreen(ap) * weightAdj + 128) >> 8;
+            const int b = (qBlue(sp) * weightSrc + qBlue(ap) * weightAdj + 128) >> 8;
+            const int a = (qAlpha(sp) * weightSrc + qAlpha(ap) * weightAdj + 128) >> 8;
+            dLine[x] = qRgba(r, g, b, a);
+        }
+    }
+    return (source.format() != blendFmt && source.format() != QImage::Format_Invalid)
+        ? blended.convertToFormat(source.format())
+        : blended;
 }
 
 } // namespace cc

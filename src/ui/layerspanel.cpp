@@ -418,7 +418,7 @@ void LayersPanel::buildUi()
 
     m_searchEdit = new QLineEdit(this);
     m_searchEdit->setClearButtonEnabled(true);
-    m_searchEdit->setPlaceholderText(QStringLiteral("Search layers..."));
+    m_searchEdit->setPlaceholderText(QString());   // retranslateUi
     connect(m_searchEdit, &QLineEdit::textChanged, this, [this] { rebuild(); });
     layout->addWidget(m_searchEdit);
 
@@ -544,18 +544,19 @@ void LayersPanel::buildUi()
     });
 
     m_applyMaskBtn = new QToolButton(this);
+    m_applyMaskBtn->setIcon(ThemeIcons::actionMask());
     m_applyMaskBtn->setText(QStringLiteral("Mask ▾"));
     m_applyMaskBtn->setMinimumWidth(86);
     m_applyMaskBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    m_applyMaskBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_applyMaskBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_applyMaskBtn->setToolTip(QStringLiteral("Apply the current selection as a layer mask"));
     m_applyMaskBtn->setPopupMode(QToolButton::MenuButtonPopup);
     auto* maskMenu = new QMenu(m_applyMaskBtn);
-    auto* keepInside = maskMenu->addAction(QStringLiteral("Keep inside selection"));
-    auto* keepOutside = maskMenu->addAction(QStringLiteral("Keep outside selection"));
+    auto* keepInside = maskMenu->addAction(ThemeIcons::actionMask(), QStringLiteral("Keep inside selection"));
+    auto* keepOutside = maskMenu->addAction(ThemeIcons::actionMask(), QStringLiteral("Keep outside selection"));
     maskMenu->addSeparator();
-    auto* removeInside = maskMenu->addAction(QStringLiteral("Remove inside selection"));
-    auto* removeOutside = maskMenu->addAction(QStringLiteral("Remove outside selection"));
+    auto* removeInside = maskMenu->addAction(ThemeIcons::actionClearSelection(), QStringLiteral("Remove inside selection"));
+    auto* removeOutside = maskMenu->addAction(ThemeIcons::actionClearSelection(), QStringLiteral("Remove outside selection"));
     m_applyMaskBtn->setMenu(maskMenu);
     // Some styles only open MenuButtonPopup from the small arrow area. Make
     // the main button area open the same menu as well.
@@ -1014,6 +1015,8 @@ void LayersPanel::updateControlsForSelection()
             default:
                 m_adjustParam1Key = QString();
                 m_adjustParam2Key = QString();
+                m_adjustParam1Label->setText(QString());
+                m_adjustParam2Label->setText(QString());
                 break;
             }
             if (!m_adjustParam1Key.isEmpty()) {
@@ -1021,6 +1024,13 @@ void LayersPanel::updateControlsForSelection()
                 m_adjustParam1Slider->setValue(int(v1));
                 m_adjustParam1Spin->setValue(int(v1));
                 m_adjustParam1Before = v1;
+                m_adjustParam1Slider->setVisible(true);
+                m_adjustParam1Spin->setVisible(true);
+                m_adjustParam1Label->setVisible(true);
+            } else {
+                m_adjustParam1Slider->hide();
+                m_adjustParam1Spin->hide();
+                m_adjustParam1Label->hide();
             }
             if (!m_adjustParam2Key.isEmpty()) {
                 const double v2 = get(m_adjustParam2Key, 0.0);
@@ -1486,11 +1496,15 @@ void LayersPanel::onLayerReordered(const LayerId& id, int targetDocIndex)
     if (currentIndex == targetDocIndex || currentIndex < 0)
         return;
 
+    GroupLayer* parent = m_document->parentOf(id);
+    if (!parent)
+        parent = m_document->rootGroup();
+
     if (m_history) {
         m_history->execute(std::make_unique<ReorderLayerCommand>(
-            *m_document, id, m_document->rootGroup(), targetDocIndex));
+            *m_document, id, parent, targetDocIndex));
     } else {
-        m_document->reorderLayer(id, m_document->rootGroup(), targetDocIndex);
+        m_document->reorderLayer(id, parent, targetDocIndex);
     }
 
     m_selectedId = id;
@@ -1510,24 +1524,24 @@ void LayersPanel::showContextMenu(const QPoint& pos)
 
     QMenu menu(this);
     const bool isCurrentlyLocked = layer->locked || layer->locks.all;
-    QAction* lockAction = menu.addAction(isCurrentlyLocked
+    QAction* lockAction = menu.addAction(ThemeIcons::layerLock(isCurrentlyLocked), isCurrentlyLocked
         ? m_i18n->t("common", "panel.unlock")
         : m_i18n->t("common", "panel.lock"));
     menu.addSeparator();
-    QAction* frontAction = menu.addAction(m_i18n->t("common", "panel.front"));
-    QAction* backAction = menu.addAction(m_i18n->t("common", "panel.back"));
+    QAction* frontAction = menu.addAction(ThemeIcons::actionBringToFront(), m_i18n->t("common", "panel.front"));
+    QAction* backAction = menu.addAction(ThemeIcons::actionSendToBack(), m_i18n->t("common", "panel.back"));
     menu.addSeparator();
-    QAction* duplicateAction = menu.addAction(m_i18n->t("common", "panel.duplicate"));
-    QAction* deleteAction = menu.addAction(m_i18n->t("common", "panel.delete"));
+    QAction* duplicateAction = menu.addAction(ThemeIcons::actionDuplicate(), m_i18n->t("common", "panel.duplicate"));
+    QAction* deleteAction = menu.addAction(ThemeIcons::actionDelete(), m_i18n->t("common", "panel.delete"));
     menu.addSeparator();
-    QAction* quickExportAction = menu.addAction(m_i18n ? m_i18n->t("common", "panel.quickExportPng") : QStringLiteral("Quick Export as PNG"));
+    QAction* quickExportAction = menu.addAction(ThemeIcons::actionExport(), m_i18n ? m_i18n->t("common", "panel.quickExportPng") : QStringLiteral("Quick Export as PNG"));
     menu.addSeparator();
-    QAction* mergeAction = menu.addAction(m_i18n->t("common", "menu.layer.merge"));
-    QAction* flattenAction = menu.addAction(m_i18n->t("common", "menu.layer.flatten"));
+    QAction* mergeAction = menu.addAction(ThemeIcons::actionMergeLayers(), m_i18n->t("common", "menu.layer.merge"));
+    QAction* flattenAction = menu.addAction(ThemeIcons::actionFlatten(), m_i18n->t("common", "menu.layer.flatten"));
     menu.addSeparator();
-    QAction* groupAction = menu.addAction(m_i18n->t("common", "menu.layer.group"));
-    QAction* ungroupAction = menu.addAction(m_i18n->t("common", "menu.layer.ungroup"));
-    QAction* maskAction = menu.addAction(QStringLiteral("Apply mask from selection"));
+    QAction* groupAction = menu.addAction(ThemeIcons::layerTypeGroup(), m_i18n->t("common", "menu.layer.group"));
+    QAction* ungroupAction = menu.addAction(ThemeIcons::layerTypeGroup(), m_i18n->t("common", "menu.layer.ungroup"));
+    QAction* maskAction = menu.addAction(ThemeIcons::actionMask(), QStringLiteral("Apply mask from selection"));
     groupAction->setEnabled(m_list->selectedItems().size() >= 2);
     ungroupAction->setEnabled(layer->type() == LayerType::Group);
     maskAction->setEnabled(layer->type() == LayerType::Image && !m_document->pixelSelection().isNull());
@@ -1686,12 +1700,12 @@ void LayersPanel::retranslateUi()
     m_blendCombo->addItem(m_i18n->t("common", "blend.darken"));
     m_blendCombo->addItem(m_i18n->t("common", "blend.lighten"));
     m_blendCombo->addItem(m_i18n->t("common", "blend.add"));
-    m_blendCombo->addItem(QStringLiteral("Color Dodge"));
-    m_blendCombo->addItem(QStringLiteral("Color Burn"));
-    m_blendCombo->addItem(QStringLiteral("Hard Light"));
-    m_blendCombo->addItem(QStringLiteral("Soft Light"));
-    m_blendCombo->addItem(QStringLiteral("Difference"));
-    m_blendCombo->addItem(QStringLiteral("Exclusion"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.colorDodge"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.colorBurn"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.hardLight"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.softLight"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.difference"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.exclusion"));
     if (currentIdx >= 0 && currentIdx < m_blendCombo->count())
         m_blendCombo->setCurrentIndex(currentIdx);
     m_updating = prevUpdating;

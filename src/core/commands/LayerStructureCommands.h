@@ -25,13 +25,16 @@ public:
         Q_ASSERT(m_layer);
         if (m_doc->effectiveLocks(m_parentId).all)
             return;
-        m_doc->addLayer(std::move(m_layer),
-                        detail::resolveGroup(m_doc, m_parentId), m_index);
+        m_added = m_doc->addLayer(std::move(m_layer),
+                                  detail::resolveGroup(m_doc, m_parentId), m_index);
     }
 
     void undo() override
     {
+        if (!m_added)
+            return;
         m_layer = m_doc->takeLayer(m_layerId);
+        m_added = false;
         Q_ASSERT(m_layer);
     }
 
@@ -46,6 +49,7 @@ private:
     LayerId m_layerId;
     LayerId m_parentId;
     int m_index;
+    bool m_added = false;
 };
 
 class RemoveLayerCommand final : public LayerCommand
@@ -246,7 +250,8 @@ public:
 
     void undo() override
     {
-        Q_ASSERT(!m_copyId.isNull());
+        if (!m_created || m_copyId.isNull())
+            return;
         m_clone = m_doc->takeLayer(m_copyId);
         Q_ASSERT(m_clone);
     }

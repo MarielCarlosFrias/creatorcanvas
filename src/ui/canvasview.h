@@ -181,6 +181,8 @@ signals:
                        const QString& newValue);
     void deleteRequested(const cc::LayerId& id);
     void duplicateRequested(const cc::LayerId& id);
+    void clearPixelSelectionRequested();
+    void pasteRequested();
     void textBoxCommitted(const cc::LayerId& id,
                           const QSizeF& oldValue, const QSizeF& newValue);
     void statusMessageRequested(const QString& message);

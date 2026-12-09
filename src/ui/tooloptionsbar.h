@@ -86,7 +86,9 @@ private:
     QPushButton* m_paintColorBtn = nullptr;
 
     // Caneta (Bézier): cor e espessura do traço.
+    QLabel* m_penColorLabel = nullptr;
     QPushButton* m_penColorBtn = nullptr;
+    QLabel* m_penWidthLabel = nullptr;
     QDoubleSpinBox* m_penWidthSpin = nullptr;
     QColor m_penColor = QColor(0x43, 0x78, 0xff);
     QLabel* m_paintSizeLabel = nullptr;

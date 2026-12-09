@@ -1,5 +1,6 @@
 #include "ui/canvascontextmenu.h"
 #include "ui/canvasview.h"
+#include "ui/themeicons.h"
 
 #include <QMenu>
 #include <QAction>
@@ -9,6 +10,7 @@
 #include "core/layers/Layer.h"
 #include "core/commands/LayerStructureCommands.h"
 #include "core/commands/LayerPropertyCommands.h"
+#include "core/commands/SelectionCommands.h"
 #include "core/selection/SelectionOperations.h"
 #include "localization/i18nservice.h"
 
@@ -56,17 +58,17 @@ static MenuActions populateMenu(QMenu* menu,
         ? (i18n ? i18n->t("common", "panel.unlock") : QStringLiteral("Unlock"))
         : (i18n ? i18n->t("common", "panel.lock") : QStringLiteral("Lock"));
 
-    a.duplicateAction = menu->addAction(duplicateText);
-    a.deleteAction = menu->addAction(deleteText);
+    a.duplicateAction = menu->addAction(ThemeIcons::actionDuplicate(), duplicateText);
+    a.deleteAction = menu->addAction(ThemeIcons::actionDelete(), deleteText);
     menu->addSeparator();
-    a.frontAction = menu->addAction(frontText);
-    a.backAction = menu->addAction(backText);
+    a.frontAction = menu->addAction(ThemeIcons::actionBringToFront(), frontText);
+    a.backAction = menu->addAction(ThemeIcons::actionSendToBack(), backText);
     menu->addSeparator();
-    a.flipHAction = menu->addAction(flipHText);
-    a.flipVAction = menu->addAction(flipVText);
-    a.centerAction = menu->addAction(centerText);
+    a.flipHAction = menu->addAction(ThemeIcons::actionFlipH(), flipHText);
+    a.flipVAction = menu->addAction(ThemeIcons::actionFlipV(), flipVText);
+    a.centerAction = menu->addAction(ThemeIcons::actionAlignCenter(), centerText);
     menu->addSeparator();
-    a.lockAction = menu->addAction(lockText);
+    a.lockAction = menu->addAction(ThemeIcons::layerLock(isCurrentlyLocked), lockText);
 
     if (layer->type() == LayerType::Image) {
         if (!document.pixelSelection().isNull()) {
@@ -89,25 +91,25 @@ static MenuActions populateMenu(QMenu* menu,
             const QString cancelSelectionText = i18n
                 ? i18n->t("editor", "canvas.context.cancelSelection")
                 : QStringLiteral("Cancel selection");
-            a.maskInsideAction = menu->addAction(maskInsideText);
-            a.maskOutsideAction = menu->addAction(maskOutsideText);
-            a.copySelectionAction = menu->addAction(copySelectionText);
-            a.cutSelectionAction = menu->addAction(cutSelectionText);
+            a.maskInsideAction = menu->addAction(ThemeIcons::actionMask(), maskInsideText);
+            a.maskOutsideAction = menu->addAction(ThemeIcons::actionMask(), maskOutsideText);
+            a.copySelectionAction = menu->addAction(ThemeIcons::actionCopy(), copySelectionText);
+            a.cutSelectionAction = menu->addAction(ThemeIcons::actionCut(), cutSelectionText);
             menu->addSeparator();
-            a.invertSelectionAction = menu->addAction(invertSelectionText);
-            a.clearSelectionAction = menu->addAction(cancelSelectionText);
+            a.invertSelectionAction = menu->addAction(ThemeIcons::actionInvertSelection(), invertSelectionText);
+            a.clearSelectionAction = menu->addAction(ThemeIcons::actionDeselect(), cancelSelectionText);
         }
         menu->addSeparator();
         const QString aiDialogText = i18n ? i18n->t("editor", "canvas.context.aiDialog")
-                                          : QStringLiteral("✨ Remove Background with AI...");
+                                          : QStringLiteral("Remove Background with AI...");
         const QString aiQuickText = i18n ? i18n->t("editor", "canvas.context.aiQuick")
-                                         : QStringLiteral("⚡ Quick Background Removal (1-Click)");
-        a.removeBgAiDialogAction = menu->addAction(aiDialogText);
-        a.removeBgAiQuickAction = menu->addAction(aiQuickText);
+                                         : QStringLiteral("Quick Background Removal (1-Click)");
+        a.removeBgAiDialogAction = menu->addAction(ThemeIcons::actionSparklesAi(), aiDialogText);
+        a.removeBgAiQuickAction = menu->addAction(ThemeIcons::actionMagicQuick(), aiQuickText);
         const QString selectSubjectText = i18n
             ? i18n->t("editor", "canvas.context.selectSubject")
-            : QStringLiteral("🎯 Select Subject (AI)...");
-        a.selectSubjectAiAction = menu->addAction(selectSubjectText);
+            : QStringLiteral("Select Subject (AI)...");
+        a.selectSubjectAiAction = menu->addAction(ThemeIcons::actionSparklesAi(), selectSubjectText);
     }
 
     return a;
@@ -149,11 +151,14 @@ bool show(QWidget* parent,
     const LayerId id = layer->id();
 
     if (chosen == a.invertSelectionAction) {
-        document.setPixelSelection(
-            SelectionOperations::inverted(document.pixelSelection()));
+        cc::executeSetPixelSelection(
+            document, history,
+            SelectionOperations::inverted(document.pixelSelection()),
+            QStringLiteral("selection.invert"));
         if (canvas) canvas->update();
     } else if (chosen == a.clearSelectionAction) {
-        document.clearPixelSelection();
+        cc::executeSetPixelSelection(
+            document, history, QImage(), QStringLiteral("selection.clear"));
         if (canvas) canvas->update();
     } else if (chosen == a.copySelectionAction || chosen == a.cutSelectionAction) {
         LayerId createdId;
@@ -194,23 +199,32 @@ bool show(QWidget* parent,
             document.reorderLayer(id, document.parentOf(id), 0);
         }
     } else if (chosen == a.flipHAction) {
-        const AffineTransform oldT = layer->transform;
-        AffineTransform newT = oldT;
-        newT.scaleX = -newT.scaleX;
-        document.setLayerTransform(id, newT);
-        if (canvas) emit canvas->transformCommitted(id, oldT, newT);
+        const auto locks = document.effectiveLocks(id);
+        if (!locks.all && !locks.position) {
+            const AffineTransform oldT = layer->transform;
+            AffineTransform newT = oldT;
+            newT.scaleX = -newT.scaleX;
+            document.setLayerTransform(id, newT);
+            if (canvas) emit canvas->transformCommitted(id, oldT, newT);
+        }
     } else if (chosen == a.flipVAction) {
-        const AffineTransform oldT = layer->transform;
-        AffineTransform newT = oldT;
-        newT.scaleY = -newT.scaleY;
-        document.setLayerTransform(id, newT);
-        if (canvas) emit canvas->transformCommitted(id, oldT, newT);
+        const auto locks = document.effectiveLocks(id);
+        if (!locks.all && !locks.position) {
+            const AffineTransform oldT = layer->transform;
+            AffineTransform newT = oldT;
+            newT.scaleY = -newT.scaleY;
+            document.setLayerTransform(id, newT);
+            if (canvas) emit canvas->transformCommitted(id, oldT, newT);
+        }
     } else if (chosen == a.centerAction) {
-        const AffineTransform oldT = layer->transform;
-        AffineTransform newT = oldT;
-        newT.position = QPointF(document.width() / 2.0, document.height() / 2.0);
-        document.setLayerTransform(id, newT);
-        if (canvas) emit canvas->transformCommitted(id, oldT, newT);
+        const auto locks = document.effectiveLocks(id);
+        if (!locks.all && !locks.position) {
+            const AffineTransform oldT = layer->transform;
+            AffineTransform newT = oldT;
+            newT.position = QPointF(document.width() / 2.0, document.height() / 2.0);
+            document.setLayerTransform(id, newT);
+            if (canvas) emit canvas->transformCommitted(id, oldT, newT);
+        }
     } else if (chosen == a.lockAction) {
         const bool current = layer->locked || layer->locks.all;
         const bool newLock = !current;

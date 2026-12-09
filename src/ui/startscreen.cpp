@@ -102,7 +102,7 @@ void StartScreen::buildUi()
     m_actionRow->setAlignment(Qt::AlignCenter);
 
     m_createDesignBtn = new QPushButton(this);
-    m_createDesignBtn->setIcon(ThemeIcons::actionNewDocument());
+    m_createDesignBtn->setIcon(ThemeIcons::actionNewDocument(Qt::white));
     m_createDesignBtn->setIconSize(QSize(20, 20));
     m_createDesignBtn->setMinimumHeight(44);
     m_createDesignBtn->setMinimumWidth(170);
@@ -120,6 +120,8 @@ void StartScreen::buildUi()
             this, &StartScreen::openRequested);
 
     m_customSizeBtn = new QPushButton(this);
+    m_customSizeBtn->setIcon(ThemeIcons::actionCanvasSize());
+    m_customSizeBtn->setIconSize(QSize(20, 20));
     m_customSizeBtn->setMinimumHeight(44);
     m_customSizeBtn->setObjectName(QStringLiteral("GhostButton"));
     connect(m_customSizeBtn, &QPushButton::clicked,
@@ -346,12 +348,14 @@ void StartScreen::buildUi()
 
     auto findScenarioPath = [](const QString& filename) -> QString {
         const QString appDir = QCoreApplication::applicationDirPath();
-        const QStringList candidateDirs = {
-            appDir + QStringLiteral("/../../../exemplos_projetos"),
-            appDir + QStringLiteral("/../share/creatorcanvas/exemplos_projetos"),
-            QStringLiteral("/home/theking1x/creatorcanvas/exemplos_projetos"),
-            QDir::currentPath() + QStringLiteral("/exemplos_projetos")
-        };
+        QStringList candidateDirs;
+        const QString configuredDir = qEnvironmentVariable("CC_SAMPLE_PROJECTS_DIR");
+        if (!configuredDir.isEmpty())
+            candidateDirs << configuredDir;
+        candidateDirs << appDir + QStringLiteral("/../../../exemplos_projetos")
+                      << appDir + QStringLiteral("/../exemplos_projetos")
+                      << appDir + QStringLiteral("/../share/creatorcanvas/exemplos_projetos")
+                      << QDir::currentPath() + QStringLiteral("/exemplos_projetos");
         for (const QString& dir : candidateDirs) {
             const QString path = dir + QStringLiteral("/") + filename;
             if (QFileInfo::exists(path))
@@ -608,6 +612,11 @@ void StartScreen::relayoutCards()
     // or lose signal connections.
     const int columns = width() < 620 ? 1 : (width() < 980 ? 2 : 4);
     const bool compact = width() < Design::BreakXS;
+    if (m_contentLayout) {
+        const int marginX = Design::responsiveMargin(width());
+        const int marginY = compact ? 18 : 28;
+        m_contentLayout->setContentsMargins(marginX, marginY, marginX, marginY);
+    }
 
     if (m_actionRow)
         m_actionRow->setDirection(compact ? QBoxLayout::TopToBottom

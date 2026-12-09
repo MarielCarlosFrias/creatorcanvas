@@ -1,5 +1,7 @@
 #include "themeicons.h"
+#include "designtokens.h"
 
+#include <atomic>
 #include <QPainter>
 #include <QMutex>
 #include <QMutexLocker>
@@ -12,6 +14,11 @@
 namespace cc {
 
 namespace {
+
+inline QColor resolveIconColor(const QColor& color)
+{
+    return color.isValid() ? color : ThemeIcons::defaultIconColor();
+}
 
 QPixmap renderPixmap(int size, const std::function<void(QPainter&, int)>& drawFn)
 {
@@ -76,8 +83,24 @@ QIcon cachedIcon(const QString& key, const QIcon& built)
     return built;
 }
 
-QIcon ThemeIcons::toolSelect(const QColor& color)
+void ThemeIcons::setDarkMode(bool dark)
 {
+    Design::setDarkMode(dark);
+}
+
+bool ThemeIcons::isDarkMode()
+{
+    return Design::isDarkMode();
+}
+
+QColor ThemeIcons::defaultIconColor()
+{
+    return isDarkMode() ? Design::TextHi() : Design::LTextHi();
+}
+
+QIcon ThemeIcons::toolSelect(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolSelect"), color, [color](QPainter& p, int s) {
         p.setPen(QPen(QColor(20, 20, 20), 1.5));
         p.setBrush(color);
@@ -96,8 +119,9 @@ QIcon ThemeIcons::toolSelect(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolCrop(const QColor& color)
+QIcon ThemeIcons::toolCrop(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolCrop"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         QPen pen(color, 2.0 * scale, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin);
@@ -114,8 +138,9 @@ QIcon ThemeIcons::toolCrop(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolScissors(const QColor& color)
+QIcon ThemeIcons::toolScissors(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolScissors"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -131,8 +156,9 @@ QIcon ThemeIcons::toolScissors(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolWand(const QColor& color)
+QIcon ThemeIcons::toolWand(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolWand"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         // Wand stick
@@ -159,8 +185,9 @@ QIcon ThemeIcons::toolWand(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolClone(const QColor& color)
+QIcon ThemeIcons::toolClone(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolClone"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -181,8 +208,9 @@ QIcon ThemeIcons::toolClone(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolPaint(const QColor& color)
+QIcon ThemeIcons::toolPaint(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolPaint"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         // Handle
@@ -205,8 +233,9 @@ QIcon ThemeIcons::toolPaint(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolFlood(const QColor& color)
+QIcon ThemeIcons::toolFlood(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolFlood"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -233,8 +262,9 @@ QIcon ThemeIcons::toolFlood(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolEyedropper(const QColor& color)
+QIcon ThemeIcons::toolEyedropper(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolEyedropper"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -262,8 +292,9 @@ QIcon ThemeIcons::toolEyedropper(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolText(const QColor& color)
+QIcon ThemeIcons::toolText(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolText"), color, [color](QPainter& p, int s) {
         p.setPen(color);
         QFont f = p.font();
@@ -274,8 +305,9 @@ QIcon ThemeIcons::toolText(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolShape(const QColor& color)
+QIcon ThemeIcons::toolShape(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolShape"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 2.0 * scale));
@@ -286,9 +318,12 @@ QIcon ThemeIcons::toolShape(const QColor& color)
 
 QIcon ThemeIcons::layerVisibility(bool visible)
 {
-    return cachedIcon(QStringLiteral("layerVisibility|") + QLatin1Char(visible ? '1' : '0'), [visible](QPainter& p, int s) {
+    const QColor visibleColor = defaultIconColor();
+    const QString key = QStringLiteral("layerVisibility|") + QLatin1Char(visible ? '1' : '0')
+                      + QLatin1Char('|') + visibleColor.name(QColor::HexArgb);
+    return cachedIcon(key, [visible, visibleColor](QPainter& p, int s) {
         const qreal scale = s / 24.0;
-        QColor color = visible ? QColor(220, 220, 220) : QColor(110, 110, 110);
+        QColor color = visible ? visibleColor : QColor(110, 110, 110);
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
         p.setBrush(Qt::NoBrush);
 
@@ -443,8 +478,9 @@ QIcon ThemeIcons::layerTypeAdjustment()
     });
 }
 
-QIcon ThemeIcons::iconClipMask(const QColor& color)
+QIcon ThemeIcons::iconClipMask(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("iconClipMask"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -469,8 +505,9 @@ QIcon ThemeIcons::iconClipMask(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::iconLockTransparency(const QColor& color)
+QIcon ThemeIcons::iconLockTransparency(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("iconLockTransparency"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(Qt::NoPen);
@@ -489,8 +526,9 @@ QIcon ThemeIcons::iconLockTransparency(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::iconLockPixels(const QColor& color)
+QIcon ThemeIcons::iconLockPixels(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("iconLockPixels"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -506,8 +544,9 @@ QIcon ThemeIcons::iconLockPixels(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::iconLockPosition(const QColor& color)
+QIcon ThemeIcons::iconLockPosition(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("iconLockPosition"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.6 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -523,8 +562,9 @@ QIcon ThemeIcons::iconLockPosition(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::iconLockAll(const QColor& color)
+QIcon ThemeIcons::iconLockAll(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("iconLockAll"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -537,8 +577,9 @@ QIcon ThemeIcons::iconLockAll(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::iconChevronDown(const QColor& color)
+QIcon ThemeIcons::iconChevronDown(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("iconChevronDown"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 2.0 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -552,8 +593,9 @@ QIcon ThemeIcons::iconChevronDown(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::iconChevronRight(const QColor& color)
+QIcon ThemeIcons::iconChevronRight(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("iconChevronRight"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 2.0 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -579,14 +621,16 @@ QIcon ThemeIcons::actionAdd()
 
 QIcon ThemeIcons::actionDuplicate()
 {
-    return cachedIcon(QStringLiteral("actionDuplicate"), [](QPainter& p, int s) {
+    const QColor fg = defaultIconColor();
+    const QColor fill = isDarkMode() ? Design::Base3() : Design::LBase2();
+    return cachedIcon(QStringLiteral("actionDuplicate"), fg, [fg, fill](QPainter& p, int s) {
         const qreal scale = s / 24.0;
-        p.setPen(QPen(QColor(200, 200, 200), 1.6 * scale));
+        p.setPen(QPen(fg, 1.6 * scale));
         p.setBrush(Qt::NoBrush);
         // Back card
         p.drawRoundedRect(QRectF(7 * scale, 4 * scale, 12 * scale, 12 * scale), 1.5 * scale, 1.5 * scale);
         // Front card
-        p.setBrush(QColor(50, 50, 50));
+        p.setBrush(fill);
         p.drawRoundedRect(QRectF(4 * scale, 7 * scale, 12 * scale, 12 * scale), 1.5 * scale, 1.5 * scale);
     });
 }
@@ -614,9 +658,10 @@ QIcon ThemeIcons::actionDelete()
 
 QIcon ThemeIcons::actionMoveUp()
 {
-    return cachedIcon(QStringLiteral("actionMoveUp"), [](QPainter& p, int s) {
+    const QColor fg = defaultIconColor();
+    return cachedIcon(QStringLiteral("actionMoveUp"), fg, [fg](QPainter& p, int s) {
         const qreal scale = s / 24.0;
-        p.setPen(QPen(QColor(200, 200, 200), 2.0 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.setPen(QPen(fg, 2.0 * scale, Qt::SolidLine, Qt::RoundCap));
         p.drawLine(QPointF(6 * scale, 14 * scale), QPointF(12 * scale, 8 * scale));
         p.drawLine(QPointF(12 * scale, 8 * scale), QPointF(18 * scale, 14 * scale));
     });
@@ -624,19 +669,21 @@ QIcon ThemeIcons::actionMoveUp()
 
 QIcon ThemeIcons::actionMoveDown()
 {
-    return cachedIcon(QStringLiteral("actionMoveDown"), [](QPainter& p, int s) {
+    const QColor fg = defaultIconColor();
+    return cachedIcon(QStringLiteral("actionMoveDown"), fg, [fg](QPainter& p, int s) {
         const qreal scale = s / 24.0;
-        p.setPen(QPen(QColor(200, 200, 200), 2.0 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.setPen(QPen(fg, 2.0 * scale, Qt::SolidLine, Qt::RoundCap));
         p.drawLine(QPointF(6 * scale, 10 * scale), QPointF(12 * scale, 16 * scale));
         p.drawLine(QPointF(12 * scale, 16 * scale), QPointF(18 * scale, 10 * scale));
     });
 }
 
-QIcon ThemeIcons::actionNewDocument()
+QIcon ThemeIcons::actionNewDocument(const QColor& requestedColor)
 {
-    return cachedIcon(QStringLiteral("actionNewDocument"), [](QPainter& p, int s) {
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionNewDocument"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
-        p.setPen(QPen(QColor(240, 240, 240), 1.8 * scale));
+        p.setPen(QPen(color, 1.8 * scale));
         p.setBrush(Qt::NoBrush);
         // Document outline with folded corner
         QPainterPath doc;
@@ -655,11 +702,12 @@ QIcon ThemeIcons::actionNewDocument()
     });
 }
 
-QIcon ThemeIcons::actionOpenFolder()
+QIcon ThemeIcons::actionOpenFolder(const QColor& requestedColor)
 {
-    return cachedIcon(QStringLiteral("actionOpenFolder"), [](QPainter& p, int s) {
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionOpenFolder"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
-        p.setPen(QPen(QColor(240, 240, 240), 1.8 * scale));
+        p.setPen(QPen(color, 1.8 * scale));
         p.setBrush(Qt::NoBrush);
 
         QPainterPath f;
@@ -858,8 +906,9 @@ QIcon ThemeIcons::appIcon()
     return cachedIcon(QStringLiteral("appIcon"), built);
 }
 
-QIcon ThemeIcons::actionSave(const QColor& color)
+QIcon ThemeIcons::actionSave(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionSave"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -885,8 +934,9 @@ QIcon ThemeIcons::actionSave(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionSaveAs(const QColor& color)
+QIcon ThemeIcons::actionSaveAs(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionSaveAs"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -910,8 +960,9 @@ QIcon ThemeIcons::actionSaveAs(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionImport(const QColor& color)
+QIcon ThemeIcons::actionImport(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionImport"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -928,8 +979,9 @@ QIcon ThemeIcons::actionImport(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionExport(const QColor& color)
+QIcon ThemeIcons::actionExport(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionExport"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -951,8 +1003,9 @@ QIcon ThemeIcons::actionExport(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionQuit(const QColor& color)
+QIcon ThemeIcons::actionQuit(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionQuit"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 2.0 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -966,8 +1019,9 @@ QIcon ThemeIcons::actionQuit(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionUndo(const QColor& color)
+QIcon ThemeIcons::actionUndo(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionUndo"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 2.0 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -985,8 +1039,9 @@ QIcon ThemeIcons::actionUndo(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionRedo(const QColor& color)
+QIcon ThemeIcons::actionRedo(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionRedo"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 2.0 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1004,8 +1059,9 @@ QIcon ThemeIcons::actionRedo(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionHistory(const QColor& color)
+QIcon ThemeIcons::actionHistory(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionHistory"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1025,8 +1081,9 @@ QIcon ThemeIcons::actionHistory(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionZoomIn(const QColor& color)
+QIcon ThemeIcons::actionZoomIn(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionZoomIn"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 2.0 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1043,8 +1100,9 @@ QIcon ThemeIcons::actionZoomIn(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionZoomOut(const QColor& color)
+QIcon ThemeIcons::actionZoomOut(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionZoomOut"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 2.0 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1060,8 +1118,9 @@ QIcon ThemeIcons::actionZoomOut(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionZoomFit(const QColor& color)
+QIcon ThemeIcons::actionZoomFit(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionZoomFit"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 2.0 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1090,8 +1149,9 @@ QIcon ThemeIcons::actionZoomFit(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionGrid(const QColor& color)
+QIcon ThemeIcons::actionGrid(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionGrid"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.6 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1107,8 +1167,9 @@ QIcon ThemeIcons::actionGrid(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionSnap(const QColor& color)
+QIcon ThemeIcons::actionSnap(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionSnap"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 2.2 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1129,8 +1190,9 @@ QIcon ThemeIcons::actionSnap(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionFlipH(const QColor& color)
+QIcon ThemeIcons::actionFlipH(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionFlipH"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(QColor(120, 130, 150), 1.5 * scale, Qt::DashLine));
@@ -1151,8 +1213,9 @@ QIcon ThemeIcons::actionFlipH(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionFlipV(const QColor& color)
+QIcon ThemeIcons::actionFlipV(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionFlipV"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(QColor(120, 130, 150), 1.5 * scale, Qt::DashLine));
@@ -1173,8 +1236,9 @@ QIcon ThemeIcons::actionFlipV(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionRotateLeft(const QColor& color)
+QIcon ThemeIcons::actionRotateLeft(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionRotateLeft"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         // 3/4 de circulo (270 graus), abrindo para a direita
@@ -1193,8 +1257,9 @@ QIcon ThemeIcons::actionRotateLeft(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionRotateRight(const QColor& color)
+QIcon ThemeIcons::actionRotateRight(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionRotateRight"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1212,8 +1277,9 @@ QIcon ThemeIcons::actionRotateRight(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionAlignLeft(const QColor& color)
+QIcon ThemeIcons::actionAlignLeft(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionAlignLeft"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(QColor(43, 120, 228), 2.2 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1226,8 +1292,9 @@ QIcon ThemeIcons::actionAlignLeft(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionAlignCenter(const QColor& color)
+QIcon ThemeIcons::actionAlignCenter(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionAlignCenter"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(QColor(43, 120, 228), 2.2 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1240,8 +1307,9 @@ QIcon ThemeIcons::actionAlignCenter(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionAlignRight(const QColor& color)
+QIcon ThemeIcons::actionAlignRight(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionAlignRight"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(QColor(43, 120, 228), 2.2 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1254,8 +1322,9 @@ QIcon ThemeIcons::actionAlignRight(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionAlignTop(const QColor& color)
+QIcon ThemeIcons::actionAlignTop(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionAlignTop"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(QColor(43, 120, 228), 2.2 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1268,8 +1337,9 @@ QIcon ThemeIcons::actionAlignTop(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionAlignMiddle(const QColor& color)
+QIcon ThemeIcons::actionAlignMiddle(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionAlignMiddle"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(QColor(43, 120, 228), 2.2 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1282,8 +1352,9 @@ QIcon ThemeIcons::actionAlignMiddle(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionAlignBottom(const QColor& color)
+QIcon ThemeIcons::actionAlignBottom(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionAlignBottom"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(QColor(43, 120, 228), 2.2 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1296,8 +1367,9 @@ QIcon ThemeIcons::actionAlignBottom(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionDistributeH(const QColor& color)
+QIcon ThemeIcons::actionDistributeH(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionDistributeH"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(QColor(43, 120, 228), 1.8 * scale, Qt::SolidLine));
@@ -1311,8 +1383,9 @@ QIcon ThemeIcons::actionDistributeH(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionDistributeV(const QColor& color)
+QIcon ThemeIcons::actionDistributeV(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionDistributeV"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(QColor(43, 120, 228), 1.8 * scale, Qt::SolidLine));
@@ -1326,8 +1399,9 @@ QIcon ThemeIcons::actionDistributeV(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionSettings(const QColor& color)
+QIcon ThemeIcons::actionSettings(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionSettings"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 2.0 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1347,8 +1421,9 @@ QIcon ThemeIcons::actionSettings(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionAbout(const QColor& color)
+QIcon ThemeIcons::actionAbout(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionAbout"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1365,8 +1440,9 @@ QIcon ThemeIcons::actionAbout(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionCheck(const QColor& color)
+QIcon ThemeIcons::actionCheck(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionCheck"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 2.4 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
@@ -1380,8 +1456,9 @@ QIcon ThemeIcons::actionCheck(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::actionCancel(const QColor& color)
+QIcon ThemeIcons::actionCancel(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("actionCancel"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 2.2 * scale, Qt::SolidLine, Qt::RoundCap));
@@ -1392,8 +1469,9 @@ QIcon ThemeIcons::actionCancel(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolMarquee(const QColor& color)
+QIcon ThemeIcons::toolMarquee(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolMarquee"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setPen(QPen(color, 1.6 * scale, Qt::DashLine));
@@ -1408,8 +1486,9 @@ QIcon ThemeIcons::toolMarquee(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolGradient(const QColor& color)
+QIcon ThemeIcons::toolGradient(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolGradient"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         QLinearGradient g(QPointF(4 * scale, 0), QPointF(20 * scale, 0));
@@ -1428,8 +1507,9 @@ QIcon ThemeIcons::toolGradient(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolRetouch(const QColor& color)
+QIcon ThemeIcons::toolRetouch(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolRetouch"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         p.setBrush(Qt::NoBrush);
@@ -1446,8 +1526,9 @@ QIcon ThemeIcons::toolRetouch(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolPen(const QColor& color)
+QIcon ThemeIcons::toolPen(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolPen"), color, [color](QPainter& p, int s) {
         const qreal k = s / 24.0;
         // Corpo da caneta (diagonal) + bico.
@@ -1465,8 +1546,9 @@ QIcon ThemeIcons::toolPen(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolHealing(const QColor& color)
+QIcon ThemeIcons::toolHealing(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolHealing"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         // Círculo de reparo + cruz
@@ -1479,8 +1561,9 @@ QIcon ThemeIcons::toolHealing(const QColor& color)
     });
 }
 
-QIcon ThemeIcons::toolVectorNodes(const QColor& color)
+QIcon ThemeIcons::toolVectorNodes(const QColor& requestedColor)
 {
+    const QColor color = resolveIconColor(requestedColor);
     return cachedIcon(QStringLiteral("toolVectorNodes"), color, [color](QPainter& p, int s) {
         const qreal scale = s / 24.0;
         // Curva Bezier estilizada com nós âncora
@@ -1497,6 +1580,971 @@ QIcon ThemeIcons::toolVectorNodes(const QColor& color)
         p.drawRect(QRectF(2.5 * scale, 16.5 * scale, 3.5 * scale, 3.5 * scale));
         p.drawRect(QRectF(18.0 * scale, 16.5 * scale, 3.5 * scale, 3.5 * scale));
         p.drawRect(QRectF(10.25 * scale, 7.25 * scale, 3.5 * scale, 3.5 * scale));
+    });
+}
+
+// ============================================================================
+// Clipboard & Edit
+// ============================================================================
+
+QIcon ThemeIcons::actionCopy(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionCopy"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Front sheet
+        p.drawRoundedRect(QRectF(9 * scale, 8 * scale, 11 * scale, 13 * scale), 2 * scale, 2 * scale);
+
+        // Back sheet (L-shape so it doesn't overlap the front interior)
+        QPainterPath back;
+        back.moveTo(6 * scale, 16 * scale);
+        back.lineTo(5 * scale, 16 * scale);
+        back.quadTo(4 * scale, 16 * scale, 4 * scale, 15 * scale);
+        back.lineTo(4 * scale, 5 * scale);
+        back.quadTo(4 * scale, 3.5 * scale, 5.5 * scale, 3.5 * scale);
+        back.lineTo(14.5 * scale, 3.5 * scale);
+        back.quadTo(16 * scale, 3.5 * scale, 16 * scale, 5 * scale);
+        back.lineTo(16 * scale, 5.5 * scale);
+        p.drawPath(back);
+    });
+}
+
+QIcon ThemeIcons::actionCut(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionCut"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Handles
+        p.drawEllipse(QPointF(6.5 * scale, 17.5 * scale), 2.5 * scale, 2.5 * scale);
+        p.drawEllipse(QPointF(17.5 * scale, 17.5 * scale), 2.5 * scale, 2.5 * scale);
+
+        // Crossing blades
+        p.drawLine(QPointF(8.3 * scale, 15.7 * scale), QPointF(16.5 * scale, 4 * scale));
+        p.drawLine(QPointF(15.7 * scale, 15.7 * scale), QPointF(7.5 * scale, 4 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionPaste(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionPaste"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Clipboard body
+        p.drawRoundedRect(QRectF(5 * scale, 5 * scale, 14 * scale, 16 * scale), 2 * scale, 2 * scale);
+
+        // Top clip
+        p.setBrush(color);
+        p.drawRoundedRect(QRectF(9 * scale, 3 * scale, 6 * scale, 3.5 * scale), 1.2 * scale, 1.2 * scale);
+
+        // Content lines
+        p.setBrush(Qt::NoBrush);
+        p.drawLine(QPointF(8.5 * scale, 11.5 * scale), QPointF(15.5 * scale, 11.5 * scale));
+        p.drawLine(QPointF(8.5 * scale, 15.5 * scale), QPointF(13.5 * scale, 15.5 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionPasteInto(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionPasteInto"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Outer frame with open top-left corner for arrow
+        QPainterPath frame;
+        frame.moveTo(11 * scale, 4.5 * scale);
+        frame.lineTo(18 * scale, 4.5 * scale);
+        frame.quadTo(19.5 * scale, 4.5 * scale, 19.5 * scale, 6 * scale);
+        frame.lineTo(19.5 * scale, 18 * scale);
+        frame.quadTo(19.5 * scale, 19.5 * scale, 18 * scale, 19.5 * scale);
+        frame.lineTo(6 * scale, 19.5 * scale);
+        frame.quadTo(4.5 * scale, 19.5 * scale, 4.5 * scale, 18 * scale);
+        frame.lineTo(4.5 * scale, 11 * scale);
+        p.drawPath(frame);
+
+        // Inner dashed target box
+        p.setPen(QPen(color, 1.4 * scale, Qt::DashLine, Qt::RoundCap));
+        p.drawRect(QRectF(10 * scale, 10 * scale, 6.5 * scale, 6.5 * scale));
+
+        // Inward diagonal arrow
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawLine(QPointF(4 * scale, 4 * scale), QPointF(12.5 * scale, 12.5 * scale));
+        p.drawLine(QPointF(8.5 * scale, 12.5 * scale), QPointF(12.5 * scale, 12.5 * scale));
+        p.drawLine(QPointF(12.5 * scale, 8.5 * scale), QPointF(12.5 * scale, 12.5 * scale));
+    });
+}
+
+// ============================================================================
+// Selection & Masking
+// ============================================================================
+
+QIcon ThemeIcons::actionSelectAll(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionSelectAll"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::DashLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(QRectF(4 * scale, 4 * scale, 16 * scale, 16 * scale));
+
+        QColor fill = color;
+        fill.setAlpha(190);
+        p.setPen(Qt::NoPen);
+        p.setBrush(fill);
+        p.drawRoundedRect(QRectF(7.5 * scale, 7.5 * scale, 9 * scale, 9 * scale), 1.2 * scale, 1.2 * scale);
+    });
+}
+
+QIcon ThemeIcons::actionDeselect(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionDeselect"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.7 * scale, Qt::DashLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(QRectF(4.5 * scale, 4.5 * scale, 15 * scale, 15 * scale));
+
+        // Diagonal slash
+        p.setPen(QPen(color, 2.0 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(4 * scale, 20 * scale), QPointF(20 * scale, 4 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionInvertSelection(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionInvertSelection"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(4 * scale, 4 * scale, 16 * scale, 16 * scale), 2 * scale, 2 * scale);
+
+        // Filled top-left triangle representing inverted region
+        QPainterPath tri;
+        tri.moveTo(4 * scale, 20 * scale);
+        tri.lineTo(4 * scale, 4 * scale);
+        tri.lineTo(20 * scale, 4 * scale);
+        tri.closeSubpath();
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawPath(tri);
+    });
+}
+
+QIcon ThemeIcons::actionFillSelection(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionFillSelection"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.7 * scale, Qt::DashLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(QRectF(4 * scale, 4 * scale, 16 * scale, 16 * scale));
+
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawRect(QRectF(6.5 * scale, 6.5 * scale, 11 * scale, 11 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionStrokeSelection(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionStrokeSelection"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        // Bold solid outer stroke
+        p.setPen(QPen(color, 2.4 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(QRectF(4.5 * scale, 4.5 * scale, 15 * scale, 15 * scale));
+
+        // Inner dashed selection guide
+        p.setPen(QPen(color, 1.3 * scale, Qt::DashLine, Qt::RoundCap));
+        p.drawRect(QRectF(8 * scale, 8 * scale, 8 * scale, 8 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionClearSelection(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionClearSelection"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.7 * scale, Qt::DashLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(QRectF(4 * scale, 4 * scale, 16 * scale, 16 * scale));
+
+        // Inner X
+        p.setPen(QPen(color, 1.9 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(8.5 * scale, 8.5 * scale), QPointF(15.5 * scale, 15.5 * scale));
+        p.drawLine(QPointF(15.5 * scale, 8.5 * scale), QPointF(8.5 * scale, 15.5 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionMask(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionMask"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        QPainterPath path;
+        path.setFillRule(Qt::OddEvenFill);
+        path.addRoundedRect(QRectF(3.5 * scale, 5 * scale, 17 * scale, 14 * scale), 2.5 * scale, 2.5 * scale);
+        path.addEllipse(QPointF(12 * scale, 12 * scale), 4.2 * scale, 4.2 * scale);
+
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawPath(path);
+    });
+}
+
+QIcon ThemeIcons::actionRefineEdge(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionRefineEdge"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        // Soft dashed outer halo
+        QColor soft = color;
+        soft.setAlpha(150);
+        p.setPen(QPen(soft, 1.5 * scale, Qt::DashLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(11 * scale, 11.5 * scale), 7.5 * scale, 7.5 * scale);
+
+        // Crisp inner contour
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.drawEllipse(QPointF(11 * scale, 11.5 * scale), 4.2 * scale, 4.2 * scale);
+
+        // Small wand/brush accent at bottom-right
+        p.drawLine(QPointF(16 * scale, 16.5 * scale), QPointF(20.5 * scale, 21 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionColorRange(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionColorRange"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        // Three stepped tonal/color circles inside a selection ring
+        p.setPen(QPen(color, 1.5 * scale, Qt::DashLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(12 * scale, 12 * scale), 9 * scale, 9 * scale);
+
+        p.setPen(QPen(color, 1.5 * scale, Qt::SolidLine));
+        p.setBrush(color);
+        p.drawEllipse(QPointF(12 * scale, 8.2 * scale), 2.5 * scale, 2.5 * scale);
+
+        QColor mid = color;
+        mid.setAlpha(150);
+        p.setBrush(mid);
+        p.drawEllipse(QPointF(8.5 * scale, 14.2 * scale), 2.5 * scale, 2.5 * scale);
+
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(15.5 * scale, 14.2 * scale), 2.5 * scale, 2.5 * scale);
+    });
+}
+
+QIcon ThemeIcons::actionModifySelection(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionModifySelection"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        // Dashed selection rect
+        p.setPen(QPen(color, 1.6 * scale, Qt::DashLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(QRectF(5.5 * scale, 5.5 * scale, 13 * scale, 13 * scale));
+
+        // Outward expansion arrows at top-right & bottom-left
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawLine(QPointF(15 * scale, 9 * scale), QPointF(20.5 * scale, 3.5 * scale));
+        p.drawLine(QPointF(17 * scale, 3.5 * scale), QPointF(20.5 * scale, 3.5 * scale));
+        p.drawLine(QPointF(20.5 * scale, 7 * scale), QPointF(20.5 * scale, 3.5 * scale));
+
+        p.drawLine(QPointF(9 * scale, 15 * scale), QPointF(3.5 * scale, 20.5 * scale));
+        p.drawLine(QPointF(3.5 * scale, 17 * scale), QPointF(3.5 * scale, 20.5 * scale));
+        p.drawLine(QPointF(7 * scale, 20.5 * scale), QPointF(3.5 * scale, 20.5 * scale));
+    });
+}
+
+// ============================================================================
+// Layer Ordering & Merge
+// ============================================================================
+
+QIcon ThemeIcons::actionBringToFront(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionBringToFront"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Top boundary bar
+        p.drawLine(QPointF(4 * scale, 4 * scale), QPointF(20 * scale, 4 * scale));
+
+        // Upward arrow to top bar
+        p.drawLine(QPointF(12 * scale, 19.5 * scale), QPointF(12 * scale, 7.5 * scale));
+        p.drawLine(QPointF(8 * scale, 11.5 * scale), QPointF(12 * scale, 7.5 * scale));
+        p.drawLine(QPointF(16 * scale, 11.5 * scale), QPointF(12 * scale, 7.5 * scale));
+
+        // Lower layer hints
+        QColor dim = color;
+        dim.setAlpha(140);
+        p.setPen(QPen(dim, 1.6 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(5 * scale, 15.5 * scale), QPointF(8.5 * scale, 15.5 * scale));
+        p.drawLine(QPointF(15.5 * scale, 15.5 * scale), QPointF(19 * scale, 15.5 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionSendToBack(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionSendToBack"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Bottom boundary bar
+        p.drawLine(QPointF(4 * scale, 20 * scale), QPointF(20 * scale, 20 * scale));
+
+        // Downward arrow to bottom bar
+        p.drawLine(QPointF(12 * scale, 4.5 * scale), QPointF(12 * scale, 16.5 * scale));
+        p.drawLine(QPointF(8 * scale, 12.5 * scale), QPointF(12 * scale, 16.5 * scale));
+        p.drawLine(QPointF(16 * scale, 12.5 * scale), QPointF(12 * scale, 16.5 * scale));
+
+        // Upper layer hints
+        QColor dim = color;
+        dim.setAlpha(140);
+        p.setPen(QPen(dim, 1.6 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(5 * scale, 8.5 * scale), QPointF(8.5 * scale, 8.5 * scale));
+        p.drawLine(QPointF(15.5 * scale, 8.5 * scale), QPointF(19 * scale, 8.5 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionBringForward(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionBringForward"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Front highlighted square (top-left)
+        p.setBrush(color);
+        p.drawRoundedRect(QRectF(4 * scale, 4 * scale, 10.5 * scale, 10.5 * scale), 1.8 * scale, 1.8 * scale);
+
+        // Back square (bottom-right)
+        p.setBrush(Qt::NoBrush);
+        QPainterPath back;
+        back.moveTo(16.5 * scale, 9.5 * scale);
+        back.lineTo(18.5 * scale, 9.5 * scale);
+        back.quadTo(20 * scale, 9.5 * scale, 20 * scale, 11 * scale);
+        back.lineTo(20 * scale, 18.5 * scale);
+        back.quadTo(20 * scale, 20 * scale, 18.5 * scale, 20 * scale);
+        back.lineTo(11 * scale, 20 * scale);
+        back.quadTo(9.5 * scale, 20 * scale, 9.5 * scale, 18.5 * scale);
+        back.lineTo(9.5 * scale, 16.5 * scale);
+        p.drawPath(back);
+    });
+}
+
+QIcon ThemeIcons::actionSendBackward(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionSendBackward"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Front stroked square (top-left)
+        p.drawRoundedRect(QRectF(4 * scale, 4 * scale, 10.5 * scale, 10.5 * scale), 1.8 * scale, 1.8 * scale);
+
+        // Back filled square (bottom-right L-region)
+        QPainterPath back;
+        back.moveTo(16.5 * scale, 9.5 * scale);
+        back.lineTo(18.5 * scale, 9.5 * scale);
+        back.quadTo(20 * scale, 9.5 * scale, 20 * scale, 11 * scale);
+        back.lineTo(20 * scale, 18.5 * scale);
+        back.quadTo(20 * scale, 20 * scale, 18.5 * scale, 20 * scale);
+        back.lineTo(11 * scale, 20 * scale);
+        back.quadTo(9.5 * scale, 20 * scale, 9.5 * scale, 18.5 * scale);
+        back.lineTo(9.5 * scale, 16.5 * scale);
+        back.lineTo(14.5 * scale, 16.5 * scale);
+        back.quadTo(16.5 * scale, 16.5 * scale, 16.5 * scale, 14.5 * scale);
+        back.closeSubpath();
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawPath(back);
+    });
+}
+
+QIcon ThemeIcons::actionMergeLayers(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionMergeLayers"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Top two converging paths
+        p.drawLine(QPointF(5 * scale, 5 * scale), QPointF(12 * scale, 11 * scale));
+        p.drawLine(QPointF(19 * scale, 5 * scale), QPointF(12 * scale, 11 * scale));
+
+        // Downward stem + arrowhead
+        p.drawLine(QPointF(12 * scale, 11 * scale), QPointF(12 * scale, 16.5 * scale));
+        p.drawLine(QPointF(9 * scale, 13.5 * scale), QPointF(12 * scale, 16.5 * scale));
+        p.drawLine(QPointF(15 * scale, 13.5 * scale), QPointF(12 * scale, 16.5 * scale));
+
+        // Merged bottom layer bar
+        p.setPen(QPen(color, 2.2 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(4 * scale, 19.5 * scale), QPointF(20 * scale, 19.5 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionFlatten(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionFlatten"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Downward press arrow
+        p.drawLine(QPointF(12 * scale, 3.5 * scale), QPointF(12 * scale, 12.5 * scale));
+        p.drawLine(QPointF(8.5 * scale, 9 * scale), QPointF(12 * scale, 12.5 * scale));
+        p.drawLine(QPointF(15.5 * scale, 9 * scale), QPointF(12 * scale, 12.5 * scale));
+
+        // Compressed layer stack at bottom
+        p.drawLine(QPointF(5 * scale, 16 * scale), QPointF(19 * scale, 16 * scale));
+        p.setPen(QPen(color, 2.2 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(4 * scale, 19.5 * scale), QPointF(20 * scale, 19.5 * scale));
+    });
+}
+
+// ============================================================================
+// Canvas & Image Ops
+// ============================================================================
+
+QIcon ThemeIcons::actionImageSize(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionImageSize"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Outer image frame
+        p.drawRoundedRect(QRectF(3.5 * scale, 4.5 * scale, 17 * scale, 15 * scale), 2 * scale, 2 * scale);
+
+        // Diagonal resize double-arrow
+        p.drawLine(QPointF(7.5 * scale, 16.5 * scale), QPointF(16.5 * scale, 7.5 * scale));
+        p.drawLine(QPointF(12.5 * scale, 7.5 * scale), QPointF(16.5 * scale, 7.5 * scale));
+        p.drawLine(QPointF(16.5 * scale, 11.5 * scale), QPointF(16.5 * scale, 7.5 * scale));
+        p.drawLine(QPointF(7.5 * scale, 12.5 * scale), QPointF(7.5 * scale, 16.5 * scale));
+        p.drawLine(QPointF(11.5 * scale, 16.5 * scale), QPointF(7.5 * scale, 16.5 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionCanvasSize(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionCanvasSize"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.7 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Inner canvas rect
+        p.drawRect(QRectF(8 * scale, 8 * scale, 8 * scale, 8 * scale));
+
+        // 4 outward cardinal arrows
+        // Top
+        p.drawLine(QPointF(12 * scale, 6 * scale), QPointF(12 * scale, 2.5 * scale));
+        p.drawLine(QPointF(10 * scale, 4.5 * scale), QPointF(12 * scale, 2.5 * scale));
+        p.drawLine(QPointF(14 * scale, 4.5 * scale), QPointF(12 * scale, 2.5 * scale));
+        // Bottom
+        p.drawLine(QPointF(12 * scale, 18 * scale), QPointF(12 * scale, 21.5 * scale));
+        p.drawLine(QPointF(10 * scale, 19.5 * scale), QPointF(12 * scale, 21.5 * scale));
+        p.drawLine(QPointF(14 * scale, 19.5 * scale), QPointF(12 * scale, 21.5 * scale));
+        // Left
+        p.drawLine(QPointF(6 * scale, 12 * scale), QPointF(2.5 * scale, 12 * scale));
+        p.drawLine(QPointF(4.5 * scale, 10 * scale), QPointF(2.5 * scale, 12 * scale));
+        p.drawLine(QPointF(4.5 * scale, 14 * scale), QPointF(2.5 * scale, 12 * scale));
+        // Right
+        p.drawLine(QPointF(18 * scale, 12 * scale), QPointF(21.5 * scale, 12 * scale));
+        p.drawLine(QPointF(19.5 * scale, 10 * scale), QPointF(21.5 * scale, 12 * scale));
+        p.drawLine(QPointF(19.5 * scale, 14 * scale), QPointF(21.5 * scale, 12 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionTrim(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionTrim"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        // Inner trimmed bounds
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(QRectF(7.5 * scale, 7.5 * scale, 9 * scale, 9 * scale));
+
+        // 4 inward trim arrows
+        p.drawLine(QPointF(2.5 * scale, 12 * scale), QPointF(6 * scale, 12 * scale));
+        p.drawLine(QPointF(4.5 * scale, 10.2 * scale), QPointF(6 * scale, 12 * scale));
+        p.drawLine(QPointF(4.5 * scale, 13.8 * scale), QPointF(6 * scale, 12 * scale));
+
+        p.drawLine(QPointF(21.5 * scale, 12 * scale), QPointF(18 * scale, 12 * scale));
+        p.drawLine(QPointF(19.5 * scale, 10.2 * scale), QPointF(18 * scale, 12 * scale));
+        p.drawLine(QPointF(19.5 * scale, 13.8 * scale), QPointF(18 * scale, 12 * scale));
+
+        p.drawLine(QPointF(12 * scale, 2.5 * scale), QPointF(12 * scale, 6 * scale));
+        p.drawLine(QPointF(10.2 * scale, 4.5 * scale), QPointF(12 * scale, 6 * scale));
+        p.drawLine(QPointF(13.8 * scale, 4.5 * scale), QPointF(12 * scale, 6 * scale));
+
+        p.drawLine(QPointF(12 * scale, 21.5 * scale), QPointF(12 * scale, 18 * scale));
+        p.drawLine(QPointF(10.2 * scale, 19.5 * scale), QPointF(12 * scale, 18 * scale));
+        p.drawLine(QPointF(13.8 * scale, 19.5 * scale), QPointF(12 * scale, 18 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionRulers(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionRulers"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // L-shaped ruler
+        QPainterPath lbar;
+        lbar.moveTo(4 * scale, 20 * scale);
+        lbar.lineTo(4 * scale, 4 * scale);
+        lbar.lineTo(20 * scale, 4 * scale);
+        p.drawPath(lbar);
+
+        // Tick marks along top and left
+        p.setPen(QPen(color, 1.5 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(8 * scale, 4 * scale), QPointF(8 * scale, 7 * scale));
+        p.drawLine(QPointF(12 * scale, 4 * scale), QPointF(12 * scale, 8 * scale));
+        p.drawLine(QPointF(16 * scale, 4 * scale), QPointF(16 * scale, 7 * scale));
+
+        p.drawLine(QPointF(4 * scale, 8 * scale), QPointF(7 * scale, 8 * scale));
+        p.drawLine(QPointF(4 * scale, 12 * scale), QPointF(8 * scale, 12 * scale));
+        p.drawLine(QPointF(4 * scale, 16 * scale), QPointF(7 * scale, 16 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionGuides(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionGuides"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        QColor frame = color;
+        frame.setAlpha(150);
+        p.setPen(QPen(frame, 1.5 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(4 * scale, 4 * scale, 16 * scale, 16 * scale), 2 * scale, 2 * scale);
+
+        // Guide crosshair lines
+        p.setPen(QPen(color, 1.6 * scale, Qt::DashLine, Qt::RoundCap));
+        p.drawLine(QPointF(10 * scale, 3 * scale), QPointF(10 * scale, 21 * scale));
+        p.drawLine(QPointF(3 * scale, 14 * scale), QPointF(21 * scale, 14 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionSafeZones(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionSafeZones"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        // Outer frame
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(3.5 * scale, 5 * scale, 17 * scale, 14 * scale), 2 * scale, 2 * scale);
+
+        // Inner safe zone dashed rect
+        p.setPen(QPen(color, 1.5 * scale, Qt::DashLine, Qt::RoundCap));
+        p.drawRect(QRectF(6.5 * scale, 8 * scale, 11 * scale, 8 * scale));
+    });
+}
+
+// ============================================================================
+// AI, Mockup & Effects
+// ============================================================================
+
+QIcon ThemeIcons::actionSparklesAi(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionSparklesAi"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+
+        auto drawSparkle = [&](qreal cx, qreal cy, qreal r) {
+            const qreal ir = r * 0.28;
+            QPainterPath star;
+            star.moveTo(cx * scale, (cy - r) * scale);
+            star.quadTo((cx + ir) * scale, (cy - ir) * scale, (cx + r) * scale, cy * scale);
+            star.quadTo((cx + ir) * scale, (cy + ir) * scale, cx * scale, (cy + r) * scale);
+            star.quadTo((cx - ir) * scale, (cy + ir) * scale, (cx - r) * scale, cy * scale);
+            star.quadTo((cx - ir) * scale, (cy - ir) * scale, cx * scale, (cy - r) * scale);
+            star.closeSubpath();
+            p.drawPath(star);
+        };
+
+        drawSparkle(10.0, 12.0, 7.2);
+        drawSparkle(18.0, 6.0, 3.2);
+        drawSparkle(17.5, 17.5, 2.2);
+    });
+}
+
+QIcon ThemeIcons::actionMagicQuick(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionMagicQuick"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.4 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(color);
+
+        QPainterPath bolt;
+        bolt.moveTo(13.5 * scale, 3 * scale);
+        bolt.lineTo(6 * scale, 13 * scale);
+        bolt.lineTo(11.5 * scale, 13 * scale);
+        bolt.lineTo(10.5 * scale, 21 * scale);
+        bolt.lineTo(18 * scale, 11 * scale);
+        bolt.lineTo(12.5 * scale, 11 * scale);
+        bolt.closeSubpath();
+        p.drawPath(bolt);
+    });
+}
+
+QIcon ThemeIcons::actionMockup(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionMockup"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Isometric 3D cube/mockup frame
+        QPainterPath hex;
+        hex.moveTo(12 * scale, 3.5 * scale);
+        hex.lineTo(19.5 * scale, 7.8 * scale);
+        hex.lineTo(19.5 * scale, 16.2 * scale);
+        hex.lineTo(12 * scale, 20.5 * scale);
+        hex.lineTo(4.5 * scale, 16.2 * scale);
+        hex.lineTo(4.5 * scale, 7.8 * scale);
+        hex.closeSubpath();
+        p.drawPath(hex);
+
+        // Inner Y edges
+        p.drawLine(QPointF(12 * scale, 12 * scale), QPointF(12 * scale, 20.5 * scale));
+        p.drawLine(QPointF(12 * scale, 12 * scale), QPointF(4.5 * scale, 7.8 * scale));
+        p.drawLine(QPointF(12 * scale, 12 * scale), QPointF(19.5 * scale, 7.8 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionAdjustments(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionAdjustments"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(12 * scale, 12 * scale), 8 * scale, 8 * scale);
+
+        // Half-filled contrast semicircle (right half)
+        QPainterPath half;
+        half.moveTo(12 * scale, 4 * scale);
+        half.arcTo(QRectF(4 * scale, 4 * scale, 16 * scale, 16 * scale), 90, -180);
+        half.closeSubpath();
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawPath(half);
+    });
+}
+
+QIcon ThemeIcons::actionEffectsFx(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionEffectsFx"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 2.0 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Stylized 'f'
+        QPainterPath f;
+        f.moveTo(10.5 * scale, 6 * scale);
+        f.quadTo(7.5 * scale, 5.5 * scale, 7.5 * scale, 8.5 * scale);
+        f.lineTo(7.5 * scale, 18 * scale);
+        p.drawPath(f);
+        p.drawLine(QPointF(5 * scale, 11.5 * scale), QPointF(10 * scale, 11.5 * scale));
+
+        // Stylized 'x'
+        p.drawLine(QPointF(13 * scale, 11 * scale), QPointF(19 * scale, 18 * scale));
+        p.drawLine(QPointF(19 * scale, 11 * scale), QPointF(13 * scale, 18 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionSliders(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionSliders"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
+
+        auto drawSlider = [&](qreal y, qreal knobX) {
+            p.setBrush(Qt::NoBrush);
+            p.drawLine(QPointF(4 * scale, y * scale), QPointF((knobX - 2.4) * scale, y * scale));
+            p.drawLine(QPointF((knobX + 2.4) * scale, y * scale), QPointF(20 * scale, y * scale));
+            p.setBrush(color);
+            p.drawEllipse(QPointF(knobX * scale, y * scale), 2.1 * scale, 2.1 * scale);
+        };
+
+        drawSlider(6.5, 9.0);
+        drawSlider(12.0, 15.0);
+        drawSlider(17.5, 10.5);
+    });
+}
+
+// ============================================================================
+// Panels, Tabs & Productivity
+// ============================================================================
+
+QIcon ThemeIcons::actionLayers(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionLayers"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.7 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Top diamond
+        QPolygonF top;
+        top << QPointF(12 * scale, 4 * scale) << QPointF(20 * scale, 8 * scale)
+            << QPointF(12 * scale, 12 * scale) << QPointF(4 * scale, 8 * scale);
+        p.drawPolygon(top);
+
+        // Middle chevron
+        QPainterPath mid;
+        mid.moveTo(4 * scale, 12 * scale);
+        mid.lineTo(12 * scale, 16 * scale);
+        mid.lineTo(20 * scale, 12 * scale);
+        p.drawPath(mid);
+
+        // Bottom chevron
+        QPainterPath bot;
+        bot.moveTo(4 * scale, 16 * scale);
+        bot.lineTo(12 * scale, 20 * scale);
+        bot.lineTo(20 * scale, 16 * scale);
+        p.drawPath(bot);
+    });
+}
+
+QIcon ThemeIcons::actionInspector(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionInspector"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Window frame with right inspector sidebar
+        p.drawRoundedRect(QRectF(3.5 * scale, 4.5 * scale, 17 * scale, 15 * scale), 2 * scale, 2 * scale);
+        p.drawLine(QPointF(13.5 * scale, 4.5 * scale), QPointF(13.5 * scale, 19.5 * scale));
+
+        // Property lines in right pane
+        p.setPen(QPen(color, 1.5 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(15.5 * scale, 8.5 * scale), QPointF(18.5 * scale, 8.5 * scale));
+        p.drawLine(QPointF(15.5 * scale, 12 * scale), QPointF(18.5 * scale, 12 * scale));
+        p.drawLine(QPointF(15.5 * scale, 15.5 * scale), QPointF(18.5 * scale, 15.5 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionNavigator(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionNavigator"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(12 * scale, 12 * scale), 8.5 * scale, 8.5 * scale);
+
+        // Compass needle diamond
+        QPolygonF needle;
+        needle << QPointF(15.8 * scale, 8.2 * scale)
+               << QPointF(13.6 * scale, 13.6 * scale)
+               << QPointF(8.2 * scale, 15.8 * scale)
+               << QPointF(10.4 * scale, 10.4 * scale);
+        p.setBrush(color);
+        p.drawPolygon(needle);
+    });
+}
+
+QIcon ThemeIcons::actionSwatches(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionSwatches"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.6 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+
+        p.setBrush(color);
+        p.drawRoundedRect(QRectF(4.5 * scale, 4.5 * scale, 6.2 * scale, 6.2 * scale), 1.4 * scale, 1.4 * scale);
+
+        QColor mid = color;
+        mid.setAlpha(130);
+        p.setBrush(mid);
+        p.drawRoundedRect(QRectF(13.3 * scale, 4.5 * scale, 6.2 * scale, 6.2 * scale), 1.4 * scale, 1.4 * scale);
+        p.drawRoundedRect(QRectF(4.5 * scale, 13.3 * scale, 6.2 * scale, 6.2 * scale), 1.4 * scale, 1.4 * scale);
+
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(13.3 * scale, 13.3 * scale, 6.2 * scale, 6.2 * scale), 1.4 * scale, 1.4 * scale);
+    });
+}
+
+QIcon ThemeIcons::actionCommandPalette(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionCommandPalette"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        p.drawRoundedRect(QRectF(3.5 * scale, 5 * scale, 17 * scale, 14 * scale), 2.2 * scale, 2.2 * scale);
+
+        // >_ prompt
+        p.drawLine(QPointF(7 * scale, 9.5 * scale), QPointF(10.5 * scale, 12 * scale));
+        p.drawLine(QPointF(10.5 * scale, 12 * scale), QPointF(7 * scale, 14.5 * scale));
+        p.drawLine(QPointF(12.5 * scale, 15 * scale), QPointF(17 * scale, 15 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionKeyboard(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionKeyboard"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(3 * scale, 6 * scale, 18 * scale, 12 * scale), 2 * scale, 2 * scale);
+
+        // Key dots + spacebar
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        for (qreal x : {6.2, 9.4, 12.6, 15.8}) {
+            p.drawRect(QRectF(x * scale, 9.2 * scale, 1.8 * scale, 1.8 * scale));
+        }
+        for (qreal x : {6.2, 15.8}) {
+            p.drawRect(QRectF(x * scale, 13.5 * scale, 1.8 * scale, 1.8 * scale));
+        }
+        p.drawRect(QRectF(9.4 * scale, 13.7 * scale, 5.2 * scale, 1.6 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionLayerComps(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionLayerComps"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.7 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Front snapshot frame
+        p.drawRoundedRect(QRectF(4 * scale, 7.5 * scale, 13 * scale, 12.5 * scale), 2 * scale, 2 * scale);
+
+        // Stacked back card tab
+        QPainterPath back;
+        back.moveTo(8 * scale, 7.5 * scale);
+        back.lineTo(8 * scale, 5.5 * scale);
+        back.quadTo(8 * scale, 4 * scale, 9.5 * scale, 4 * scale);
+        back.lineTo(18.5 * scale, 4 * scale);
+        back.quadTo(20 * scale, 4 * scale, 20 * scale, 5.5 * scale);
+        back.lineTo(20 * scale, 14.5 * scale);
+        back.quadTo(20 * scale, 16 * scale, 18.5 * scale, 16 * scale);
+        back.lineTo(17 * scale, 16 * scale);
+        p.drawPath(back);
+
+        // Snapshot lens/circle inside front frame
+        p.drawEllipse(QPointF(10.5 * scale, 13.7 * scale), 2.5 * scale, 2.5 * scale);
+    });
+}
+
+QIcon ThemeIcons::actionWebSlices(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionWebSlices"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(QRectF(4 * scale, 4 * scale, 16 * scale, 16 * scale), 2 * scale, 2 * scale);
+
+        // Slice grid lines
+        p.setPen(QPen(color, 1.5 * scale, Qt::DashLine, Qt::RoundCap));
+        p.drawLine(QPointF(11 * scale, 4 * scale), QPointF(11 * scale, 20 * scale));
+        p.drawLine(QPointF(4 * scale, 12 * scale), QPointF(20 * scale, 12 * scale));
+
+        // Top-left slice highlight badge
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawRect(QRectF(5.5 * scale, 5.5 * scale, 3.5 * scale, 2.5 * scale));
+    });
+}
+
+QIcon ThemeIcons::actionBatch(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionBatch"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.7 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+
+        // Front document
+        p.drawRoundedRect(QRectF(4 * scale, 7 * scale, 12 * scale, 13 * scale), 2 * scale, 2 * scale);
+
+        // Back stacked sheet
+        QPainterPath back;
+        back.moveTo(8 * scale, 7 * scale);
+        back.lineTo(8 * scale, 5 * scale);
+        back.quadTo(8 * scale, 3.5 * scale, 9.5 * scale, 3.5 * scale);
+        back.lineTo(18.5 * scale, 3.5 * scale);
+        back.quadTo(20 * scale, 3.5 * scale, 20 * scale, 5 * scale);
+        back.lineTo(20 * scale, 14.5 * scale);
+        back.quadTo(20 * scale, 16 * scale, 18.5 * scale, 16 * scale);
+        back.lineTo(16 * scale, 16 * scale);
+        p.drawPath(back);
+
+        // Play triangle inside front card
+        QPolygonF play;
+        play << QPointF(8.2 * scale, 10.8 * scale)
+             << QPointF(12.8 * scale, 13.5 * scale)
+             << QPointF(8.2 * scale, 16.2 * scale);
+        p.setBrush(color);
+        p.drawPolygon(play);
+    });
+}
+
+QIcon ThemeIcons::actionHelp(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("actionHelp"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(12 * scale, 12 * scale), 8.5 * scale, 8.5 * scale);
+
+        // Question mark arc + stem
+        QPainterPath qm;
+        qm.moveTo(9.5 * scale, 9.5 * scale);
+        qm.cubicTo(9.5 * scale, 7.2 * scale, 14.5 * scale, 7.2 * scale, 14.5 * scale, 9.8 * scale);
+        qm.cubicTo(14.5 * scale, 11.4 * scale, 12 * scale, 11.8 * scale, 12 * scale, 13.6 * scale);
+        p.drawPath(qm);
+
+        // Dot
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawEllipse(QPointF(12 * scale, 16.6 * scale), 1.15 * scale, 1.15 * scale);
     });
 }
 

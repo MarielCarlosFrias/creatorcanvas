@@ -220,6 +220,61 @@ private slots:
                  qPrintable(QStringLiteral("Locale JSON files missing from resources/locales.qrc:\n")
                             + missing.join(QLatin1Char('\n'))));
     }
+    void allCatalogsHaveTheSameKeysAsEnglish()
+    {
+        const QString root = QString::fromLatin1(CC_PROJECT_ROOT);
+        const QDir locales(root + QStringLiteral("/resources/locales"));
+        const QDir englishDir(locales.filePath(QStringLiteral("en")));
+        if (!englishDir.exists())
+            QSKIP("catálogos de locale não encontrados (build empacotado)");
+
+        const QStringList languages =
+            locales.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+        const QStringList files =
+            englishDir.entryList({QStringLiteral("*.json")}, QDir::Files, QDir::Name);
+        QVERIFY(!files.isEmpty());
+
+        QStringList problems;
+        for (const QString& file : files) {
+            QFile englishFile(englishDir.filePath(file));
+            QVERIFY(englishFile.open(QIODevice::ReadOnly));
+            const QJsonDocument englishDoc =
+                QJsonDocument::fromJson(englishFile.readAll());
+            QVERIFY(englishDoc.isObject());
+            QSet<QString> englishKeys;
+            flattenObject(englishDoc.object(), QString(), englishKeys);
+
+            for (const QString& lang : languages) {
+                if (lang == QStringLiteral("en"))
+                    continue;
+                QFile translatedFile(locales.filePath(lang + QLatin1Char('/') + file));
+                QVERIFY2(translatedFile.open(QIODevice::ReadOnly),
+                         qPrintable(translatedFile.fileName()));
+                const QJsonDocument translatedDoc =
+                    QJsonDocument::fromJson(translatedFile.readAll());
+                QVERIFY2(translatedDoc.isObject(), qPrintable(translatedFile.fileName()));
+                QSet<QString> translatedKeys;
+                flattenObject(translatedDoc.object(), QString(), translatedKeys);
+
+                for (const QString& key : englishKeys) {
+                    if (!translatedKeys.contains(key))
+                        problems << lang + QLatin1Char('/') + file
+                                    + QStringLiteral(": missing ") + key;
+                }
+                for (const QString& key : translatedKeys) {
+                    if (!englishKeys.contains(key))
+                        problems << lang + QLatin1Char('/') + file
+                                    + QStringLiteral(": extra ") + key;
+                }
+            }
+        }
+
+        problems.sort();
+        QVERIFY2(problems.isEmpty(),
+                 qPrintable(QStringLiteral("Diferenças entre catálogos:\n")
+                            + problems.join(QLatin1Char('\n'))));
+    }
+
     /// Regressão real: a barra de status mostrava a chave crua
     /// ("editor.canvas.status.paintHelp") quando o código pedia uma chave
     /// ausente do catálogo. Este teste varre src/ e falha para qualquer

@@ -41,6 +41,14 @@ namespace cc {
 [[nodiscard]] QByteArray extractIccProfileFromWebp(const QByteArray& webp);
 [[nodiscard]] bool embedIccProfileInWebp(QByteArray& webp, const QByteArray& profile);
 
+/// In-memory counterpart used by atomic exporters. Format matching is
+/// case-insensitive and accepts "jpg" as a JPEG alias. Returns false when no
+/// profile is available, the payload/format is invalid, or embedding fails.
+[[nodiscard]] bool tagImageDataWithProfile(QByteArray& bytes,
+                                           const QString& format,
+                                           const QByteArray& profile,
+                                           ColorSpace space);
+
 /// Embeds explicit source |profile| bytes when available, otherwise resolves
 /// the installed profile matching |space|. Used by the exporters to preserve
 /// an imported document's original profile instead of silently replacing it.

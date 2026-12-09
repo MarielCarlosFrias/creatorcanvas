@@ -63,17 +63,19 @@ MockupDialog::MockupDialog(QWidget* parent, Document* document, const LayerId& c
     m_modeCombo->addItem(trText(QStringLiteral("dialog.mockup.modeFreeShape"),
                                 QStringLiteral("Forma livre (qualquer formato — contorno inteiro)")), true);
     m_modeCombo->setToolTip(
-        QStringLiteral("Perspectiva: marque os 4 cantos da área; a imagem é encaixada em "
-                       "perspectiva exata (ideal para estradas/placas).\n"
-                       "Forma livre: marque o contorno inteiro (5+ pontos, qualquer "
-                       "formato); a imagem preenche a forma, seguindo as arestas."));
+        trText(QStringLiteral("dialog.mockup.modeTooltip"),
+               QStringLiteral("Perspectiva: marque os 4 cantos da área; a imagem é encaixada em "
+                              "perspectiva exata. Forma livre: marque o contorno inteiro (5+ pontos); "
+                              "a imagem preenche a forma, seguindo as arestas.")));
     form->addRow(trText(QStringLiteral("dialog.mockup.mode"),
                         QStringLiteral("Modo")), m_modeCombo);
 
     // Remoção de fundo (Varinha Mágica)
     m_removeBackground = new QCheckBox(trText(QStringLiteral("dialog.mockup.removeBg"),
                                              QStringLiteral("Remover fundo uniforme (Varinha Mágica)")), this);
-    m_removeBackground->setToolTip(QStringLiteral("Útil para logos com fundo sólido (branco, magenta, etc.). Removido antes do warp para que só o conteúdo siga os pontos. O ficheiro original não é alterado."));
+    m_removeBackground->setToolTip(
+        trText(QStringLiteral("dialog.mockup.removeBgTooltip"),
+               QStringLiteral("Remove uniform solid backgrounds before warping; the original file is unchanged.")));
     m_removeBackground->setChecked(true);
     form->addRow(m_removeBackground);
 
@@ -96,8 +98,8 @@ MockupDialog::MockupDialog(QWidget* parent, Document* document, const LayerId& c
     auto* previewBox = new QHBoxLayout;
     previewBox->setAlignment(Qt::AlignCenter);
     m_previewLabel = new QLabel(this);
+    m_previewLabel->setObjectName(QStringLiteral("CanvasPreviewFrame"));
     m_previewLabel->setFixedSize(120, 120);
-    m_previewLabel->setStyleSheet(QStringLiteral("border: 1px solid #444; border-radius: 4px; background: #222;"));
     m_previewLabel->setAlignment(Qt::AlignCenter);
     previewBox->addWidget(m_previewLabel);
     mainLayout->addLayout(previewBox);

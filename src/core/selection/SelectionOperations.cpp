@@ -169,33 +169,71 @@ bool SelectionOperations::extractToLayer(Document& document, CommandStack* histo
     if (!sourceLayer || sourceLayer->type() != LayerType::Image
         || document.pixelSelection().isNull())
         return false;
+    if (cut && !canEditPixels(document, sourceId))
+        return false;
     auto* imageLayer = static_cast<ImageLayer*>(sourceLayer);
+    const QImage sourceBitmap = document.assets().decodedImage(imageLayer->assetId);
+    const QImage layerSelection = selectionMaskInLayerSpace(
+        document, *imageLayer, document.pixelSelection(),
+        document.pixelSelectionSpace());
+    if (sourceBitmap.isNull() || layerSelection.isNull())
+        return false;
+
     QImage copy;
     QRect bounds;
-    if (!extract(document.assets().decodedImage(imageLayer->assetId),
-                 document.pixelSelection(), &copy, &bounds))
+    if (!extract(sourceBitmap, layerSelection, &copy, &bounds))
         return false;
+
     auto newLayer = std::make_unique<ImageLayer>();
     newLayer->name = QStringLiteral("Selection copy");
     newLayer->assetId = document.assets().addImage(copy);
     newLayer->naturalWidth = copy.width();
     newLayer->naturalHeight = copy.height();
     newLayer->transform = imageLayer->transform;
+    const QPointF oldTopLeft =
+        imageLayer->transform.matrix(imageLayer->contentBounds())
+            .map(QPointF(bounds.topLeft()));
+    AffineTransform zeroPos = newLayer->transform;
+    zeroPos.position = QPointF(0.0, 0.0);
+    const QPointF mappedZero =
+        zeroPos.matrix(newLayer->contentBounds()).map(QPointF(0.0, 0.0));
+    newLayer->transform.position = oldTopLeft - mappedZero;
+
     const LayerId newId = newLayer->id();
-    // M3: um único passo de undo — antes eram AddLayerCommand +
-    // visible=false separados; o Ctrl+Z parava num estado intermediário
-    // (cópia presente E fonte oculta) que nunca existiu de verdade.
+    GroupLayer* parent = document.parentOf(sourceId);
+    if (!parent)
+        parent = document.rootGroup();
+    const int insertIndex = document.indexOf(sourceId) + 1;
+
     auto compound = std::make_unique<CompoundCommand>(
-        QStringLiteral("selection.cutToLayer"));
+        cut ? QStringLiteral("selection.cutToLayer")
+            : QStringLiteral("selection.copyToLayer"));
     compound->addCommand(std::make_unique<AddLayerCommand>(
-        document, std::move(newLayer), document.rootGroup(), -1));
+        document, std::move(newLayer), parent, insertIndex));
     if (cut) {
-        compound->addCommand(std::make_unique<LayerPropertyCommand<bool>>(
-            document, sourceId, QStringLiteral("layer.visible"),
-            &Document::setLayerVisible, imageLayer->visible, false));
+        QImage cleared = sourceBitmap.convertToFormat(QImage::Format_ARGB32);
+        const QImage alpha = layerSelection.convertToFormat(QImage::Format_Alpha8);
+        for (int y = 0; y < cleared.height(); ++y) {
+            QRgb* row = reinterpret_cast<QRgb*>(cleared.scanLine(y));
+            const uchar* mask = alpha.constScanLine(y);
+            for (int x = 0; x < cleared.width(); ++x) {
+                if (mask[x] > 0) {
+                    const int remainAlpha = (qAlpha(row[x]) * (255 - mask[x])) / 255;
+                    row[x] = qRgba(qRed(row[x]), qGreen(row[x]), qBlue(row[x]), remainAlpha);
+                }
+            }
+        }
+        const LayerId clearedAssetId = document.assets().addImage(cleared);
+        compound->addCommand(std::make_unique<ModifyImageLayerCommand>(
+            document, sourceId,
+            imageLayer->assetId, imageLayer->naturalWidth, imageLayer->naturalHeight, imageLayer->transform,
+            clearedAssetId, cleared.width(), cleared.height(), imageLayer->transform,
+            QStringLiteral("selection.cutSource")));
     }
+    compound->addCommand(std::make_unique<SetPixelSelectionCommand>(
+        document, document.pixelSelection(), document.pixelSelectionSpace(),
+        QImage(), SelectionSpace::Document, QStringLiteral("selection.clear")));
     history->execute(std::move(compound));
-    document.clearPixelSelection();
     if (createdId)
         *createdId = newId;
     return true;
@@ -207,13 +245,17 @@ bool SelectionOperations::applyMask(Document& document, CommandStack* history,
     Layer* layer = document.findLayer(layerId);
     if (!layer || layer->type() != LayerType::Image || document.pixelSelection().isNull())
         return false;
+    if (!canEditPixels(document, layerId))
+        return false;
     auto* image = static_cast<ImageLayer*>(layer);
-    const QImage source = document.assets().decodedImage(image->assetId);
-    if (source.isNull() || source.size() != document.pixelSelection().size())
+    const QImage layerSelection = selectionMaskInLayerSpace(
+        document, *image, document.pixelSelection(),
+        document.pixelSelectionSpace());
+    if (layerSelection.isNull())
         return false;
 
-    QImage operation = keepInside ? document.pixelSelection().convertToFormat(QImage::Format_Alpha8)
-                                  : inverted(document.pixelSelection());
+    QImage operation = keepInside ? layerSelection.convertToFormat(QImage::Format_Alpha8)
+                                  : inverted(layerSelection);
     QImage mask = image->alphaMask.isNull() || image->alphaMask.size() != operation.size()
         ? operation : image->alphaMask.convertToFormat(QImage::Format_Alpha8);
     if (!image->alphaMask.isNull() && image->alphaMask.size() == operation.size()) {
@@ -226,13 +268,19 @@ bool SelectionOperations::applyMask(Document& document, CommandStack* history,
     }
     const QImage oldMask = image->alphaMask;
     if (history) {
-        history->execute(std::make_unique<LayerPropertyCommand<QImage>>(
+        auto compound = std::make_unique<CompoundCommand>(
+            QStringLiteral("layer.mask"));
+        compound->addCommand(std::make_unique<LayerPropertyCommand<QImage>>(
             document, layerId, QStringLiteral("layer.mask"),
             &Document::setLayerAlphaMask, oldMask, mask));
+        compound->addCommand(std::make_unique<SetPixelSelectionCommand>(
+            document, document.pixelSelection(), document.pixelSelectionSpace(),
+            QImage(), SelectionSpace::Document, QStringLiteral("selection.clear")));
+        history->execute(std::move(compound));
     } else {
         document.setLayerAlphaMask(layerId, mask);
+        document.clearPixelSelection();
     }
-    document.clearPixelSelection();
     return true;
 }
 

@@ -42,6 +42,20 @@
 #include <QMetaObject>
 
 namespace cc {
+namespace {
+
+void applySwatchButton(QPushButton* btn, const QColor& color)
+{
+    if (!btn)
+        return;
+    const QString hex = color.name(QColor::HexRgb);
+    btn->setObjectName(QStringLiteral("ColorSwatch"));
+    btn->setText(QString());
+    btn->setToolTip(hex);
+    btn->setStyleSheet(QStringLiteral("background-color: %1;").arg(hex));
+}
+
+} // namespace
 
 ImageInspector::ImageInspector(I18nService* i18n, Document* document,
                                CommandStack* history, QWidget* parent)
@@ -186,12 +200,8 @@ void ImageInspector::refresh()
         m_outlineWidth->setValue(layer->effects.outline.width);
     if (m_outlineBlur)
         m_outlineBlur->setValue(layer->effects.outline.blur);
-    if (m_outlineColor) {
-        const QString hex = layer->effects.outline.color.name(QColor::HexRgb);
-        m_outlineColor->setText(hex);
-        m_outlineColor->setStyleSheet(QStringLiteral("background: %1; color: %2; font-weight: bold; border-radius: 4px; padding: 2px 6px;")
-            .arg(hex, layer->effects.outline.color.lightness() > 128 ? QStringLiteral("#000000") : QStringLiteral("#ffffff")));
-    }
+    if (m_outlineColor)
+        applySwatchButton(m_outlineColor, layer->effects.outline.color);
 
     if (m_shadowOn)
         m_shadowOn->setChecked(layer->effects.dropShadow.enabled);
@@ -207,12 +217,8 @@ void ImageInspector::refresh()
         if (m_shadowOpacityValue)
             m_shadowOpacityValue->setText(QStringLiteral("%1%").arg(op));
     }
-    if (m_shadowColor) {
-        const QString hex = layer->effects.dropShadow.color.name(QColor::HexRgb);
-        m_shadowColor->setText(hex);
-        m_shadowColor->setStyleSheet(QStringLiteral("background: %1; color: %2; font-weight: bold; border-radius: 4px; padding: 2px 6px;")
-            .arg(hex, layer->effects.dropShadow.color.lightness() > 128 ? QStringLiteral("#000000") : QStringLiteral("#ffffff")));
-    }
+    if (m_shadowColor)
+        applySwatchButton(m_shadowColor, layer->effects.dropShadow.color);
 
     if (m_innerShadowOn)
         m_innerShadowOn->setChecked(layer->effects.innerShadow.enabled);
@@ -228,12 +234,8 @@ void ImageInspector::refresh()
         if (m_innerShadowOpacityValue)
             m_innerShadowOpacityValue->setText(QStringLiteral("%1%").arg(op));
     }
-    if (m_innerShadowColor) {
-        const QString hex = layer->effects.innerShadow.color.name(QColor::HexRgb);
-        m_innerShadowColor->setText(hex);
-        m_innerShadowColor->setStyleSheet(QStringLiteral("background: %1; color: %2; font-weight: bold; border-radius: 4px; padding: 2px 6px;")
-            .arg(hex, layer->effects.innerShadow.color.lightness() > 128 ? QStringLiteral("#000000") : QStringLiteral("#ffffff")));
-    }
+    if (m_innerShadowColor)
+        applySwatchButton(m_innerShadowColor, layer->effects.innerShadow.color);
 
     if (m_colorOverlayOn)
         m_colorOverlayOn->setChecked(layer->effects.colorOverlay.enabled);
@@ -243,12 +245,8 @@ void ImageInspector::refresh()
         if (m_colorOverlayOpacityValue)
             m_colorOverlayOpacityValue->setText(QStringLiteral("%1%").arg(op));
     }
-    if (m_colorOverlayColor) {
-        const QString hex = layer->effects.colorOverlay.color.name(QColor::HexRgb);
-        m_colorOverlayColor->setText(hex);
-        m_colorOverlayColor->setStyleSheet(QStringLiteral("background: %1; color: %2; font-weight: bold; border-radius: 4px; padding: 2px 6px;")
-            .arg(hex, layer->effects.colorOverlay.color.lightness() > 128 ? QStringLiteral("#000000") : QStringLiteral("#ffffff")));
-    }
+    if (m_colorOverlayColor)
+        applySwatchButton(m_colorOverlayColor, layer->effects.colorOverlay.color);
 
     if (m_blendThisBlackSlider && m_blendThisWhiteSlider) {
         const BlendRange r = layer->blendIf.get(0)[0];
@@ -413,7 +411,8 @@ void ImageInspector::buildUi()
     auto* enableRow = new QHBoxLayout;
     m_outlineOn = new QCheckBox(QStringLiteral("Ativar Borda / Brilho"), this);
     m_outlineColor = new QPushButton(this);
-    m_outlineColor->setFixedWidth(75);
+    m_outlineColor->setFixedSize(44, 24);
+    applySwatchButton(m_outlineColor, QColor(255, 255, 255));
     enableRow->addWidget(m_outlineOn);
     enableRow->addWidget(m_outlineColor);
     enableRow->addStretch();
@@ -436,12 +435,8 @@ void ImageInspector::buildUi()
             ImageLayer* layer = nullptr;
             if (!editingLayer(&layer)) return;
             layer->effects.outline.color = color;
-            if (m_outlineColor) {
-                const QString hex = color.name(QColor::HexRgb);
-                m_outlineColor->setText(hex);
-                m_outlineColor->setStyleSheet(QStringLiteral("background: %1; color: %2; font-weight: bold; border-radius: 4px;")
-                    .arg(hex, color.lightness() > 128 ? QStringLiteral("#000000") : QStringLiteral("#ffffff")));
-            }
+            if (m_outlineColor)
+                applySwatchButton(m_outlineColor, color);
         });
         quickColorsRow->addWidget(qBtn);
     }
@@ -475,9 +470,9 @@ void ImageInspector::buildUi()
 
     auto* shadowTopRow = new QHBoxLayout;
     m_shadowOn = new QCheckBox(QStringLiteral("Ativar Sombra"), this);
-    m_shadowColor = new QPushButton(QStringLiteral("#000000"), this);
-    m_shadowColor->setFixedSize(70, 26);
-    m_shadowColor->setStyleSheet(QStringLiteral("background: #000000; color: #ffffff; font-weight: bold; border-radius: 4px;"));
+    m_shadowColor = new QPushButton(this);
+    m_shadowColor->setFixedSize(44, 24);
+    applySwatchButton(m_shadowColor, QColor(0, 0, 0));
     shadowTopRow->addWidget(m_shadowOn);
     shadowTopRow->addStretch();
     shadowTopRow->addWidget(m_shadowColor);
@@ -529,9 +524,9 @@ void ImageInspector::buildUi()
 
     auto* innerShadowTopRow = new QHBoxLayout;
     m_innerShadowOn = new QCheckBox(QStringLiteral("Ativar Sombra Interna"), this);
-    m_innerShadowColor = new QPushButton(QStringLiteral("#000000"), this);
-    m_innerShadowColor->setFixedSize(70, 26);
-    m_innerShadowColor->setStyleSheet(QStringLiteral("background: #000000; color: #ffffff; font-weight: bold; border-radius: 4px;"));
+    m_innerShadowColor = new QPushButton(this);
+    m_innerShadowColor->setFixedSize(44, 24);
+    applySwatchButton(m_innerShadowColor, QColor(0, 0, 0));
     innerShadowTopRow->addWidget(m_innerShadowOn);
     innerShadowTopRow->addStretch();
     innerShadowTopRow->addWidget(m_innerShadowColor);
@@ -583,9 +578,9 @@ void ImageInspector::buildUi()
 
     auto* colorOverlayTopRow = new QHBoxLayout;
     m_colorOverlayOn = new QCheckBox(QStringLiteral("Ativar Sobreposição"), this);
-    m_colorOverlayColor = new QPushButton(QStringLiteral("#ff0000"), this);
-    m_colorOverlayColor->setFixedSize(70, 26);
-    m_colorOverlayColor->setStyleSheet(QStringLiteral("background: #ff0000; color: #ffffff; font-weight: bold; border-radius: 4px;"));
+    m_colorOverlayColor = new QPushButton(this);
+    m_colorOverlayColor->setFixedSize(44, 24);
+    applySwatchButton(m_colorOverlayColor, QColor(255, 0, 0));
     colorOverlayTopRow->addWidget(m_colorOverlayOn);
     colorOverlayTopRow->addStretch();
     colorOverlayTopRow->addWidget(m_colorOverlayColor);
@@ -826,9 +821,9 @@ void ImageInspector::buildUi()
     advScroll->setWidget(advContainer);
 
     // Adiciona as abas organizadas ao QTabWidget
-    m_subTabs->addTab(adjustScroll, QStringLiteral("Ajustes"));
-    m_subTabs->addTab(fxScroll, QStringLiteral("Efeitos fx"));
-    m_subTabs->addTab(advScroll, QStringLiteral("Avançado"));
+    m_subTabs->addTab(adjustScroll, ThemeIcons::actionAdjustments(), QStringLiteral("Ajustes"));
+    m_subTabs->addTab(fxScroll, ThemeIcons::actionEffectsFx(), QStringLiteral("Efeitos fx"));
+    m_subTabs->addTab(advScroll, ThemeIcons::actionSliders(), QStringLiteral("Avançado"));
 
     mainLayout->addWidget(m_subTabs);
 
@@ -893,10 +888,7 @@ void ImageInspector::buildUi()
         const QColor chosen = QColorDialog::getColor(layer->effects.outline.color, this);
         if (!chosen.isValid()) return;
         commitEffectChange([chosen](ImageEffects& fx) { fx.outline.color = chosen; });
-        const QString hex = chosen.name(QColor::HexRgb);
-        m_outlineColor->setText(hex);
-        m_outlineColor->setStyleSheet(QStringLiteral("background: %1; color: %2; font-weight: bold; border-radius: 4px;")
-            .arg(hex, chosen.lightness() > 128 ? QStringLiteral("#000000") : QStringLiteral("#ffffff")));
+        applySwatchButton(m_outlineColor, chosen);
     });
 
     connect(m_outlineWidth, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
@@ -924,10 +916,7 @@ void ImageInspector::buildUi()
         const QColor chosen = QColorDialog::getColor(layer->effects.dropShadow.color, this);
         if (!chosen.isValid()) return;
         commitEffectChange([chosen](ImageEffects& fx) { fx.dropShadow.color = chosen; });
-        const QString hex = chosen.name(QColor::HexRgb);
-        m_shadowColor->setText(hex);
-        m_shadowColor->setStyleSheet(QStringLiteral("background: %1; color: %2; font-weight: bold; border-radius: 4px;")
-            .arg(hex, chosen.lightness() > 128 ? QStringLiteral("#000000") : QStringLiteral("#ffffff")));
+        applySwatchButton(m_shadowColor, chosen);
     });
 
     connect(m_shadowDistance, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
@@ -968,10 +957,7 @@ void ImageInspector::buildUi()
         const QColor chosen = QColorDialog::getColor(layer->effects.innerShadow.color, this);
         if (!chosen.isValid()) return;
         commitEffectChange([chosen](ImageEffects& fx) { fx.innerShadow.color = chosen; });
-        const QString hex = chosen.name(QColor::HexRgb);
-        m_innerShadowColor->setText(hex);
-        m_innerShadowColor->setStyleSheet(QStringLiteral("background: %1; color: %2; font-weight: bold; border-radius: 4px;")
-            .arg(hex, chosen.lightness() > 128 ? QStringLiteral("#000000") : QStringLiteral("#ffffff")));
+        applySwatchButton(m_innerShadowColor, chosen);
     });
 
     connect(m_innerShadowDistance, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double val) {
@@ -1012,10 +998,7 @@ void ImageInspector::buildUi()
         const QColor chosen = QColorDialog::getColor(layer->effects.colorOverlay.color, this);
         if (!chosen.isValid()) return;
         commitEffectChange([chosen](ImageEffects& fx) { fx.colorOverlay.color = chosen; });
-        const QString hex = chosen.name(QColor::HexRgb);
-        m_colorOverlayColor->setText(hex);
-        m_colorOverlayColor->setStyleSheet(QStringLiteral("background: %1; color: %2; font-weight: bold; border-radius: 4px;")
-            .arg(hex, chosen.lightness() > 128 ? QStringLiteral("#000000") : QStringLiteral("#ffffff")));
+        applySwatchButton(m_colorOverlayColor, chosen);
     });
 
     connect(m_colorOverlayOpacitySlider, &QSlider::valueChanged, this, [this](int val) {

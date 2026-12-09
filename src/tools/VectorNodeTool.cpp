@@ -3,6 +3,7 @@
 #include "core/Document.h"
 #include "localization/i18nservice.h"
 #include "core/commands/LayerPropertyCommands.h"
+#include "core/geometry/LayerTransform.h"
 #include "core/history/CommandStack.h"
 #include "core/layers/Layer.h"
 
@@ -20,16 +21,20 @@ using SetVectorNodesCommand = LayerPropertyCommand<std::vector<VectorNode>>;
 namespace {
 
 /// Matriz que leva um ponto LOCAL do caminho (centrado no contentBounds) ao
-/// dispositivo — é a mesma que o renderer aplica.
+/// dispositivo — é a mesma que o renderer aplica (incluindo grupos pais).
 QTransform nodeMatrix(const ToolContext& ctx, const VectorLayer* layer)
 {
-    return layer->transform.matrix(layer->contentBounds()) * ctx.docToDevice;
+    if (!ctx.document || !layer)
+        return ctx.docToDevice;
+    return layerToDocumentMatrix(*ctx.document, *layer) * ctx.docToDevice;
 }
 
 /// Inverso: ponto do documento -> espaço local do caminho.
-QPointF toLocal(const VectorLayer* layer, const QPointF& docPos)
+QPointF toLocal(const ToolContext& ctx, const VectorLayer* layer, const QPointF& docPos)
 {
-    return layer->transform.matrix(layer->contentBounds()).inverted().map(docPos);
+    if (!ctx.document || !layer)
+        return docPos;
+    return layerToDocumentMatrix(*ctx.document, *layer).inverted().map(docPos);
 }
 
 /// Id do último VectorLayer da árvore (o mais recentemente criado costuma
@@ -194,12 +199,13 @@ int VectorNodeTool::segmentAt(const QPointF& localPos, double radius) const
 void VectorNodeTool::mousePress(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
     m_layer = selectedVector(ctx);
-    if (!m_layer || !ctx.document || event->button() != Qt::LeftButton)
+    if (!m_layer || m_layer->locked || !ctx.document || event->button() != Qt::LeftButton)
         return;
 
     // Zoom entra no raio de acesso: em zoom baixo os nós ficam mais perto.
     const double radius = std::max(kHitDistance, kHitDistance / std::max(0.05, ctx.zoom));
-    const QPointF localPos = toLocal(m_layer, docPos);
+    const QPointF localPos = toLocal(ctx, m_layer, docPos);
+    const auto initialNodes = m_layer->nodes;
 
     Drag which = Drag::None;
     // Handles e nós vivem no mesmo espaço LOCAL — testar o handle em
@@ -210,17 +216,19 @@ void VectorNodeTool::mousePress(QMouseEvent* event, const QPointF& docPos, const
         m_drag = which;
         m_dragIndex = handle;
         m_selectedNode = handle;
+        m_startNodes = initialNodes;
     } else {
         const int node = nodeAt(localPos, radius);
         if (node >= 0) {
             m_drag = Drag::Node;
             m_dragIndex = node;
             m_selectedNode = node;
+            m_startNodes = initialNodes;
         } else {
             // Clicar no caminho insere um nó no ponto mais próximo.
             const int seg = segmentAt(localPos, radius);
             if (seg >= 0 && m_layer->nodes.size() < 256) {
-                auto nodes = m_layer->nodes;
+                auto nodes = initialNodes;
                 VectorNode inserted;
                 inserted.position = localPos;
                 // Handle do novo nó: deriva dos vizinhos para não quebrar
@@ -236,26 +244,25 @@ void VectorNodeTool::mousePress(QMouseEvent* event, const QPointF& docPos, const
                 if (changed) {
                     m_layer = static_cast<VectorLayer*>(
                         ctx.document->findLayer(ctx.selectedLayerId));
-                    m_startNodes = nodes;
+                    m_startNodes = initialNodes;
                     m_drag = Drag::Node;
                     m_dragIndex = seg + 1;
+                    m_selectedNode = seg + 1;
                     rebuildPath();
                 }
             }
         }
     }
-    if (m_drag != Drag::None)
-        m_startNodes = m_layer->nodes;
     m_altPressed = (event->modifiers() & Qt::AltModifier) != 0;
 }
 
 void VectorNodeTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
-    if (!m_layer || !ctx.document || m_drag == Drag::None || m_dragIndex < 0
+    if (!m_layer || m_layer->locked || !ctx.document || m_drag == Drag::None || m_dragIndex < 0
         || m_dragIndex >= static_cast<int>(m_layer->nodes.size()))
         return;
 
-    const QPointF localPos = toLocal(m_layer, docPos);
+    const QPointF localPos = toLocal(ctx, m_layer, docPos);
     auto nodes = m_layer->nodes;
     VectorNode& n = nodes[static_cast<size_t>(m_dragIndex)];
 
@@ -289,11 +296,15 @@ void VectorNodeTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, con
 {
     Q_UNUSED(docPos)
     Q_UNUSED(event)
-    if (!ctx.document || !ctx.history)
+    if (!ctx.document) {
+        m_drag = Drag::None;
+        m_dragIndex = -1;
+        m_altPressed = false;
         return;
+    }
 
     // Alt ao largar quebra a suavidade do nó (corner point).
-    if (m_altPressed && m_dragIndex >= 0
+    if (m_altPressed && m_layer && !m_layer->locked && m_dragIndex >= 0
         && m_dragIndex < static_cast<int>(m_layer->nodes.size())) {
         auto nodes = m_layer->nodes;
         nodes[static_cast<size_t>(m_dragIndex)].smooth = false;
@@ -303,7 +314,7 @@ void VectorNodeTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, con
     }
 
     // Um passo de histórico por gesto: do estado antes do gesto ao actual.
-    if (m_drag != Drag::None && m_layer && m_layer->nodes != m_startNodes) {
+    if (ctx.history && m_drag != Drag::None && m_layer && m_layer->nodes != m_startNodes) {
         ctx.history->execute(std::make_unique<SetVectorNodesCommand>(
             *ctx.document, ctx.selectedLayerId, QStringLiteral("vector.nodes"),
             &Document::setVectorLayerNodes, m_startNodes, m_layer->nodes));
@@ -317,10 +328,10 @@ void VectorNodeTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, con
 void VectorNodeTool::mouseDoubleClick(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
     m_layer = selectedVector(ctx);
-    if (!m_layer || !ctx.document || event->button() != Qt::LeftButton)
+    if (!m_layer || m_layer->locked || !ctx.document || event->button() != Qt::LeftButton)
         return;
     const double radius = std::max(kHitDistance, kHitDistance / std::max(0.05, ctx.zoom));
-    const int node = nodeAt(toLocal(m_layer, docPos), radius);
+    const int node = nodeAt(toLocal(ctx, m_layer, docPos), radius);
     if (node < 0 || m_layer->nodes.size() <= 2)
         return;   // manter pelo menos 2 nós
 
@@ -359,9 +370,14 @@ void VectorNodeTool::keyPress(QKeyEvent* event, const ToolContext& ctx)
         event->accept();
         return;
     case Qt::Key_Escape:
-        // Cancela um arraste a meio sem cometer nada.
+        // Cancela um arraste a meio restaurando os nós iniciais.
+        if (m_drag != Drag::None && m_layer && !m_layer->locked && !m_startNodes.empty()) {
+            if (ctx.document->setVectorLayerNodes(ctx.selectedLayerId, m_startNodes))
+                m_layer = static_cast<VectorLayer*>(ctx.document->findLayer(ctx.selectedLayerId));
+        }
         m_drag = Drag::None;
         m_dragIndex = -1;
+        m_altPressed = false;
         if (m_layer && m_layer->nodes.size() >= 2) {
             rebuildPath();
             if (ctx.requestUpdate)
@@ -377,7 +393,7 @@ void VectorNodeTool::keyPress(QKeyEvent* event, const ToolContext& ctx)
 void VectorNodeTool::deleteSelectedNode(const ToolContext& ctx)
 {
     m_layer = selectedVector(ctx);
-    if (!m_layer || !ctx.document || m_layer->nodes.size() <= 2)
+    if (!m_layer || m_layer->locked || !ctx.document || m_layer->nodes.size() <= 2)
         return;
 
     int node = m_selectedNode;   // o nó seleccionado (último clicado/arrastado)
@@ -407,31 +423,36 @@ void VectorNodeTool::deleteSelectedNode(const ToolContext& ctx)
 void VectorNodeTool::toggleClosed(const ToolContext& ctx)
 {
     m_layer = selectedVector(ctx);
-    if (!m_layer || !ctx.document || m_layer->nodes.size() < 2)
+    if (!m_layer || m_layer->locked || !ctx.document || m_layer->nodes.size() < 2)
         return;
 
     const bool wasClosed = m_layer->closed;
-    m_layer->closed = !wasClosed;   // campo simples; revertido pelo comando
-    rebuildPath();
 
     if (ctx.history) {
         // Um passo de histórico que alterna o estado (o Document não tem
-        // setter dedicado, por isso o comando mexe no campo directamente).
+        // setter dedicado, por isso o comando mexe no campo directamente e
+        // chama touchLayer para invalidar caches/notificar).
         struct ToggleClosed final : Command {
             ToggleClosed(Document& d, const LayerId& id, bool oldClosed)
                 : Command(QStringLiteral("vector.closePath")), m_doc(&d), m_id(id),
                   m_old(oldClosed) {}
             void redo() override
             {
-                if (Layer* l = m_doc->findLayer(m_id))
-                    if (l->type() == LayerType::Vector)
+                if (Layer* l = m_doc->findLayer(m_id)) {
+                    if (l->type() == LayerType::Vector) {
                         static_cast<VectorLayer*>(l)->closed = !m_old;
+                        m_doc->touchLayer(m_id);
+                    }
+                }
             }
             void undo() override
             {
-                if (Layer* l = m_doc->findLayer(m_id))
-                    if (l->type() == LayerType::Vector)
+                if (Layer* l = m_doc->findLayer(m_id)) {
+                    if (l->type() == LayerType::Vector) {
                         static_cast<VectorLayer*>(l)->closed = m_old;
+                        m_doc->touchLayer(m_id);
+                    }
+                }
             }
             Document* m_doc;
             LayerId m_id;
@@ -439,7 +460,11 @@ void VectorNodeTool::toggleClosed(const ToolContext& ctx)
         };
         ctx.history->execute(std::make_unique<ToggleClosed>(
             *ctx.document, ctx.selectedLayerId, wasClosed));
+    } else {
+        m_layer->closed = !wasClosed;
+        ctx.document->touchLayer(ctx.selectedLayerId);
     }
+    rebuildPath();
     if (ctx.requestUpdate)
         ctx.requestUpdate();
     if (ctx.requestStatusMessage)

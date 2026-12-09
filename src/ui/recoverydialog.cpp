@@ -62,8 +62,14 @@ void RecoveryDialog::buildUi(const QString& recoveryFilePath, const QString& sou
     const QString timeStr = fi.lastModified().toString(QStringLiteral("dd/MM/yyyy HH:mm:ss"));
     const QString sizeStr = QString::number(fi.size() / 1024.0, 'f', 1) + QStringLiteral(" KB");
 
-    auto* timeLabel = new QLabel(QStringLiteral("<b>Data/Hora:</b> %1").arg(timeStr), detailsBox);
-    auto* sizeLabel = new QLabel(QStringLiteral("<b>Tamanho:</b> %1").arg(sizeStr), detailsBox);
+    const QString timeText = m_i18n
+        ? m_i18n->t("common", "dialog.recovery.time").arg(timeStr)
+        : QStringLiteral("<b>Time:</b> %1").arg(timeStr);
+    const QString sizeText = m_i18n
+        ? m_i18n->t("common", "dialog.recovery.size").arg(sizeStr)
+        : QStringLiteral("<b>Size:</b> %1").arg(sizeStr);
+    auto* timeLabel = new QLabel(timeText, detailsBox);
+    auto* sizeLabel = new QLabel(sizeText, detailsBox);
     detailsLayout->addWidget(timeLabel);
     detailsLayout->addWidget(sizeLabel);
     // Procedência: de qual projeto veio a recuperação (sidecar .meta)

@@ -87,7 +87,7 @@ private slots:
                     texts.append(act->text());
             }
             // Has AI background options
-            QVERIFY(texts.contains(QStringLiteral("⚡ Quick Background Removal (1-Click)")));
+            QVERIFY(texts.contains(QStringLiteral("Quick Background Removal (1-Click)")));
             // Does not have mask options
             QVERIFY(!texts.contains(QStringLiteral("Mask: keep inside selection")));
         }

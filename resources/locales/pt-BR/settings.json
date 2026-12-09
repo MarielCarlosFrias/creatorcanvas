@@ -1,6 +1,13 @@
 {
     "dialog": {
         "title": "Configurações",
+        "ok": "OK",
+        "apply": "Aplicar",
+        "applyTooltip": "Aplicar e manter esta janela aberta para pré-visualizar as alterações",
+        "reset": "Repor",
+        "resetTooltip": "Ignorar as alterações ainda não aplicadas",
+        "cancel": "Cancelar",
+        "previewHint": "Pré-visualização não modal: Aplicar mantém esta janela aberta. Cancelar ignora apenas as alterações ainda não aplicadas.",
         "language": "Idioma",
         "autosave": "Salvamento automático (minutos)",
         "gpuAcceleration": "Aceleração por GPU",
@@ -10,11 +17,11 @@
         "darkMode": "Usar modo escuro",
         "confirmExit": "Confirmar antes de fechar com alterações não salvas",
         "canvas": "Tela de desenho",
-        "showGrid": "Mostrar grade ao abrir um documento",
+        "showGrid": "Mostrar grade no canvas",
         "snapToGrid": "Alinhar objetos à grade",
         "advancedMode": "Modo avançado",
-    "advancedModeHint": "Revela ferramentas profissionais (histograma, edição de nós, refine edge, gradientes multi-stop, texto em caminho). Aplica-se de imediato.",
-    "historyMemory": "Memória do histórico (MB)",
-    "historyLimit": "Estados do histórico"
+        "advancedModeHint": "Revela ferramentas profissionais (histograma, edição de nós, refine edge, gradientes multi-stop, texto em caminho). Aplica-se de imediato.",
+        "historyMemory": "Memória do histórico (MB)",
+        "historyLimit": "Estados do histórico"
     }
 }

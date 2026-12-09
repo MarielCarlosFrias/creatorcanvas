@@ -8,6 +8,7 @@
 #include <QtTest>
 
 #include <cstring>
+#include <limits>
 
 using namespace cc;
 
@@ -631,6 +632,71 @@ private slots:
         QCOMPARE(loadedVec->strokeWidth, 3.5);
         QVERIFY(!loadedVec->path.isEmpty());
     }
+
+    void nonFiniteTransformRejected()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Document doc(100, 100);
+        auto layer = makeText(QStringLiteral("Bad"));
+        layer->transform.position = QPointF(std::numeric_limits<double>::quiet_NaN(), 0.0);
+        layer->transform.scaleX = std::numeric_limits<double>::infinity();
+        QVERIFY(doc.addLayer(std::move(layer)));
+        QString error;
+        QVERIFY(!saveDocument(doc, dir.filePath("bad.creatorcanvas"), &error));
+        QVERIFY(!error.isEmpty());
+    }
+
+    void canvasPixelLimitRejected()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Document doc(20000, 20000);   // 400 MP
+        QString error;
+        QVERIFY(!saveDocument(doc, dir.filePath("huge.creatorcanvas"), &error));
+        QVERIFY(error.contains(QStringLiteral("256 MP"), Qt::CaseInsensitive));
+    }
+
+    void nestedTransientLayersAreNotPersisted()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Document doc(100, 100);
+        auto group = std::make_unique<GroupLayer>();
+        auto child = makeText(QStringLiteral("Transient"));
+        child->transient = true;
+        QVERIFY(group->children.empty());
+        group->children.push_back(std::move(child));
+        QVERIFY(doc.addLayer(std::move(group)));
+        QString error;
+        const QString path = dir.filePath("transient.creatorcanvas");
+        QVERIFY(saveDocument(doc, path, &error));
+        auto loaded = loadDocument(path, &error);
+        QVERIFY(loaded != nullptr);
+        QCOMPARE(loaded->rootGroup()->children.size(), std::size_t(1));
+        auto* loadedGroup = static_cast<GroupLayer*>(loaded->rootGroup()->children.front().get());
+        QVERIFY(loadedGroup->children.empty());
+    }
+
+
+    void unsafeArchiveEntryPathsRejected()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QStringList names = {
+            QStringLiteral("../escape.txt"), QStringLiteral("media/../escape.txt"),
+            QStringLiteral("media/..\\escape.txt"), QStringLiteral("C:\\escape.txt"),
+            QStringLiteral("C:/escape.txt")
+        };
+        for (int i = 0; i < names.size(); ++i) {
+            const QString path = dir.filePath(QStringLiteral("unsafe%1.creatorcanvas").arg(i));
+            QVERIFY(craftZip(path, names.at(i).toUtf8().constData(), QByteArray("x")));
+            QString error;
+            QVERIFY(!loadDocument(path, &error));
+            QVERIFY(error.contains(QStringLiteral("unsafe"), Qt::CaseInsensitive));
+        }
+    }
+
 };
 
 QTEST_GUILESS_MAIN(TestSerialization)

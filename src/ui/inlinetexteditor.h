@@ -5,12 +5,12 @@
 #include "core/layers/Layer.h"
 
 class QWidget;
-class QLineEdit;
+class QPlainTextEdit;
 
 namespace cc {
 
 /// Gerencia o editor de texto inline sobreposto diretamente no Canvas.
-/// Fornece visualização WYSIWYG, tratamento de foco, cancelamento por Esc e confirmação por Enter.
+/// Fornece visualização WYSIWYG, tratamento de foco, cancelamento por Esc e confirmação por Ctrl+Enter ou perda de foco.
 class InlineTextEditor final : public QObject
 {
     Q_OBJECT
@@ -36,7 +36,7 @@ private:
     void ensureEditor();
 
     QWidget* m_parentCanvas = nullptr;
-    QLineEdit* m_textEditor = nullptr;
+    QPlainTextEdit* m_textEditor = nullptr;
     LayerId m_editingTextId;
     QString m_originalContent;
 };

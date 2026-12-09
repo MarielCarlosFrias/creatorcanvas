@@ -1,6 +1,13 @@
 {
     "dialog": {
         "title": "Settings",
+        "ok": "OK",
+        "apply": "Apply",
+        "applyTooltip": "Apply and keep this window open to preview the changes",
+        "reset": "Reset",
+        "resetTooltip": "Discard changes that have not been applied yet",
+        "cancel": "Cancel",
+        "previewHint": "Non-modal preview: Apply keeps this window open. Cancel only discards changes not applied yet.",
         "language": "Language",
         "autosave": "Autosave (minutes)",
         "gpuAcceleration": "GPU acceleration",
@@ -10,11 +17,11 @@
         "darkMode": "Use dark mode",
         "confirmExit": "Confirm before closing with unsaved changes",
         "canvas": "Canvas",
-        "showGrid": "Show grid when opening a document",
+        "showGrid": "Show grid on the canvas",
         "snapToGrid": "Snap objects to grid",
         "advancedMode": "Advanced mode",
-    "advancedModeHint": "Reveals professional tools (histogram, node editing, refine edge, multi-stop gradients, text on path). Applies immediately.",
-    "historyMemory": "Memory budget for history (MB)",
-    "historyLimit": "History states"
+        "advancedModeHint": "Reveals professional tools (histogram, node editing, refine edge, multi-stop gradients, text on path). Applies immediately.",
+        "historyMemory": "Memory budget for history (MB)",
+        "historyLimit": "History states"
     }
 }

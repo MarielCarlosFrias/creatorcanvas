@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <QColor>
 #include <QFont>
 #include <QString>
@@ -86,5 +87,14 @@ inline QFont fontCaption() { QFont f; f.setPointSize(10); return f; }
 inline QFont fontBody(int pt = 11) { QFont f; f.setPointSize(pt); return f; }
 inline QFont fontTitle(int pt = 14, bool bold = true)
 { QFont f; f.setPointSize(pt); f.setBold(bold); return f; }
+
+// ===== Estado global do tema (header-only para evitar acoplamento de link) =====
+inline std::atomic<bool>& darkModeState()
+{
+    static std::atomic<bool> state{true};
+    return state;
+}
+inline void setDarkMode(bool dark) { darkModeState().store(dark, std::memory_order_relaxed); }
+inline bool isDarkMode() { return darkModeState().load(std::memory_order_relaxed); }
 
 } // namespace cc::Design

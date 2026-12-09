@@ -22,6 +22,7 @@
 #include <QPushButton>
 #include <QStatusBar>
 #include <QToolButton>
+#include <QToolBar>
 #include <QComboBox>
 #include <QListWidget>
 
@@ -43,6 +44,7 @@
 #include "ui/mainwindow.h"
 #include "ui/onboardingpanel.h"
 #include "ui/packbrowser.h"
+#include "ui/transformbar.h"
 #include <QComboBox>
 #include <QListWidget>
 #include "ui/designtokens.h"
@@ -97,53 +99,68 @@ private slots:
         const LayerId imageId = image->id();
         QVERIFY(doc->addLayer(std::move(image)));
 
-        // Os docks começam ocultos em uma janela nova. Tornamo-los visíveis
-        // como na área de edição e deixamos "Camadas" como aba actual.
+        // Os docks começam ocultos em uma janela nova. Mostramos o grupo inferior
+        // (Camadas + Histórico) e o grupo superior (Texto + Forma + Imagem).
+        QDockWidget* historyDock = findDock("HistoryDock");
+        QDockWidget* shapeDock = findDock("ShapeDock");
+        QDockWidget* imageDock = findDock("ImageDock");
+        QVERIFY(historyDock != nullptr);
+        QVERIFY(shapeDock != nullptr);
+        QVERIFY(imageDock != nullptr);
+
         layersDock->show();
+        historyDock->show();
         textDock->show();
+        shapeDock->show();
+        imageDock->show();
         layersDock->raise();
         QCoreApplication::processEvents();
         QVERIFY(layersDock->isVisible());
 
+        QTabBar* layersTabs = nullptr;
         QTabBar* inspectorTabs = nullptr;
         for (QTabBar* tabs : window.findChildren<QTabBar*>()) {
             bool hasLayers = false;
+            bool hasHistory = false;
             bool hasText = false;
             for (int i = 0; i < tabs->count(); ++i) {
                 hasLayers = hasLayers || tabs->tabText(i) == layersDock->windowTitle();
+                hasHistory = hasHistory || tabs->tabText(i) == historyDock->windowTitle();
                 hasText = hasText || tabs->tabText(i) == textDock->windowTitle();
             }
-            if (hasLayers && hasText) {
+            if (hasLayers && hasHistory)
+                layersTabs = tabs;
+            if (hasText && !hasLayers)
                 inspectorTabs = tabs;
-                break;
-            }
         }
+        QVERIFY(layersTabs != nullptr);
         QVERIFY(inspectorTabs != nullptr);
-        QCOMPARE(inspectorTabs->tabText(inspectorTabs->currentIndex()),
+        QCOMPARE(layersTabs->tabText(layersTabs->currentIndex()),
                  layersDock->windowTitle());
 
-        // Seleccionar uma camada de TEXTO não pode trocar a aba.
+        // Seleccionar uma camada de TEXTO mantém Camadas ativa embaixo e muda
+        // o inspetor contextual em cima para Texto.
         window.selectLayer(textId);
         QCoreApplication::processEvents();
-        QCOMPARE(inspectorTabs->tabText(inspectorTabs->currentIndex()),
+        QCOMPARE(layersTabs->tabText(layersTabs->currentIndex()),
                  layersDock->windowTitle());
+        QCOMPARE(inspectorTabs->tabText(inspectorTabs->currentIndex()),
+                 textDock->windowTitle());
 
         // Idem para forma e imagem.
         window.selectLayer(shapeId);
         QCoreApplication::processEvents();
-        QCOMPARE(inspectorTabs->tabText(inspectorTabs->currentIndex()),
+        QCOMPARE(layersTabs->tabText(layersTabs->currentIndex()),
                  layersDock->windowTitle());
+        QCOMPARE(inspectorTabs->tabText(inspectorTabs->currentIndex()),
+                 shapeDock->windowTitle());
 
         window.selectLayer(imageId);
         QCoreApplication::processEvents();
-        QCOMPARE(inspectorTabs->tabText(inspectorTabs->currentIndex()),
+        QCOMPARE(layersTabs->tabText(layersTabs->currentIndex()),
                  layersDock->windowTitle());
-
-        // Se o utilizador mudar de aba manualmente, aí sim muda.
-        textDock->raise();
-        QCoreApplication::processEvents();
         QCOMPARE(inspectorTabs->tabText(inspectorTabs->currentIndex()),
-                 textDock->windowTitle());
+                 imageDock->windowTitle());
     }
 
     void imageInspectorAdvancedAdjustmentsAreInteractive()
@@ -899,6 +916,92 @@ private slots:
         QVERIFY(swatches->isVisible());
     }
 
+    void manuallyHiddenLayersStayHiddenAcrossToolsAndBreakpoints()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, true);
+        window.createDemoDocumentForSnapshot();
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* layers = window.findChild<QDockWidget*>(QStringLiteral("LayersDock"));
+        QVERIFY(layers);
+
+        layers->hide();
+        window.selectToolByName(QStringLiteral("paint"));
+        QCoreApplication::processEvents();
+        QVERIFY(!layers->isVisible());
+        window.resize(800, 520);
+        window.selectToolByName(QStringLiteral("select"));
+        QCoreApplication::processEvents();
+        QVERIFY(!layers->isVisible());
+
+        window.resize(1280, 800);
+        window.selectToolByName(QStringLiteral("paint"));
+        QCoreApplication::processEvents();
+        QVERIFY(!layers->isVisible());
+        window.resize(800, 520);
+        QCoreApplication::processEvents();
+        QVERIFY(!layers->isVisible());
+
+        layers->setVisible(true);
+        window.selectToolByName(QStringLiteral("select"));
+        QCoreApplication::processEvents();
+        QVERIFY(layers->isVisible());
+        window.close();
+        QCoreApplication::processEvents();
+    }
+
+    void transformFieldsAppearOnlyInSelectionContext()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        QVERIFY(i18n.setLanguage(QStringLiteral("en")));
+        MainWindow window(&settings, &i18n, nullptr, true);
+        window.createDemoDocumentForSnapshot();
+        window.resize(800, 520);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(window.document() && window.document()->rootGroup()
+                && !window.document()->rootGroup()->children.empty());
+        window.selectLayer(window.document()->rootGroup()->children.back()->id());
+
+        auto* transform = window.findChild<TransformBar*>(QStringLiteral("NumericTransformBar"));
+        auto* optionsBar = window.findChild<QToolBar*>(QStringLiteral("ToolOptionsBar"));
+        auto* canvas = window.findChild<CanvasView*>();
+        QVERIFY(transform && optionsBar && canvas);
+        window.selectToolByName(QStringLiteral("select"));
+        QTRY_VERIFY(transform->isVisible());
+        QVERIFY(optionsBar->isVisible());
+        auto* x = transform->findChild<QDoubleSpinBox*>(QStringLiteral("TransformX"));
+        QVERIFY(x);
+        QCOMPARE(x->accessibleName(), QStringLiteral("X position"));
+
+        window.selectToolByName(QStringLiteral("paint"));
+        QCOMPARE(canvas->currentTool(), CanvasTool::Paint);
+        QTRY_VERIFY(!transform->isVisible());
+        auto* opacity = window.findChild<QSlider*>(QStringLiteral("PaintOpacitySlider"));
+        auto* scroll = window.findChild<QScrollArea*>(QStringLiteral("ToolOptionsScrollArea"));
+        QVERIFY(opacity && scroll && opacity->isVisible());
+        const QPoint opacityCenter = opacity->mapToGlobal(
+            QPoint(opacity->width() / 2, opacity->height() / 2));
+        const QRect viewport(scroll->viewport()->mapToGlobal(QPoint(0, 0)),
+                             scroll->viewport()->size());
+        QVERIFY2(viewport.contains(opacityCenter),
+                 "Paint opacity must be inside the compact viewport");
+
+        window.selectToolByName(QStringLiteral("select"));
+        QTRY_VERIFY(transform->isVisible());
+        canvas->setSelectedLayer(LayerId());
+        QTRY_VERIFY(!transform->isVisible());
+        window.close();
+        QCoreApplication::processEvents();
+    }
+
     void sidePanelsShowTranslateAndDestroySafely()
     {
         QTemporaryDir tmpDir;
@@ -1091,6 +1194,211 @@ private slots:
         window.close();
         QCoreApplication::processEvents();
     }
+    void switchingTabsNeverWritesOriginalWithoutExplicitSave()
+    {
+        QTemporaryDir tmpDir;
+        QVERIFY(tmpDir.isValid());
+        const QString original = tmpDir.filePath(QStringLiteral("original.creatorcanvas"));
+        {
+            Document doc(32, 24);
+            QString error;
+            QVERIFY(cc::saveDocument(doc, original, &error));
+        }
+
+        auto readBytes = [&original]() {
+            QFile file(original);
+            if (!file.open(QIODevice::ReadOnly))
+                return QByteArray();
+            return file.readAll();
+        };
+
+        const QByteArray before = readBytes();
+        QVERIFY(!before.isEmpty());
+
+        QTemporaryDir settingsDir;
+        SettingsService settings(settingsDir.filePath(QStringLiteral("settings.ini")));
+        I18nService i18n(&settings, {QStringLiteral(":/locales")});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, true);
+        window.openFromPath(original);
+        QCOMPARE(readBytes(), before);
+
+        window.newTab();
+        QCOMPARE(readBytes(), before);   // snapshot vai para slot temporário
+
+        window.switchToTab(0);
+        QCOMPARE(readBytes(), before);   // voltar não grava implicitamente
+    }
+
+    void closeCurrentFirstTabActivatesRemainingDocument()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.filePath(QStringLiteral("settings.ini")));
+        I18nService i18n(&settings, {QStringLiteral(":/locales")});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, true);
+
+        auto addNamed = [&window](const QString& name) {
+            auto layer = std::make_unique<TextLayer>();
+            layer->name = name;
+            QVERIFY(window.document()->addLayer(std::move(layer)));
+        };
+        auto currentName = [&window]() {
+            const auto& children = window.document()->rootGroup()->children;
+            for (const auto& child : children) {
+                if (child->type() == LayerType::Text)
+                    return child->name;
+            }
+            return QString();
+        };
+
+        addNamed(QStringLiteral("A"));
+        window.newTab();
+        addNamed(QStringLiteral("B"));
+        window.switchToTab(0);   // A ativo; B já tem snapshot
+        QCOMPARE(currentName(), QStringLiteral("A"));
+
+        window.closeTabAt(0);
+        QVERIFY(window.document() != nullptr);
+        QCOMPARE(currentName(), QStringLiteral("B"));
+        auto* tabs = window.findChild<QTabBar*>(QStringLiteral("DocumentTabs"));
+        QVERIFY(tabs != nullptr);
+        QCOMPARE(tabs->count(), 1);
+        QCOMPARE(tabs->currentIndex(), 0);
+    }
+
+    void closeInactiveBeforeCurrentPreservesCurrentDocument()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.filePath(QStringLiteral("settings.ini")));
+        I18nService i18n(&settings, {QStringLiteral(":/locales")});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, true);
+
+        auto addNamed = [&window](const QString& name) {
+            auto layer = std::make_unique<TextLayer>();
+            layer->name = name;
+            QVERIFY(window.document()->addLayer(std::move(layer)));
+        };
+        auto currentName = [&window]() {
+            const auto& children = window.document()->rootGroup()->children;
+            for (const auto& child : children) {
+                if (child->type() == LayerType::Text)
+                    return child->name;
+            }
+            return QString();
+        };
+
+        addNamed(QStringLiteral("A"));
+        window.newTab();
+        addNamed(QStringLiteral("B"));
+        window.newTab();
+        addNamed(QStringLiteral("C"));   // A/B/C, current=C(2)
+
+        window.closeTabAt(0);   // fecha inativa antes da atual
+        QVERIFY(window.document() != nullptr);
+        QCOMPARE(currentName(), QStringLiteral("C"));
+        auto* tabs = window.findChild<QTabBar*>(QStringLiteral("DocumentTabs"));
+        QVERIFY(tabs != nullptr);
+        QCOMPARE(tabs->count(), 2);
+        QCOMPARE(tabs->currentIndex(), 1);   // B/C, C ativo em 1
+    }
+
+
+    void closeOtherTabsKeepsLoadedDocument()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.filePath(QStringLiteral("settings.ini")));
+        I18nService i18n(&settings, {QStringLiteral(":/locales")});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, true);
+        auto addNamed = [&window](const QString& name) {
+            auto layer = std::make_unique<TextLayer>(); layer->name = name;
+            QVERIFY(window.document()->addLayer(std::move(layer)));
+        };
+        auto currentName = [&window]() {
+            const auto& children = window.document()->rootGroup()->children;
+            for (const auto& child : children) if (child->type() == LayerType::Text) return child->name;
+            return QString();
+        };
+        addNamed("A"); window.newTab(); addNamed("B"); window.newTab(); addNamed("C");
+        window.switchToTab(1); // B
+        window.closeOtherTabs();
+        auto* tabs = window.findChild<QTabBar*>(QStringLiteral("DocumentTabs"));
+        QVERIFY(tabs != nullptr);
+        QCOMPARE(tabs->count(), 1);
+        QCOMPARE(currentName(), QStringLiteral("B"));
+    }
+
+
+    void reorderingTabsMovesSessionStateWithTab()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.filePath(QStringLiteral("settings.ini")));
+        I18nService i18n(&settings, {QStringLiteral(":/locales")});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, true);
+        auto addNamed = [&window](const QString& name) {
+            auto layer = std::make_unique<TextLayer>(); layer->name = name;
+            QVERIFY(window.document()->addLayer(std::move(layer)));
+        };
+        auto currentName = [&window]() {
+            const auto& children = window.document()->rootGroup()->children;
+            for (const auto& child : children) if (child->type() == LayerType::Text) return child->name;
+            return QString();
+        };
+        addNamed("A"); window.newTab(); addNamed("B"); window.newTab(); addNamed("C");
+        window.switchToTab(0); // A ativo; B/C snapshots
+        auto* tabs = window.findChild<QTabBar*>(QStringLiteral("DocumentTabs"));
+        QVERIFY(tabs != nullptr);
+        tabs->moveTab(0, 1); // move A antes/depois de B; currently loaded A acompanha
+        QCOMPARE(currentName(), QStringLiteral("A"));
+        window.switchToTab(0); // B agora em 0
+        QCOMPARE(currentName(), QStringLiteral("B"));
+        window.switchToTab(1); // A agora em 1
+        QCOMPARE(currentName(), QStringLiteral("A"));
+    }
+
+
+    void sessionRestoreKeepsCurrentAndInactiveTabs()
+    {
+        QTemporaryDir tmpDir;
+        QVERIFY(tmpDir.isValid());
+        const QString settingsPath = tmpDir.filePath(QStringLiteral("session.ini"));
+
+        auto addNamed = [](MainWindow& window, const QString& name) {
+            auto layer = std::make_unique<TextLayer>(); layer->name = name;
+            QVERIFY(window.document()->addLayer(std::move(layer)));
+        };
+        auto currentName = [](MainWindow& window) {
+            const auto& children = window.document()->rootGroup()->children;
+            for (const auto& child : children) if (child->type() == LayerType::Text) return child->name;
+            return QString();
+        };
+
+        {
+            SettingsService settings(settingsPath);
+            I18nService i18n(&settings, {QStringLiteral(":/locales")});
+            i18n.loadAvailableLanguages();
+            MainWindow window(&settings, &i18n, nullptr, true);
+            addNamed(window, QStringLiteral("A"));
+            window.newTab();
+            addNamed(window, QStringLiteral("B"));
+            window.close();
+        }
+        {
+            SettingsService settings(settingsPath);
+            I18nService i18n(&settings, {QStringLiteral(":/locales")});
+            i18n.loadAvailableLanguages();
+            MainWindow window(&settings, &i18n, nullptr, true);
+            QCOMPARE(currentName(window), QStringLiteral("B"));
+            window.switchToTab(0);
+            QCOMPARE(currentName(window), QStringLiteral("A"));
+            window.switchToTab(1);
+            QCOMPARE(currentName(window), QStringLiteral("B"));
+        }
+    }
+
 };
 
 

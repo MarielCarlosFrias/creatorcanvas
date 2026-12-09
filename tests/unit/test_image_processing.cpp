@@ -17,7 +17,9 @@ class TestImageProcessing : public QObject
     Q_OBJECT
 
 private slots:
+    void testContentAwareFill();
     void testCropImage();
+    void testFindAlphaContentBounds();
     void testCalculateAspectCropRect();
     void testRemoveBackgroundContiguous();
     void testRemoveBackgroundNonContiguous();
@@ -62,6 +64,21 @@ void TestImageProcessing::testCropImage()
     QRect outsideRect(200, 200, 50, 50);
     QImage empty = ImageProcessing::cropImage(img, outsideRect);
     QVERIFY(empty.isNull());
+}
+
+void TestImageProcessing::testFindAlphaContentBounds()
+{
+    QImage image(8, 6, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QVERIFY(!ImageProcessing::findAlphaContentBounds(image).isValid());
+
+    image.setPixelColor(3, 2, QColor(10, 20, 30, 1));
+    image.setPixelColor(5, 4, QColor(40, 50, 60, 255));
+    QCOMPARE(ImageProcessing::findAlphaContentBounds(image), QRect(3, 2, 3, 3));
+
+    image.fill(QColor(1, 2, 3, 255));
+    QCOMPARE(ImageProcessing::findAlphaContentBounds(image), image.rect());
+    QVERIFY(!ImageProcessing::findAlphaContentBounds(QImage()).isValid());
 }
 
 void TestImageProcessing::testCalculateAspectCropRect()
@@ -761,6 +778,26 @@ void TestImageProcessing::testMockupWarpPolygonShapeFit()
         QVERIFY(twirled.pixel(30, 20) != img.pixel(30, 20)
                 || twirled.pixel(20, 30) != img.pixel(20, 30));
     }
+
+void TestImageProcessing::testContentAwareFill()
+{
+    QImage source(3, 1, QImage::Format_ARGB32);
+    source.fill(Qt::transparent);
+    source.setPixel(0, 0, qRgba(255, 0, 0, 255));
+    source.setPixel(1, 0, qRgba(0, 0, 255, 255));   // será reconstruído
+    source.setPixel(2, 0, qRgba(0, 255, 0, 255));
+    QImage mask(3, 1, QImage::Format_Alpha8);
+    mask.fill(0);
+    mask.scanLine(0)[1] = 255;
+
+    const QImage output = ImageProcessing::contentAwareFill(source, mask);
+    QVERIFY(!output.isNull());
+    QCOMPARE(output.pixel(0, 0), source.pixel(0, 0));
+    QCOMPARE(output.pixel(2, 0), source.pixel(2, 0));
+    QVERIFY(output.pixel(1, 0) != source.pixel(1, 0));
+    QCOMPARE(ImageProcessing::contentAwareFill(source, QImage()), source);
+    QCOMPARE(ImageProcessing::contentAwareFill(QImage(), mask), QImage());
+}
 
 QTEST_MAIN(TestImageProcessing)
 #include "test_image_processing.moc"

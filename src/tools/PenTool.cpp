@@ -4,6 +4,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <algorithm>
+#include <cmath>
 #include "core/layers/Layer.h"
 #include "core/history/DocumentCommands.h"
 #include "core/history/CommandStack.h"
@@ -11,6 +12,19 @@
 #include "localization/i18nservice.h"
 
 namespace cc {
+
+namespace {
+QPointF snapAngle45(const QPointF& origin, const QPointF& target)
+{
+    const QPointF delta = target - origin;
+    const double length = std::hypot(delta.x(), delta.y());
+    if (length <= 1e-6)
+        return target;
+    constexpr double step = 3.14159265358979323846 / 4.0;
+    const double angle = std::round(std::atan2(delta.y(), delta.x()) / step) * step;
+    return origin + QPointF(std::cos(angle) * length, std::sin(angle) * length);
+}
+} // namespace
 
 // ============================================================================
 // --- Pen Tool (curvas Bézier cúbicas) ---
@@ -70,7 +84,6 @@ void PenTool::finishPath(const ToolContext& ctx)
         return;
     }
 
-    m_closed = true;
     rebuildCurrentPath();
     m_drawing = false;
     m_isDraggingHandle = false;
@@ -137,9 +150,10 @@ void PenTool::mousePress(QMouseEvent* event, const QPointF& docPos, const ToolCo
 {
     if (!ctx.document) return;
 
-    // Botão direito, Ctrl+clique ou Alt+clique: fecha o caminho e finaliza
+    // Botão direito, Ctrl+clique ou Alt+clique: finaliza caminho aberto
     if (event->button() == Qt::RightButton || (event->button() == Qt::LeftButton && (event->modifiers() & (Qt::AltModifier | Qt::ControlModifier)))) {
         if (!m_nodes.empty()) {
+            m_closed = false;
             finishPath(ctx);
         }
         event->accept();
@@ -154,23 +168,28 @@ void PenTool::mousePress(QMouseEvent* event, const QPointF& docPos, const ToolCo
         const QPointF firstScreen = ctx.docToDevice.map(m_nodes.front().pos);
         const QPointF clickScreen = ctx.docToDevice.map(docPos);
         if (QLineF(firstScreen, clickScreen).length() <= 12.0) {
+            m_closed = true;
             finishPath(ctx);
             event->accept();
             return;
         }
     }
 
+    QPointF pos = docPos;
+    if (m_drawing && !m_nodes.empty() && (event->modifiers() & Qt::ShiftModifier))
+        pos = snapAngle45(m_nodes.back().pos, docPos);
+
     // Adiciona novo nó
     NodeData node;
-    node.pos = docPos;
+    node.pos = pos;
     node.handleIn = QPointF(0, 0);
     node.handleOut = QPointF(0, 0);
     node.smooth = false;
 
     m_nodes.push_back(node);
     syncAnchors();
-    m_lastPoint = docPos;
-    m_currentHover = docPos;
+    m_lastPoint = pos;
+    m_currentHover = pos;
     m_drawing = true;
     m_isDraggingHandle = true; // Inicia arrasto potencial de alça Bézier
 
@@ -183,17 +202,23 @@ void PenTool::mousePress(QMouseEvent* event, const QPointF& docPos, const ToolCo
 
 void PenTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
-    m_currentHover = docPos;
+    const bool shiftHeld = event && (event->modifiers() & Qt::ShiftModifier);
 
     if (m_drawing && m_isDraggingHandle && !m_nodes.empty() && (event->buttons() & Qt::LeftButton)) {
         // O usuário está arrastando a alça do nó recém-adicionado
-        const QPointF delta = docPos - m_nodes.back().pos;
+        const QPointF target = shiftHeld ? snapAngle45(m_nodes.back().pos, docPos) : docPos;
+        m_currentHover = target;
+        const QPointF delta = target - m_nodes.back().pos;
         if (delta.manhattanLength() > 1.5) {
             m_nodes.back().handleOut = delta;
             m_nodes.back().handleIn = -delta;
             m_nodes.back().smooth = true;
             rebuildCurrentPath();
         }
+    } else if (m_drawing && !m_nodes.empty() && shiftHeld) {
+        m_currentHover = snapAngle45(m_nodes.back().pos, docPos);
+    } else {
+        m_currentHover = docPos;
     }
 
     if (m_drawing && ctx.document && ctx.requestUpdate) {
@@ -224,6 +249,8 @@ void PenTool::keyPress(QKeyEvent* event, const ToolContext& ctx)
 {
     if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
         if (m_drawing && !m_nodes.empty()) {
+            // Shift+Enter finaliza como caminho aberto; Enter fecha se tiver >= 3 nós.
+            m_closed = !(event->modifiers() & Qt::ShiftModifier) && (m_nodes.size() >= 3);
             finishPath(ctx);
             event->accept();
             return;

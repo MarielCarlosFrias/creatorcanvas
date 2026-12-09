@@ -1,18 +1,69 @@
 #include "DocumentExporter.h"
 
+#include <QBuffer>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+
 #include "core/Document.h"
 #include "core/color/IccProfiles.h"
+#include "core/image/ImageLimits.h"
 #include "rendering/CanvasRenderer.h"
 #include "rendering/IRenderer.h"
 
 #include <QImage>
+#include <QImageWriter>
 #include <QPainter>
+#include <QSet>
 #include <QPdfWriter>
 #include <QPageSize>
+#include <QSaveFile>
+
+#include <limits>
 
 namespace cc {
 
 namespace {
+
+QString normalizedImageFormat(const QString& format)
+{
+    const QString normalized = format.trimmed().toLower();
+    return normalized == QLatin1String("jpg")
+        ? QStringLiteral("jpeg") : normalized;
+}
+
+bool scaledRasterSize(const QSizeF& sourceSize, double scale, QSize* outputSize,
+                      QString* errorMessage)
+{
+    const auto fail = [errorMessage](const QString& message) {
+        if (errorMessage)
+            *errorMessage = message;
+        return false;
+    };
+    if (!outputSize)
+        return fail(QStringLiteral("Invalid output dimensions."));
+    if (!std::isfinite(scale) || scale <= 0.0
+        || !std::isfinite(sourceSize.width()) || sourceSize.width() <= 0.0
+        || !std::isfinite(sourceSize.height()) || sourceSize.height() <= 0.0) {
+        return fail(QStringLiteral("Export scale and dimensions must be finite and positive."));
+    }
+
+    const double scaledWidth = sourceSize.width() * scale;
+    const double scaledHeight = sourceSize.height() * scale;
+    constexpr double maxDimension = static_cast<double>(std::numeric_limits<int>::max());
+    if (!std::isfinite(scaledWidth) || !std::isfinite(scaledHeight)
+        || scaledWidth > maxDimension || scaledHeight > maxDimension) {
+        return fail(QStringLiteral("Export dimensions are too large."));
+    }
+
+    const int width = qMax(1, static_cast<int>(scaledWidth));
+    const int height = qMax(1, static_cast<int>(scaledHeight));
+    const QSize candidate(width, height);
+    if (!ImageLimits::isSupportedSize(candidate))
+        return fail(QStringLiteral("Export exceeds the 256 MP safety limit."));
+    *outputSize = candidate;
+    return true;
+}
 
 /// Composites |image| onto an opaque white background.
 bool flattenOntoWhite(const QImage& image, QImage& out, QString* errorMessage)
@@ -32,18 +83,20 @@ bool flattenOntoWhite(const QImage& image, QImage& out, QString* errorMessage)
 
 } // namespace
 
-bool exportDocumentToImage(const Document& doc, const QString& filePath,
-                           const QString& format, int quality, double scale,
-                           QString* errorMessage, bool transparentBackground)
+QImage renderDocumentForExport(const Document& doc, double scale,
+                               bool transparentBackground,
+                               QString* errorMessage)
 {
-    const int width = qMax(1, static_cast<int>(doc.width() * scale));
-    const int height = qMax(1, static_cast<int>(doc.height() * scale));
+    QSize outputSize;
+    if (!scaledRasterSize(QSizeF(doc.width(), doc.height()), scale,
+                          &outputSize, errorMessage))
+        return {};
 
-    QImage image(width, height, QImage::Format_ARGB32);
+    QImage image(outputSize, QImage::Format_ARGB32);
     if (image.isNull()) {
         if (errorMessage)
             *errorMessage = QStringLiteral("Failed to allocate memory for export (image dimensions too large).");
-        return false;
+        return {};
     }
     image.fill(Qt::transparent);
 
@@ -59,49 +112,36 @@ bool exportDocumentToImage(const Document& doc, const QString& filePath,
         renderDocument(doc, &painter, transform, options);
     }
 
-    QImage toSave = image;
-    if (format == QLatin1String("jpeg") || !transparentBackground) {
-        // JPEG has no alpha: flatten onto white. A disabled transparency
-        // option flattens the same way so the file matches the preview.
+    if (!transparentBackground) {
         QImage flat;
-        if (!flattenOntoWhite(toSave, flat, errorMessage))
-            return false;
-        toSave = flat;
+        if (!flattenOntoWhite(image, flat, errorMessage))
+            return {};
+        return flat;
     }
-
-    if (!toSave.save(filePath, format.toLatin1().constData(), quality)) {
-        if (errorMessage)
-            *errorMessage = QStringLiteral("Could not write the image file.");
-        return false;
-    }
-
-    // Colour management: embed the ICC profile of the document's colour space
-    // (PNG iCCP / JPEG ICC_PROFILE) when the platform provides one. A missing
-    // profile is a no-op, never a failure.
-    (void)tagImageFileWithProfile(filePath, format, doc.iccProfile(), doc.colorSpace());
-    return true;
+    return image;
 }
 
-bool exportLayerToImage(const Document& doc, const QUuid& layerId,
-                        const QString& filePath, const QString& format,
-                        int quality, double scale,
-                        QString* errorMessage, bool transparentBackground)
+QImage renderLayerForExport(const Document& doc, const QUuid& layerId,
+                            double scale, bool transparentBackground,
+                            QString* errorMessage)
 {
     const Layer* layer = doc.findLayer(layerId);
     if (!layer) {
         if (errorMessage)
             *errorMessage = QStringLiteral("Layer not found.");
-        return false;
+        return {};
     }
 
-    const int width = qMax(1, static_cast<int>(doc.width() * scale));
-    const int height = qMax(1, static_cast<int>(doc.height() * scale));
+    QSize outputSize;
+    if (!scaledRasterSize(QSizeF(doc.width(), doc.height()), scale,
+                          &outputSize, errorMessage))
+        return {};
 
-    QImage image(width, height, QImage::Format_ARGB32);
+    QImage image(outputSize, QImage::Format_ARGB32);
     if (image.isNull()) {
         if (errorMessage)
             *errorMessage = QStringLiteral("Failed to allocate memory for layer export.");
-        return false;
+        return {};
     }
     image.fill(Qt::transparent);
 
@@ -120,25 +160,125 @@ bool exportLayerToImage(const Document& doc, const QUuid& layerId,
         renderSiblingLayers(doc, {layerId}, &painter, options);
     }
 
-    QImage toSave = image;
-    if (format == QLatin1String("jpeg") || !transparentBackground) {
+    if (!transparentBackground) {
         QImage flat;
-        if (!flattenOntoWhite(toSave, flat, errorMessage))
+        if (!flattenOntoWhite(image, flat, errorMessage))
+            return {};
+        return flat;
+    }
+    return image;
+}
+
+bool writeExportedImage(const QImage& image, const QString& filePath,
+                        const QString& format, int quality,
+                        const QByteArray& iccProfile, ColorSpace colorSpace,
+                        QString* errorMessage)
+{
+    if (image.isNull()) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("There is no rendered image to export.");
+        return false;
+    }
+
+    const QString normalizedFormat = normalizedImageFormat(format);
+    QImage toSave = image;
+    if (normalizedFormat == QLatin1String("jpeg")
+        && (image.hasAlphaChannel() || image.format() != QImage::Format_RGB32)) {
+        QImage flat;
+        if (!flattenOntoWhite(image, flat, errorMessage))
             return false;
         toSave = flat;
     }
 
-    if (!toSave.save(filePath, format.toLatin1().constData(), quality)) {
-        if (errorMessage)
-            *errorMessage = QStringLiteral("Could not write the image file.");
+    // Abrir cedo deteta destinos inválidos antes de gastar tempo a codificar.
+    // O ficheiro antigo permanece intacto até ao único commit no fim.
+    QSaveFile output(filePath);
+    if (!output.open(QIODevice::WriteOnly)) {
+        if (errorMessage) {
+            *errorMessage = QStringLiteral("Could not open the image file for writing: %1")
+                .arg(output.errorString());
+        }
         return false;
     }
 
-    // Colour management: embed the ICC profile of the document's colour space
-    // (PNG iCCP / JPEG ICC_PROFILE) when the platform provides one. A missing
-    // profile is a no-op, never a failure.
-    (void)tagImageFileWithProfile(filePath, format, doc.iccProfile(), doc.colorSpace());
+    QByteArray encoded;
+    QBuffer buffer(&encoded);
+    if (!buffer.open(QIODevice::WriteOnly)) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("Could not allocate the image encoding buffer.");
+        output.cancelWriting();
+        return false;
+    }
+
+    QImageWriter writer(&buffer, normalizedFormat.toLatin1());
+    writer.setQuality(quality);
+    if (!writer.write(toSave)) {
+        if (errorMessage) {
+            const QString detail = writer.errorString();
+            *errorMessage = detail.isEmpty()
+                ? QStringLiteral("Could not encode the image file.")
+                : QStringLiteral("Could not encode the image file: %1").arg(detail);
+        }
+        output.cancelWriting();
+        return false;
+    }
+    buffer.close();
+
+    // Incorporar ICC antes de escrever o destino evita dois commits e torna
+    // uma falha de metadados um erro explícito, não um falso sucesso sem ICC.
+    const QByteArray resolvedProfile = iccProfile.isEmpty()
+        ? iccProfileFor(colorSpace) : iccProfile;
+    if (!resolvedProfile.isEmpty()
+        && !tagImageDataWithProfile(encoded, normalizedFormat, resolvedProfile, colorSpace)) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("Could not embed the colour profile in the encoded image.");
+        output.cancelWriting();
+        return false;
+    }
+
+    if (output.write(encoded) != encoded.size()) {
+        if (errorMessage) {
+            *errorMessage = QStringLiteral("Could not write the encoded image: %1")
+                .arg(output.errorString());
+        }
+        output.cancelWriting();
+        return false;
+    }
+    if (!output.commit()) {
+        if (errorMessage) {
+            *errorMessage = QStringLiteral("Could not finish writing the image file: %1")
+                .arg(output.errorString());
+        }
+        return false;
+    }
     return true;
+}
+
+bool exportDocumentToImage(const Document& doc, const QString& filePath,
+                           const QString& format, int quality, double scale,
+                           QString* errorMessage, bool transparentBackground)
+{
+    const QString normalizedFormat = normalizedImageFormat(format);
+    const QImage image = renderDocumentForExport(
+        doc, scale, transparentBackground || normalizedFormat == QLatin1String("jpeg"),
+        errorMessage);
+    return !image.isNull()
+        && writeExportedImage(image, filePath, normalizedFormat, quality,
+                              doc.iccProfile(), doc.colorSpace(), errorMessage);
+}
+
+bool exportLayerToImage(const Document& doc, const QUuid& layerId,
+                        const QString& filePath, const QString& format,
+                        int quality, double scale,
+                        QString* errorMessage, bool transparentBackground)
+{
+    const QString normalizedFormat = normalizedImageFormat(format);
+    const QImage image = renderLayerForExport(
+        doc, layerId, scale, transparentBackground || normalizedFormat == QLatin1String("jpeg"),
+        errorMessage);
+    return !image.isNull()
+        && writeExportedImage(image, filePath, normalizedFormat, quality,
+                              doc.iccProfile(), doc.colorSpace(), errorMessage);
 }
 
 bool exportSliceToImage(const Document& doc, const QRectF& sliceRect,
@@ -146,10 +286,16 @@ bool exportSliceToImage(const Document& doc, const QRectF& sliceRect,
                         int quality, double scale,
                         QString* errorMessage)
 {
-    const int w = qMax(1, static_cast<int>(sliceRect.width() * scale));
-    const int h = qMax(1, static_cast<int>(sliceRect.height() * scale));
+    if (!std::isfinite(sliceRect.x()) || !std::isfinite(sliceRect.y())) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("Slice origin must be finite.");
+        return false;
+    }
+    QSize outputSize;
+    if (!scaledRasterSize(sliceRect.size(), scale, &outputSize, errorMessage))
+        return false;
 
-    QImage image(w, h, QImage::Format_ARGB32);
+    QImage image(outputSize, QImage::Format_ARGB32);
     if (image.isNull()) {
         if (errorMessage)
             *errorMessage = QStringLiteral("Failed to allocate memory for slice export.");
@@ -170,68 +316,237 @@ bool exportSliceToImage(const Document& doc, const QRectF& sliceRect,
         renderDocument(doc, &painter, transform, options);
     }
 
-    QImage toSave = image;
-    if (format == QLatin1String("jpeg")) {
-        QImage flat(toSave.size(), QImage::Format_RGB32);
-        if (flat.isNull()) {
-            if (errorMessage)
-                *errorMessage = QStringLiteral("Failed to allocate memory for JPEG flattening.");
-            return false;
-        }
-        flat.fill(Qt::white);
-        QPainter p(&flat);
-        p.drawImage(0, 0, toSave);
-        p.end();
-        toSave = flat;
-    }
-
-    if (!toSave.save(filePath, format.toLatin1().constData(), quality)) {
-        if (errorMessage)
-            *errorMessage = QStringLiteral("Could not write the slice image file.");
-        return false;
-    }
-
-    (void)tagImageFileWithProfile(filePath, format, doc.iccProfile(), doc.colorSpace());
-    return true;
+    return writeExportedImage(image, filePath, format, quality,
+                              doc.iccProfile(), doc.colorSpace(), errorMessage);
 }
 
 bool exportDocumentToPdf(const Document& doc, const QString& filePath,
                          double scale, QString* errorMessage)
 {
-    const double s = qMax(0.01, scale);
+    const auto fail = [errorMessage](const QString& message) {
+        if (errorMessage)
+            *errorMessage = message;
+        return false;
+    };
+    QSize outputSize;
+    if (!scaledRasterSize(QSizeF(doc.width(), doc.height()), scale,
+                          &outputSize, errorMessage))
+        return false;
+    if (!std::isfinite(scale) || scale <= 0.0)
+        return fail(QStringLiteral("PDF scale must be finite and positive."));
+
+    const double s = scale;
     const double wPx = doc.width() * s;
     const double hPx = doc.height() * s;
 
-    QPdfWriter writer(filePath);
-    // 96 dpi lógico: 1 px do documento = 1 unidade lógica do painter.
-    writer.setResolution(96);
-    // QPageSize em pontos: 1 px @96dpi = 72/96 pt.
-    writer.setPageSize(QPageSize(QSizeF(wPx * 72.0 / 96.0, hPx * 72.0 / 96.0),
-                                 QPageSize::Point));
-    writer.setPageMargins(QMarginsF(0, 0, 0, 0));
-
-    QPainter painter(&writer);
-    if (!painter.isActive()) {
+    QSaveFile output(filePath);
+    if (!output.open(QIODevice::WriteOnly)) {
         if (errorMessage)
-            *errorMessage = QStringLiteral("Could not start the PDF writer.");
+            *errorMessage = QStringLiteral("Could not open the PDF file for writing.");
         return false;
     }
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setRenderHint(QPainter::TextAntialiasing, true);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
-    QTransform transform;
-    transform.scale(s, s);
-    RenderOptions options;
-    options.drawCheckerboard = false;
-    options.canvasBorder = Qt::transparent;
 
-    // Não usar renderDocument(): esse entry point escolhe o CachingRenderer
-    // global, que pode substituir formas e texto por pixmaps. Uma instância do
-    // renderer base pinta directamente no QPdfWriter e preserva operadores
-    // vectoriais sempre que a própria camada não exigir composição raster.
-    SoftwareRenderer vectorCapableRenderer;
-    vectorCapableRenderer.renderDocument(doc, &painter, transform, options);
-    painter.end();
+    bool painterOk = false;
+    {
+        QPdfWriter writer(&output);
+        // 96 dpi lógico: 1 px do documento = 1 unidade lógica do painter.
+        writer.setResolution(96);
+        // QPageSize em pontos: 1 px @96dpi = 72/96 pt.
+        writer.setPageSize(QPageSize(QSizeF(wPx * 72.0 / 96.0, hPx * 72.0 / 96.0),
+                                     QPageSize::Point));
+        writer.setPageMargins(QMarginsF(0, 0, 0, 0));
+
+        QPainter painter(&writer);
+        if (!painter.isActive()) {
+            output.cancelWriting();
+            if (errorMessage)
+                *errorMessage = QStringLiteral("Could not start the PDF writer.");
+            return false;
+        }
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setRenderHint(QPainter::TextAntialiasing, true);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        QTransform transform;
+        transform.scale(s, s);
+        RenderOptions options;
+        options.drawCheckerboard = false;
+        options.canvasBorder = Qt::transparent;
+
+        // Não usar renderDocument(): esse entry point escolhe o CachingRenderer
+        // global, que pode substituir formas e texto por pixmaps. Uma instância
+        // do renderer base pinta directamente e preserva operadores vectoriais.
+        SoftwareRenderer vectorCapableRenderer;
+        vectorCapableRenderer.renderDocument(doc, &painter, transform, options);
+        painterOk = painter.end();
+    }
+
+    output.flush();
+    const bool generatedPdf = output.pos() > 4;
+    if (!painterOk || output.error() != QFile::NoError || !generatedPdf) {
+        output.cancelWriting();
+        if (errorMessage)
+            *errorMessage = QStringLiteral("Could not render or write the complete PDF document.");
+        return false;
+    }
+    if (!output.commit())
+        return fail(QStringLiteral("Could not finish writing the PDF document."));
+    return true;
+}
+
+
+QVector<SocialExportPreset> socialExportPresets()
+{
+    return {
+        {QStringLiteral("youtube_thumbnail"), QStringLiteral("YouTube thumbnail"), QSize(1280, 720)},
+        {QStringLiteral("instagram_square"), QStringLiteral("Instagram square"), QSize(1080, 1080)},
+        {QStringLiteral("instagram_portrait"), QStringLiteral("Instagram portrait"), QSize(1080, 1350)},
+        {QStringLiteral("story_tiktok"), QStringLiteral("Story / TikTok"), QSize(1080, 1920)},
+        {QStringLiteral("x_banner"), QStringLiteral("X banner"), QSize(1500, 500)},
+        {QStringLiteral("linkedin"), QStringLiteral("LinkedIn"), QSize(1200, 627)},
+    };
+}
+
+namespace {
+
+QString socialSafeStem(QString name)
+{
+    name = name.trimmed();
+    if (name.isEmpty())
+        name = QStringLiteral("export");
+    for (QChar& ch : name) {
+        if (!ch.isLetterOrNumber() && ch != QLatin1Char('_') && ch != QLatin1Char('-')
+            && ch != QLatin1Char('.'))
+            ch = QLatin1Char('_');
+    }
+    while (name.startsWith(QLatin1Char('.')) || name.startsWith(QLatin1Char(' ')))
+        name.remove(0, 1);
+    while (name.endsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char(' ')))
+        name.chop(1);
+    return name.isEmpty() ? QStringLiteral("export") : name;
+}
+
+} // namespace
+
+bool exportSocialPackage(const Document& doc, const QString& outputDirectory,
+                         const QString& baseName, bool overwrite,
+                         QVector<SocialExportResult>* results,
+                         QString* errorMessage)
+{
+    const auto fail = [errorMessage](const QString& message) {
+        if (errorMessage) *errorMessage = message;
+        return false;
+    };
+    if (results)
+        results->clear();
+    if (outputDirectory.isEmpty())
+        return fail(QStringLiteral("Choose an output directory."));
+
+    QDir dir(outputDirectory);
+    if (!dir.mkpath(QStringLiteral(".")))
+        return fail(QStringLiteral("Could not create the output directory."));
+
+    QString renderError;
+    QImage source;
+    try {
+        source = renderDocumentForExport(doc, 1.0, true, &renderError);
+    } catch (const std::exception& e) {
+        renderError = QString::fromUtf8(e.what());
+    } catch (...) {
+        renderError = QStringLiteral("Unknown rendering error.");
+    }
+    if (source.isNull()) {
+        const QString message = renderError.isEmpty()
+            ? QStringLiteral("Could not render the document.") : renderError;
+        if (results) {
+            for (const SocialExportPreset& preset : socialExportPresets())
+                results->push_back({preset.id, QString(), false, message});
+        }
+        return fail(message);
+    }
+
+    const QString stem = socialSafeStem(baseName);
+    bool allOk = true;
+    QString firstError;
+    QSet<QString> reserved;
+    for (const SocialExportPreset& preset : socialExportPresets()) {
+        SocialExportResult outputResult;
+        outputResult.presetId = preset.id;
+        const QString outputName = stem + QLatin1Char('_') + preset.id + QStringLiteral(".png");
+        outputResult.outputPath = dir.filePath(outputName);
+        const QString outputKey = QFileInfo(outputResult.outputPath).absoluteFilePath();
+
+        auto recordFailure = [&](const QString& message) {
+            outputResult.ok = false;
+            outputResult.error = message;
+            if (firstError.isEmpty()) firstError = message;
+            allOk = false;
+            if (results) results->push_back(outputResult);
+        };
+
+        if (!ImageLimits::isSupportedSize(preset.size)) {
+            recordFailure(QStringLiteral("Output exceeds the 256 MP safety limit."));
+            continue;
+        }
+        if (reserved.contains(outputKey)) {
+            recordFailure(QStringLiteral("Output collision."));
+            continue;
+        }
+        if (QFileInfo::exists(outputResult.outputPath) && !overwrite) {
+            recordFailure(QStringLiteral("The output file already exists."));
+            continue;
+        }
+        reserved.insert(outputKey);
+
+        QImage canvas(preset.size, QImage::Format_ARGB32);
+        if (canvas.isNull()) {
+            recordFailure(QStringLiteral("Could not allocate the output image."));
+            continue;
+        }
+        canvas.fill(Qt::transparent);
+        const QImage scaled = source.scaled(preset.size, Qt::KeepAspectRatio,
+                                            Qt::SmoothTransformation);
+        if (scaled.isNull()) {
+            recordFailure(QStringLiteral("Could not scale the source image."));
+            continue;
+        }
+        {
+            QPainter painter(&canvas);
+            if (!painter.isActive()) {
+                recordFailure(QStringLiteral("Could not start output rendering."));
+                continue;
+            }
+            painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            painter.drawImage(QPointF((preset.size.width() - scaled.width()) / 2.0,
+                                      (preset.size.height() - scaled.height()) / 2.0),
+                              scaled);
+        }
+
+        QString writeError;
+        try {
+            outputResult.ok = writeExportedImage(
+                canvas, outputResult.outputPath, QStringLiteral("png"), 95,
+                doc.iccProfile(), doc.colorSpace(), &writeError);
+        } catch (const std::exception& e) {
+            outputResult.ok = false;
+            writeError = QString::fromUtf8(e.what());
+        } catch (...) {
+            outputResult.ok = false;
+            writeError = QStringLiteral("Unknown output error.");
+        }
+        outputResult.error = outputResult.ok ? QString() : writeError;
+        if (!outputResult.ok) {
+            allOk = false;
+            if (firstError.isEmpty()) firstError = writeError;
+        }
+        if (results) results->push_back(outputResult);
+    }
+
+    if (!allOk) {
+        if (errorMessage) *errorMessage = firstError.isEmpty()
+            ? QStringLiteral("One or more social exports failed.") : firstError;
+        return false;
+    }
+    if (errorMessage) errorMessage->clear();
     return true;
 }
 

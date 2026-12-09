@@ -3,6 +3,8 @@
 #include "core/layers/Layer.h"
 #include "core/serialization/ProjectFile.h"
 #include "imageio/ImageImporter.h"
+#include "localization/i18nservice.h"
+#include "services/settingsservice.h"
 
 #include <QBuffer>
 #include <QFile>
@@ -335,6 +337,98 @@ private slots:
         QCOMPARE(static_cast<int>(importImageFromFile(path).status),
                  static_cast<int>(ImportStatus::CorruptImage));
     }
+
+    void fileFiltersMatchImporterContract()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QStringList required = {
+            QStringLiteral("*.png"), QStringLiteral("*.jpg"),
+            QStringLiteral("*.jpeg"), QStringLiteral("*.webp"),
+            QStringLiteral("*.bmp"), QStringLiteral("*.psd"),
+            QStringLiteral("*.svg")
+        };
+        for (const QString& language : {
+                 QStringLiteral("en"), QStringLiteral("pt-BR"), QStringLiteral("sv")}) {
+            SettingsService settings(dir.filePath(language + QStringLiteral(".ini")));
+            I18nService i18n(&settings, {QStringLiteral(":/locales")});
+            QVERIFY(i18n.loadAvailableLanguages());
+            QVERIFY(i18n.setLanguage(language));
+            for (const QString& key : {QStringLiteral("import.dialog.filter"),
+                                       QStringLiteral("batch.imagesFilter")}) {
+                const QString filter = i18n.t("editor", key);
+                for (const QString& extension : required)
+                    QVERIFY2(filter.contains(extension, Qt::CaseInsensitive),
+                             qPrintable(language + QLatin1Char('/') + key
+                                        + QStringLiteral(": missing ") + extension));
+                QVERIFY2(!filter.contains(QStringLiteral("*.tif"), Qt::CaseInsensitive),
+                         qPrintable(language + QLatin1Char('/') + key
+                                    + QStringLiteral(": advertises unsupported TIFF")));
+            }
+            QVERIFY(i18n.t("editor", "import.error.unsupported")
+                        .contains(QStringLiteral("PSD"), Qt::CaseInsensitive));
+        }
+    }
+
+    void safeSvgIsRenderedAndReencodedAsPng()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("safe.svg"));
+        const QByteArray svg =
+            QByteArray("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"24\">"
+                       "<rect width=\"32\" height=\"24\" fill=\"#ff0000\"/></svg>");
+        QVERIFY(writeFile(path, svg));
+        const auto result = importImageFromFile(path);
+        QCOMPARE(static_cast<int>(result.status), static_cast<int>(ImportStatus::Ok));
+        QCOMPARE(result.image.size(), QSize(32, 24));
+        QCOMPARE(result.image.format(), QImage::Format_ARGB32);
+        QCOMPARE(result.format, QStringLiteral("png"));
+        QVERIFY(result.encoded.startsWith(QByteArray("\x89PNG\r\n\x1a\n", 8)));
+    }
+
+    void safeSvgInternalReferencesAreAccepted()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("internal.svg"));
+        const QByteArray svg =
+            QByteArray("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"32\" height=\"24\">"
+                       "<defs><linearGradient id=\"paint\"/></defs>"
+                       "<rect width=\"32\" height=\"24\" fill=\"url(#paint)\"/>"
+                       "<a href=\"#paint\"/></svg>");
+        QVERIFY(writeFile(path, svg));
+        const auto result = importImageFromFile(path);
+        QCOMPARE(static_cast<int>(result.status), static_cast<int>(ImportStatus::Ok));
+    }
+
+    void unsafeSvgIsRejected()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QStringList payloads = {
+            QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"),
+            QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"https://example.com/x.png\"/></svg>"),
+            QStringLiteral("<!DOCTYPE svg [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><svg>&x;</svg>"),
+            QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\"><rect fill=\"url(https://example.com/x.svg)\"/></svg>"),
+            QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\"><rect fill=\"url(relative.svg#x)\"/></svg>"),
+            QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"relative.png\"/></svg>"),
+            QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"></svg>"),
+            QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\"><image href=\"&#x68;ttp://example.com/x.png\"/></svg>"),
+            QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\"><style>@import url(http://example.com/x.css);</style></svg>"),
+            QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\"><style>@&#x69;mport u&#x72;l(http://example.com/x.css);</style></svg>"),
+            QStringLiteral("<?xml-stylesheet href=\"http://example.com/x.css\"?><svg xmlns=\"http://www.w3.org/2000/svg\"/>"),
+            QStringLiteral("<svg xmlns=\"http://www.w3.org/2000/svg\"><set attributeName=\"href\" to=\"http://example.com/\"/></svg>")
+        };
+        for (int i = 0; i < payloads.size(); ++i) {
+            const QString path = dir.filePath(QStringLiteral("unsafe%1.svg").arg(i));
+            QVERIFY(writeFile(path, payloads.at(i).toUtf8()));
+            const auto result = importImageFromFile(path);
+            QVERIFY(result.status != ImportStatus::Ok);
+            QVERIFY(!result.errorMessage.isEmpty());
+        }
+    }
+
 };
 
 QTEST_GUILESS_MAIN(TestImport)

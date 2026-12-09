@@ -34,6 +34,10 @@ public:
     void redo();
     void clear();
 
+    /// Checkpoint correspondente ao último Save/Save As (ou documento novo).
+    void markClean() { m_cleanIndex = static_cast<int>(m_undoStack.size()); m_cleanValid = true; emit stateChanged(); }
+    bool isClean() const { return m_cleanValid && m_undoStack.size() == static_cast<std::size_t>(m_cleanIndex); }
+
     int undoCount() const { return static_cast<int>(m_undoStack.size()); }
     int redoCount() const { return static_cast<int>(m_redoStack.size()); }
     int limit() const { return m_limit; }
@@ -84,6 +88,8 @@ private:
     std::vector<std::unique_ptr<Command>> m_redoStack;
     int m_limit;
     qint64 m_byteBudget;
+    int m_cleanIndex = 0;
+    bool m_cleanValid = true;
     AssetFootprint m_assetProbe;
 };
 

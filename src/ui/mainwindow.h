@@ -4,6 +4,7 @@
 #include <QList>
 #include <QPointF>
 #include <QString>
+#include <QVector>
 
 #include <memory>
 #include <functional>
@@ -32,6 +33,7 @@ class QActionGroup;
 class QStackedWidget;
 class QToolBar;
 class QScrollArea;
+class QTabBar;
 class QComboBox;
 class QCheckBox;
 class QPushButton;
@@ -40,6 +42,8 @@ class QLabel;
 class QFrame;
 class QToolButton;
 class QTimer;
+class QProgressBar;
+class QThread;
 
 namespace cc {
 
@@ -64,8 +68,22 @@ class MenuBuilder;
 class OnboardingPanel;
 class OnboardingTour;
 class ShortcutDialog;
+class SettingsDialog;
+struct ExportSettings;
+class ExportCoordinator;
 class PackBrowser;
 class DockVisibilityPolicy;
+
+/// Aba de documento aberta na janela principal. O conteúdo vivo é persistido
+/// num slot (.creatorcanvas real ou temporário) para permitir trocar de aba
+/// sem perder trabalho não guardado.
+struct DocumentTab {
+    QString title;
+    QString filePath;   // vazio para documentos novos não guardados
+    QString slotPath;   // ficheiro real ou temporário que contém o estado da aba
+    bool tempSlot = false;
+    bool modified = false;
+};
 
 class MainWindow final : public QMainWindow
 {
@@ -101,10 +119,21 @@ public:
     void applyToolOptionsCompact(bool compact);
 
     void openFromPath(const QString& path);
+    // Abas de documentos (vários ambientes de trabalho na mesma janela).
+    void newTab();
+    void openInNewTab();
+    void closeCurrentTab();
+    void closeTabAt(int index);
+    void switchToTab(int index);
+    void nextTab();
+    void previousTab();
+    void closeOtherTabs();
+    void closeAllTabs();
 
 protected:
     void closeEvent(QCloseEvent*) override;
     void resizeEvent(QResizeEvent*) override;
+    void changeEvent(QEvent*) override;
     void showEvent(QShowEvent*) override;
 
 private:
@@ -121,12 +150,31 @@ private:
     void showStartScreen();
     void enterEditor();
     void attachDocument(std::unique_ptr<Document> doc, const QString& filePath = QString());
+    int addDocumentTab(const QString& title, const QString& filePath);
+    bool restoreOpenTabs();
+    void saveOpenTabs();
+    void updateDocTabsUi();
+    void syncCurrentTabChrome();   // barra + flags, sem renderizar thumbnails
+    QString docTabTitle(const DocumentTab& tab) const;
+    bool saveCurrentTabToSlot();
     void startFromPreset(const NewDocumentSpec& spec);
     void startFromTemplate(int templateKind);
     void newDocument();
+    /// Cria um documento novo com a imagem atual do clipboard do sistema.
+    void newDocumentFromClipboard();
+    /// Duplica o documento atual em memória (sem gravar) como uma cópia sem título.
+    void duplicateDocument();
     void importImageViaDialog();
     void importImage(const QString& filePath);
     void exportImage();
+    /// Gera um pacote com formatos prontos para redes sociais.
+    void exportSocialPackage();
+    /// Codifica/grava uma imagem já composta fora da thread da interface.
+    void startRasterExport(const ExportSettings& settings, const QString& path,
+                           std::function<void(const QString&)> failureFallback = {});
+    void showExportProgress(const QString& message);
+    void completeExport(bool success, const QString& path, const QString& error);
+    void setExportActionsEnabled(bool enabled);
     void openBatchDialog();
     void openWorkspaceLayoutDialog();
     void openCommandPalette();
@@ -137,6 +185,7 @@ private:
     void showToolHint(CanvasTool tool);
     void buildOnboardingDock();
     void updateOnboarding();
+    void checkAccessibility();
     void startOnboardingTour();
     void markExported();
     void openPackBrowser();
@@ -155,10 +204,12 @@ private:
     QString initialExportDir(const QString& suggestedDir = QString()) const;
     bool processBatchFile(const QString& inputPath, const QString& outputPath,
                           const QStringList& operations, const QSize& resizeSize,
-                          const QByteArray& outputFormat, int outputQuality,
-                          bool overwrite);
+                          bool keepAspectRatio, const QByteArray& outputFormat,
+                          int outputQuality, bool overwrite,
+                          QString* errorMessage = nullptr);
     void quickExportLayerPng(const LayerId& id);
     void quickExportDocumentPng();
+    void quickExportDocumentPngViaDialog();
     void flipLayer(bool horizontal);
     void rotateLayer(double degrees);
     void addText();
@@ -166,6 +217,8 @@ private:
     using AlignTarget = cc::AlignTarget;
     void alignSelectedLayer(AlignTarget target);
     void alignMultipleLayers(AlignTarget target);
+    /// Centra a camada selecionada no meio do canvas (um passo de undo).
+    void centerSelectedLayerOnCanvas();
     void distributeHorizontally();
     void distributeVertically();
     void groupSelectedLayers();
@@ -186,10 +239,17 @@ private:
     bool saveDocument();
     bool saveDocumentAs();
     void openDocument();
+    /// Abre no gestor de ficheiros a pasta do projeto atual (ou da última exportação).
+    void revealCurrentInFolder();
+    /// Copia o caminho do projeto atual (ou última exportação) para o clipboard.
+    void copyCurrentPath();
     void openSampleProjects();
     void refreshRecentMenu();
     bool confirmDiscardUnsavedChanges();
+    bool confirmDiscardAllUnsavedChanges(bool* discardUnsaved = nullptr);
     void openSettings();
+    /// Ajusta o zoom e centra o viewport na camada selecionada ou na seleção ativa.
+    void zoomToSelection();
     /// Aplica uma edição da barra de transformação numérica (um passo de
     /// histórico, fundível durante o arrasto do spin).
     void onTransformEdited(const cc::LayerId& id, cc::AffineTransform oldTransform,
@@ -201,6 +261,8 @@ private:
 
     void openRefineEdge();
     void openLayerComps();
+    void createDocumentCheckpoint();
+    void restoreDocumentCheckpoint();
     /// Abre o painel de fatias de exportação web.
     void openWebSlices();
     /// Abre o diálogo de ajustes para a camada de imagem selecionada.
@@ -216,14 +278,20 @@ private:
     void saveCurrentSelection();
     void rebuildLoadSelectionMenu();
     void fillSelectionWithColor(const QColor& color);
+    /// Reconstrói píxeis selecionados com inpainting local; um undo.
+    void contentAwareFillSelection();
     void strokeSelectionWithColor(const QColor& color, double widthPx);
     void clearSelectionPixels();
+    /// Reconstrói pixels selecionados com inpainting local; um undo.
     void copySelectedLayers();
+    /// Copia o documento inteiro como imagem PNG transparente para o clipboard do sistema.
+    void copyCanvasAsImage();
     void cutSelectedLayer();
     bool pasteFromClipboard();
     void pasteIntoSelection();
     void openImageSizeDialog();
     void openCanvasSizeDialog();
+    void trimCanvasToContent();
     void openSmartFilterDialog(cc::AdjustmentType type);
     void rotateCanvas(double degrees);
     void newGuide();
@@ -240,6 +308,8 @@ private:
     void updateZoomLabel();
     void updatePositionLabel(const QPointF& documentPos);
     void updateResponsiveLayout();
+    void applySimpleWorkspace();
+    void updateTransformBarVisibility();
     bool isEditorVisible() const;
 
     SettingsService* m_settings = nullptr;
@@ -254,6 +324,10 @@ private:
 
     Document* m_document = nullptr;
     QStackedWidget* m_centralStack = nullptr;
+    QTabBar* m_docTabs = nullptr;
+    QVector<DocumentTab> m_docTabsData;
+    int m_currentTab = -1;
+    bool m_switchingTabs = false;
     StartScreen* m_startScreen = nullptr;
     CanvasView* m_canvas = nullptr;
     LayersPanel* m_layersPanel = nullptr;
@@ -290,9 +364,12 @@ private:
     // Primeiros passos: painel com quatro objectivos que se marcam sozinhos.
     QDockWidget* m_onboardingDock = nullptr;
     cc::OnboardingPanel* m_onboardingPanel = nullptr;
+    bool m_onboardingTabified = false;
     cc::PackBrowser* m_packBrowser = nullptr;
     /// Janela de consulta de atalhos (reutilizavel, nao modal).
     QPointer<ShortcutDialog> m_shortcutsDialog;
+    /// Preferências reutilizáveis: Aplicar permite pré-visualizar sem fechar.
+    QPointer<SettingsDialog> m_settingsDialog;
     std::unique_ptr<cc::OnboardingTour> m_tour;
     /// Sugestão proativa quando o utilizador fica parado no editor.
     std::unique_ptr<cc::IdleCoach> m_idleCoach;
@@ -306,12 +383,16 @@ private:
     std::unique_ptr<cc::MiniPaintBridge> m_miniPaintBridge;
 
     QAction* m_newAction = nullptr;
+    QAction* m_newFromClipboardAction = nullptr;
+    QAction* m_duplicateDocumentAction = nullptr;
     QAction* m_openAction = nullptr;
     QAction* m_saveAction = nullptr;
     QAction* m_saveAsAction = nullptr;
     QAction* m_importAction = nullptr;
     QAction* m_exportAction = nullptr;
     QAction* m_quitAction = nullptr;
+    QAction* m_revealInFolderAction = nullptr;
+    QAction* m_copyPathAction = nullptr;
     QAction* m_undoAction = nullptr;
     QAction* m_redoAction = nullptr;
     QAction* m_addTextAction = nullptr;
@@ -341,6 +422,7 @@ private:
     QAction* m_alignCenterYAction = nullptr;
     QAction* m_alignBottomAction = nullptr;
     QAction* m_alignCenterBothAction = nullptr;
+    QAction* m_centerOnCanvasAction = nullptr;
     QAction* m_distributeHAction = nullptr;
     QAction* m_distributeVAction = nullptr;
     QAction* m_groupAction = nullptr;
@@ -403,6 +485,14 @@ private:
     QAction* m_zoomInAction = nullptr;
     QAction* m_zoomOutAction = nullptr;
     QAction* m_zoomFitAction = nullptr;
+    QAction* m_zoomToSelectionAction = nullptr;
+    QAction* m_newTabAction = nullptr;
+    QAction* m_openInNewTabAction = nullptr;
+    QAction* m_closeTabAction = nullptr;
+    QAction* m_nextTabAction = nullptr;
+    QAction* m_previousTabAction = nullptr;
+    QAction* m_closeOtherTabsAction = nullptr;
+    QAction* m_closeAllTabsAction = nullptr;
 
     // Ferramentas da barra de ferramentas e opções de ferramentas
     QToolBar* m_quickToolBar = nullptr;
@@ -441,10 +531,12 @@ private:
     QAction* m_strokeSelectionAction = nullptr;
     QAction* m_clearSelectionAction = nullptr;
     QAction* m_copyAction = nullptr;
+    QAction* m_copyCanvasImageAction = nullptr;
     QAction* m_cutAction = nullptr;
     QAction* m_pasteAction = nullptr;
     QAction* m_pasteIntoAction = nullptr;
     QAction* m_canvasSizeAction = nullptr;
+    QAction* m_trimCanvasAction = nullptr;
     QAction* m_rotateCanvasCwAction = nullptr;
     QAction* m_rotateCanvasCcwAction = nullptr;
     QAction* m_rotateCanvas180Action = nullptr;
@@ -476,16 +568,32 @@ private:
 
     ToolOptionsBar* m_toolOptionsBarWidget = nullptr;
     TransformBar* m_transformBar = nullptr;
+    QAction* m_transformBarAction = nullptr;
 
-    QLabel* m_zoomLabel = nullptr;
+    QToolButton* m_zoomButton = nullptr;
     QLabel* m_savedStateLabel = nullptr;
     // Tosta de confirmação (chip próprio na barra de estado).
     QLabel* m_toastLabel = nullptr;
     QToolButton* m_toastUndo = nullptr;
     QTimer m_toastTimer;
+    /// Autosave por aba quando há várias abas abertas: grava o documento ativo
+    /// no slot da aba (o autosave global continua ativo para o documento único).
+    QTimer m_tabAutosaveTimer;
+    QHash<QString, QPair<QDateTime, QIcon>> m_tabThumbnailCache;
     QLabel* m_positionLabel = nullptr;
     QLabel* m_versionLabel = nullptr;
     QLabel* m_languageLabel = nullptr;
+    QProgressBar* m_exportProgressBar = nullptr;
+    QLabel* m_exportProgressLabel = nullptr;
+    std::unique_ptr<ExportCoordinator> m_exportCoordinator;
+    bool m_exportInProgress = false;
+    bool m_closeAfterExport = false;
+    bool m_exportActionWasEnabled = true;
+    bool m_quickDocumentActionWasEnabled = true;
+    bool m_quickLayerActionWasEnabled = true;
+    std::function<void(const QString&)> m_exportFailureFallback;
+    /// Últimas opções de saída usadas nesta sessão (nunca inclui escopo/ID).
+    std::unique_ptr<ExportSettings> m_lastExportSettings;
 
     double m_currentZoom = 1.0;
     QPointF m_lastCursorPos;

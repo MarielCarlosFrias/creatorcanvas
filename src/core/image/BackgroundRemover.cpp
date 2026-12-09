@@ -2,6 +2,7 @@
 #include <onnxruntime_cxx_api.h>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QImage>
 #include <QPainter>
@@ -9,6 +10,7 @@
 #include <QStandardPaths>
 #include <algorithm>
 #include <atomic>
+#include <stdexcept>
 #include <chrono>
 #include <cmath>
 #include <thread>
@@ -104,7 +106,7 @@ QImage composite(const QImage& img, const QImage& alpha)
 class BackgroundRemoverImpl
 {
 public:
-    explicit BackgroundRemoverImpl(const std::string& modelPath)
+    explicit BackgroundRemoverImpl(const QString& modelPath)
         : m_env(ORT_LOGGING_LEVEL_WARNING, "CreatorCanvas_AiBgRemover"),
           m_session(nullptr)
     {
@@ -113,10 +115,12 @@ public:
         sessOpts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
 
 #ifdef _WIN32
-        std::wstring wpath(modelPath.begin(), modelPath.end());
+        const std::wstring wpath = modelPath.toStdWString();
         m_session = Ort::Session(m_env, wpath.c_str(), sessOpts);
 #else
-        m_session = Ort::Session(m_env, modelPath.c_str(), sessOpts);
+        const QByteArray encodedPath = QFile::encodeName(modelPath);
+        const std::string localPath(encodedPath.constData(), size_t(encodedPath.size()));
+        m_session = Ort::Session(m_env, localPath.c_str(), sessOpts);
 #endif
 
         Ort::AllocatorWithDefaultOptions allocator;
@@ -179,7 +183,22 @@ public:
         if (cancelFlag && cancelFlag->load())
             return QImage();
 
+        if (outputs.empty())
+            throw std::runtime_error("ONNX model returned no outputs.");
+        if (!outputs[0].IsTensor())
+            throw std::runtime_error("ONNX model output is not a tensor.");
+        const auto outputInfo = outputs[0].GetTensorTypeAndShapeInfo();
+        if (outputInfo.GetElementType() != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT)
+            throw std::runtime_error("ONNX model output tensor must contain float32 values.");
+        const std::size_t requiredOutput =
+            static_cast<std::size_t>(m_inputSize) * static_cast<std::size_t>(m_inputSize);
+        const std::size_t actualOutput = outputInfo.GetElementCount();
+        if (actualOutput < requiredOutput)
+            throw std::runtime_error("ONNX model output tensor is too small.");
+
         float* maskPtr = outputs[0].GetTensorMutableData<float>();
+        if (!maskPtr)
+            throw std::runtime_error("ONNX model output tensor has no readable data.");
         QImage alpha = buildAlphaMask(maskPtr, input.width(), input.height());
 
         if (cancelFlag && cancelFlag->load())
@@ -192,7 +211,7 @@ public:
     }
 
 private:
-    int detectInputSize(const std::string& modelPath) const
+    int detectInputSize(const QString& modelPath) const
     {
         try {
             const std::vector<int64_t> shape =
@@ -206,7 +225,7 @@ private:
             }
         } catch (...) {
         }
-        const QString name = QFileInfo(QString::fromStdString(modelPath)).fileName().toLower();
+        const QString name = QFileInfo(modelPath).fileName().toLower();
         if (name.contains(QStringLiteral("isnet"))) {
             return 1024;
         }
@@ -244,9 +263,14 @@ private:
     {
         float minV = mask[0];
         float maxV = mask[0];
-        for (int i = 1; i < m_inputSize * m_inputSize; ++i) {
-            if (mask[i] < minV) minV = mask[i];
-            if (mask[i] > maxV) maxV = mask[i];
+        if (!std::isfinite(minV))
+            throw std::runtime_error("ONNX model produced a non-finite mask.");
+        for (int i = 0; i < m_inputSize * m_inputSize; ++i) {
+            const float sample = mask[i];
+            if (!std::isfinite(sample))
+                throw std::runtime_error("ONNX model produced a non-finite mask.");
+            if (sample < minV) minV = sample;
+            if (sample > maxV) maxV = sample;
         }
         float range = maxV - minV;
         if (range < 1e-8f) range = 1.0f;
@@ -275,16 +299,18 @@ private:
 BackgroundRemover::BackgroundRemover(const QString& modelPath)
 {
     QString path = modelPath;
-    if (path.isEmpty()) {
+    if (path.isEmpty())
         path = findModelPath();
+    if (path.isEmpty() || !QFileInfo::exists(path)) {
+        m_loadError = QStringLiteral("ONNX model not found.");
+        return;
     }
-    if (!path.isEmpty() && QFileInfo::exists(path)) {
-        try {
-            m_impl = std::make_unique<BackgroundRemoverImpl>(path.toStdString());
-        } catch (const std::exception& e) {
-            qCWarning(lcBgRemover) << "Erro ao carregar ONNX:" << e.what();
-            m_impl.reset();
-        }
+    try {
+        m_impl = std::make_unique<BackgroundRemoverImpl>(path);
+    } catch (const std::exception& e) {
+        qCWarning(lcBgRemover) << "Erro ao carregar ONNX:" << e.what();
+        m_loadError = QString::fromUtf8(e.what());
+        m_impl.reset();
     }
 }
 
@@ -298,19 +324,40 @@ bool BackgroundRemover::isLoaded() const
 QImage BackgroundRemover::removeBackground(const QImage& input,
                                            const std::atomic<bool>* cancelFlag,
                                            const MatteOptions& options,
-                                           QImage* rawAlphaOut)
+                                           QImage* rawAlphaOut,
+                                           QString* errorMessage)
 {
+    if (errorMessage)
+        errorMessage->clear();
     if (cancelFlag && cancelFlag->load())
         return QImage();
-    if (!m_impl || input.isNull())
+    if (!m_impl) {
+        if (errorMessage)
+            *errorMessage = m_loadError.isEmpty()
+                ? QStringLiteral("ONNX model is not loaded.") : m_loadError;
         return input;
+    }
+    if (input.isNull()) {
+        if (errorMessage)
+            *errorMessage = QStringLiteral("Input image is empty.");
+        return input;
+    }
     try {
         QImage result = m_impl->process(input, cancelFlag, options, rawAlphaOut);
-        if (result.isNull() && cancelFlag && cancelFlag->load())
+        if (cancelFlag && cancelFlag->load())
             return QImage();
-        return result.isNull() ? input : result;
+        if (result.isNull()) {
+            if (errorMessage)
+                *errorMessage = QStringLiteral("ONNX inference did not produce output.");
+            return input;
+        }
+        return result;
     } catch (const std::exception& e) {
         qCWarning(lcBgRemover) << "Erro durante inferência ONNX:" << e.what();
+        if (cancelFlag && cancelFlag->load())
+            return QImage();
+        if (errorMessage)
+            *errorMessage = QString::fromUtf8(e.what());
         return input;
     }
 }
@@ -455,8 +502,22 @@ QImage BackgroundRemover::applyMatte(const QImage& input, const QImage& rawAlpha
     if (subjectPixels == 0)
         return composite(input, alpha);
 
+    // 4.5) Reconciliar limpeza topologica com a rampa de suavidade:
+    // buracos preenchidos ficam opacos, manchas removidas ficam transparentes,
+    // e as bordas suaves da rampa original sao preservadas.
+    for (int y = 0; y < h; ++y) {
+        quint8* aRow = alpha.scanLine(y);
+        const quint8* bRow = bin.constScanLine(y);
+        for (int x = 0; x < w; ++x) {
+            if (bRow[x] == 255 && aRow[x] < 128)
+                aRow[x] = 255;
+            else if (bRow[x] == 0 && aRow[x] >= 128)
+                aRow[x] = 0;
+        }
+    }
+
     // 5) Feather da borda e composicao final.
-    QImage mat = bin;
+    QImage mat = alpha;
     if (options.edgeFeather > 0)
         boxBlurGray(mat, std::min(3, options.edgeFeather));
 
@@ -485,25 +546,52 @@ QImage BackgroundRemover::applyStickerOutline(const QImage& input, int width, co
         }
     }
 
-    std::vector<uint8_t> dilated = mask;
-    std::vector<std::pair<int, int>> offsets;
-    const int r2 = r * r;
-    for (int dy = -r; dy <= r; ++dy) {
-        for (int dx = -r; dx <= r; ++dx) {
-            if (dx * dx + dy * dy <= r2) {
-                offsets.emplace_back(dx, dy);
-            }
+    const size_t totalPixels = static_cast<size_t>(w) * static_cast<size_t>(h);
+    std::vector<uint8_t> minDistY(totalPixels, 255);
+    for (int x = 0; x < w; ++x) {
+        minDistY[x] = mask[x] == 255 ? 0 : 255;
+    }
+    for (int y = 1; y < h; ++y) {
+        const size_t rowOff = static_cast<size_t>(y) * static_cast<size_t>(w);
+        const size_t prevOff = rowOff - static_cast<size_t>(w);
+        for (int x = 0; x < w; ++x) {
+            minDistY[rowOff + x] = mask[rowOff + x] == 255
+                ? 0
+                : static_cast<uint8_t>(std::min<int>(255, minDistY[prevOff + x] + 1));
+        }
+    }
+    for (int y = h - 2; y >= 0; --y) {
+        const size_t rowOff = static_cast<size_t>(y) * static_cast<size_t>(w);
+        const size_t nextOff = rowOff + static_cast<size_t>(w);
+        for (int x = 0; x < w; ++x) {
+            const int down = std::min<int>(255, minDistY[nextOff + x] + 1);
+            if (down < minDistY[rowOff + x])
+                minDistY[rowOff + x] = static_cast<uint8_t>(down);
         }
     }
 
+    std::vector<uint8_t> dilated(totalPixels, 0);
+    const int r2 = r * r;
     for (int y = 0; y < h; ++y) {
+        const size_t rowOff = static_cast<size_t>(y) * static_cast<size_t>(w);
         for (int x = 0; x < w; ++x) {
-            if (mask[static_cast<size_t>(y) * w + x] == 255) {
-                for (const auto& [dx, dy] : offsets) {
-                    const int nx = x + dx;
-                    const int ny = y + dy;
-                    if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
-                        dilated[static_cast<size_t>(ny) * w + nx] = 255;
+            if (minDistY[rowOff + x] <= r) {
+                dilated[rowOff + x] = 255;
+                continue;
+            }
+            for (int dx = 1; dx <= r; ++dx) {
+                if (x - dx >= 0) {
+                    const int dy = minDistY[rowOff + static_cast<size_t>(x - dx)];
+                    if (dy <= r && dy * dy + dx * dx <= r2) {
+                        dilated[rowOff + x] = 255;
+                        break;
+                    }
+                }
+                if (x + dx < w) {
+                    const int dy = minDistY[rowOff + static_cast<size_t>(x + dx)];
+                    if (dy <= r && dy * dy + dx * dx <= r2) {
+                        dilated[rowOff + x] = 255;
+                        break;
                     }
                 }
             }
@@ -754,7 +842,7 @@ QImage BackgroundRemover::removeByColor(const QImage& input,
             }
         }
     } else {
-        std::vector<uint8_t> visited(static_cast<size_t>(w * h), 0);
+        std::vector<uint8_t> visited(static_cast<size_t>(w) * static_cast<size_t>(h), 0);
         std::vector<uint32_t> stack;
         stack.reserve(static_cast<size_t>(w) * 4);
 
@@ -808,7 +896,6 @@ QString BackgroundRemover::findModelPath(const QString& preferredName)
     const QStringList candidateDirs = {
         homeDir + QStringLiteral("/.local/share/bg-remover/models"),
         homeDir + QStringLiteral("/.local/share/aletheia/models"),
-        QStringLiteral("/home/theking1x/projetos/bg-remover"),
         appDir + QStringLiteral("/../share/creatorcanvas/models"),
         appDir + QStringLiteral("/share/creatorcanvas/models"),
         appDir + QStringLiteral("/models"),

@@ -4,6 +4,11 @@
 #include <QColorSpace>
 #include <QImageWriter>
 #include <QTemporaryDir>
+#include <QThread>
+
+#include <atomic>
+#include <memory>
+#include <vector>
 
 #include "core/color/IccProfiles.h"
 #include "core/Document.h"
@@ -23,8 +28,11 @@ class TestIcc : public QObject
 private slots:
     void testProfileResolution();
     void testPngRoundTrip();
+    void testConcurrentPngEmbedding();
     void testJpegRoundTrip();
     void testExportEmbedsProfile();
+    void testExportFormatAliases_data();
+    void testExportFormatAliases();
     void testProfileFallback();
     void testSliceEmbedsProfile();
     void testWebpRoundTrip();
@@ -76,6 +84,63 @@ void TestIcc::testPngRoundTrip()
     QVERIFY(reloaded.loadFromData(png, "PNG"));
     QCOMPARE(reloaded.size(), QSize(8, 8));
     QCOMPARE(reloaded.pixelColor(0, 0), QColor(Qt::red));
+}
+
+void TestIcc::testConcurrentPngEmbedding()
+{
+    const QByteArray profile = iccProfileFor(ColorSpace::sRGB);
+    if (profile.isEmpty())
+        QSKIP("no sRGB profile installed");
+
+    QImage image(8, 8, QImage::Format_RGB32);
+    image.fill(Qt::red);
+    QByteArray source;
+    QBuffer buffer(&source);
+    buffer.open(QIODevice::WriteOnly);
+    QVERIFY(image.save(&buffer, "PNG"));
+    buffer.close();
+
+    std::atomic<bool> valid{true};
+    std::atomic<int> ready{0};
+    std::atomic<bool> start{false};
+    std::vector<std::unique_ptr<QThread>> workers;
+    for (int n = 0; n < 8; ++n) {
+        workers.emplace_back(QThread::create(
+            [source, profile, &valid, &ready, &start] {
+                ready.fetch_add(1);
+                while (!start.load())
+                    QThread::yieldCurrentThread();
+                for (int iteration = 0; iteration < 100 && valid.load(); ++iteration) {
+                    QByteArray png = source;
+                    if (!embedIccProfileInPng(png, profile)
+                        || extractIccProfileFromPng(png) != profile) {
+                        valid.store(false);
+                        return;
+                    }
+                }
+            }));
+    }
+    for (const auto& worker : workers)
+        worker->start();
+    while (ready.load() < static_cast<int>(workers.size()))
+        QThread::yieldCurrentThread();
+    start.store(true);
+
+    // Nenhum assert pode retornar enquanto um worker ainda usa estado local.
+    // Se um timeout acontecer, sinalizamos paragem e juntamos todos primeiro.
+    bool allFinished = true;
+    for (const auto& worker : workers) {
+        if (!worker->wait(10000)) {
+            allFinished = false;
+            valid.store(false);
+        }
+    }
+    for (const auto& worker : workers) {
+        if (worker->isRunning())
+            worker->wait();
+    }
+    QVERIFY(allFinished);
+    QVERIFY(valid.load());
 }
 
 void TestIcc::testJpegRoundTrip()
@@ -151,6 +216,66 @@ void TestIcc::testExportEmbedsProfile()
     const QByteArray extracted = extractIccProfileFromPng(file.readAll());
     file.close();
     QCOMPARE(extracted, profile);
+}
+
+void TestIcc::testExportFormatAliases_data()
+{
+    QTest::addColumn<QString>("format");
+    QTest::addColumn<QString>("extension");
+    QTest::addColumn<QString>("kind");
+
+    QTest::newRow("PNG uppercase") << QStringLiteral("PNG")
+                                   << QStringLiteral("png") << QStringLiteral("png");
+    QTest::newRow("JPG alias") << QStringLiteral("jpg")
+                               << QStringLiteral("jpg") << QStringLiteral("jpeg");
+    QTest::newRow("JPEG uppercase") << QStringLiteral("JPEG")
+                                    << QStringLiteral("jpg") << QStringLiteral("jpeg");
+    QTest::newRow("WebP uppercase") << QStringLiteral("WEBP")
+                                    << QStringLiteral("webp") << QStringLiteral("webp");
+}
+
+void TestIcc::testExportFormatAliases()
+{
+    QFETCH(QString, format);
+    QFETCH(QString, extension);
+    QFETCH(QString, kind);
+
+    const QByteArray profile = iccProfileFor(ColorSpace::sRGB);
+    if (profile.isEmpty())
+        QSKIP("no sRGB profile installed");
+    if (kind == QStringLiteral("webp")
+        && !QImageWriter::supportedImageFormats().contains("webp"))
+        QSKIP("WebP writer unavailable in this Qt build");
+
+    QTemporaryDir dir;
+    Document doc(24, 16);
+    doc.setColorSpace(ColorSpace::sRGB);
+    doc.setIccProfile(profile);
+    const QString path = dir.filePath(QStringLiteral("alias.") + extension);
+    QString error;
+    QVERIFY2(exportDocumentToImage(doc, path, format, 90, 1.0, &error),
+             qPrintable(error));
+
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QByteArray bytes = file.readAll();
+    file.close();
+
+    QByteArray extracted;
+    if (kind == QStringLiteral("png"))
+        extracted = extractIccProfileFromPng(bytes);
+    else if (kind == QStringLiteral("jpeg"))
+        extracted = extractIccProfileFromJpeg(bytes);
+    else
+        extracted = extractIccProfileFromWebp(bytes);
+    QCOMPARE(extracted, profile);
+
+    // O helper público também aceita aliases quando chamado diretamente.
+    QVERIFY(tagImageDataWithProfile(bytes, format, profile, ColorSpace::sRGB));
+    QImage decoded;
+    QVERIFY(decoded.loadFromData(bytes));
+    QCOMPARE(decoded.size(), QSize(24, 16));
+    QVERIFY(decoded.colorSpace().isValid());
 }
 
 void TestIcc::testProfileFallback()

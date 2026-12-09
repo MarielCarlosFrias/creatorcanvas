@@ -42,7 +42,8 @@ public:
     QImage removeBackground(const QImage& input,
                             const std::atomic<bool>* cancelFlag = nullptr,
                             const MatteOptions& options = {},
-                            QImage* rawAlphaOut = nullptr);
+                            QImage* rawAlphaOut = nullptr,
+                            QString* errorMessage = nullptr);
 
     /// Re-aplica o refinamento do matte sobre uma mascara bruta ja existente
     /// (sem inferencia). Estatico e barato — permite ajustes ao vivo na UI.
@@ -77,6 +78,7 @@ public:
 
 private:
     std::unique_ptr<BackgroundRemoverImpl> m_impl;
+    QString m_loadError;
 };
 
 } // namespace cc

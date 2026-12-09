@@ -221,8 +221,8 @@ void AdjustmentsDialog::buildUi()
 
     auto* buttons = new QHBoxLayout;
     buttons->addStretch();
-    auto* cancelBtn = new QPushButton(QStringLiteral("Cancelar"), this);
-    auto* applyBtn = new QPushButton(QStringLiteral("✓ Aplicar"), this);
+    auto* cancelBtn = new QPushButton(tr("cancel", QStringLiteral("Cancelar")), this);
+    auto* applyBtn = new QPushButton(tr("apply", QStringLiteral("✓ Aplicar")), this);
     applyBtn->setStyleSheet(QStringLiteral(
         "QPushButton { background-color: %1; color: white; font-weight: bold; padding: 6px 18px; border-radius: 4px; }"
         "QPushButton:hover { background-color: %2; }")
@@ -293,11 +293,11 @@ QWidget* AdjustmentsDialog::buildLevelsPage()
     grid->setContentsMargins(4, 8, 4, 8);
 
     m_channelCombo = new QComboBox(this);
-    m_channelCombo->addItem(QStringLiteral("RGB (Mestre)"));
-    m_channelCombo->addItem(QStringLiteral("Vermelho"));
-    m_channelCombo->addItem(QStringLiteral("Verde"));
-    m_channelCombo->addItem(QStringLiteral("Azul"));
-    grid->addWidget(new QLabel(QStringLiteral("Canal:"), this), 0, 0);
+    m_channelCombo->addItem(tr("channelRgbMaster", QStringLiteral("RGB (Mestre)")));
+    m_channelCombo->addItem(tr("channelRed", QStringLiteral("Vermelho")));
+    m_channelCombo->addItem(tr("channelGreen", QStringLiteral("Verde")));
+    m_channelCombo->addItem(tr("channelBlue", QStringLiteral("Azul")));
+    grid->addWidget(new QLabel(tr("channel", QStringLiteral("Canal:")), this), 0, 0);
     grid->addWidget(m_channelCombo, 0, 1);
 
     m_inBlack = new QSlider(Qt::Horizontal, this);
@@ -320,15 +320,15 @@ QWidget* AdjustmentsDialog::buildLevelsPage()
     connect(m_gamma, &QDoubleSpinBox::valueChanged, this,
             &AdjustmentsDialog::onParamChanged);
 
-    grid->addWidget(new QLabel(QStringLiteral("Preto entrada:"), this), 1, 0);
+    grid->addWidget(new QLabel(tr("inBlack", QStringLiteral("Preto entrada:")), this), 1, 0);
     grid->addWidget(m_inBlack, 1, 1);
-    grid->addWidget(new QLabel(QStringLiteral("Branco entrada:"), this), 2, 0);
+    grid->addWidget(new QLabel(tr("inWhite", QStringLiteral("Branco entrada:")), this), 2, 0);
     grid->addWidget(m_inWhite, 2, 1);
-    grid->addWidget(new QLabel(QStringLiteral("Gama (meios):"), this), 3, 0);
+    grid->addWidget(new QLabel(tr("gamma", QStringLiteral("Gama (meios):")), this), 3, 0);
     grid->addWidget(m_gamma, 3, 1);
-    grid->addWidget(new QLabel(QStringLiteral("Preto saída:"), this), 4, 0);
+    grid->addWidget(new QLabel(tr("outBlack", QStringLiteral("Preto saída:")), this), 4, 0);
     grid->addWidget(m_outBlack, 4, 1);
-    grid->addWidget(new QLabel(QStringLiteral("Branco saída:"), this), 5, 0);
+    grid->addWidget(new QLabel(tr("outWhite", QStringLiteral("Branco saída:")), this), 5, 0);
     grid->addWidget(m_outWhite, 5, 1);
     grid->setRowStretch(6, 1);
 
@@ -343,10 +343,10 @@ QWidget* AdjustmentsDialog::buildCurvesPage()
     auto* v = new QVBoxLayout(page);
 
     m_channelCombo = new QComboBox(this);
-    m_channelCombo->addItem(QStringLiteral("RGB (Mestre)"));
-    m_channelCombo->addItem(QStringLiteral("Vermelho"));
-    m_channelCombo->addItem(QStringLiteral("Verde"));
-    m_channelCombo->addItem(QStringLiteral("Azul"));
+    m_channelCombo->addItem(tr("channelRgbMaster", QStringLiteral("RGB (Mestre)")));
+    m_channelCombo->addItem(tr("channelRed", QStringLiteral("Vermelho")));
+    m_channelCombo->addItem(tr("channelGreen", QStringLiteral("Verde")));
+    m_channelCombo->addItem(tr("channelBlue", QStringLiteral("Azul")));
     v->addWidget(m_channelCombo);
 
     m_curve = new CurveEditor(this);
@@ -430,8 +430,8 @@ QWidget* AdjustmentsDialog::buildGradientMapPage()
     auto* grid = new QGridLayout(page);
     grid->setContentsMargins(4, 8, 4, 8);
 
-    m_color1Button = new QPushButton(QStringLiteral("Sombra"), this);
-    m_color2Button = new QPushButton(QStringLiteral("Realce"), this);
+    m_color1Button = new QPushButton(tr("shadow", QStringLiteral("Sombra")), this);
+    m_color2Button = new QPushButton(tr("highlight", QStringLiteral("Realce")), this);
     auto applySwatch = [](QPushButton* b, const QColor& c) {
         b->setStyleSheet(QStringLiteral("padding: 6px 12px; border-radius: 4px;")
                          + QStringLiteral("background-color: %1; color: %2;")
@@ -441,14 +441,14 @@ QWidget* AdjustmentsDialog::buildGradientMapPage()
     applySwatch(m_color1Button, m_color1);
     applySwatch(m_color2Button, m_color2);
     connect(m_color1Button, &QPushButton::clicked, this, [this] {
-        const QColor c = QColorDialog::getColor(m_color1, this, QStringLiteral("Cor de sombra"));
+        const QColor c = QColorDialog::getColor(m_color1, this, tr("shadowColor", QStringLiteral("Cor de sombra")));
         if (c.isValid()) { m_color1 = c; onParamChanged(); }
     });
     connect(m_color2Button, &QPushButton::clicked, this, [this] {
-        const QColor c = QColorDialog::getColor(m_color2, this, QStringLiteral("Cor de realce"));
+        const QColor c = QColorDialog::getColor(m_color2, this, tr("highlightColor", QStringLiteral("Cor de realce")));
         if (c.isValid()) { m_color2 = c; onParamChanged(); }
     });
-    m_reverseCheck = new QCheckBox(QStringLiteral("Inverter mapa"), this);
+    m_reverseCheck = new QCheckBox(tr("reverseMap", QStringLiteral("Inverter mapa")), this);
     connect(m_reverseCheck, &QCheckBox::toggled, this, &AdjustmentsDialog::onParamChanged);
 
     grid->addWidget(m_color1Button, 0, 0);

@@ -22,6 +22,7 @@ jobs:
         with:
           version: '6.8.*'
           cache: true
+          modules: qtimageformats qtsvg
 
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build dpkg-dev fuse libfuse2
@@ -127,6 +128,7 @@ jobs:
         with:
           version: '6.8.*'
           cache: true
+          modules: qtimageformats qtsvg
 
       - name: Download ONNX Runtime (Windows)
         shell: pwsh
@@ -250,13 +252,9 @@ jobs:
           Write-Host "Installer: $($setup.Name)"
           Write-Output "SETUP=$($setup.Name)" >> $env:GITHUB_ENV
 
-      # NOTA: não-bloqueante. A verificação de instalação/desinstalação
-      # silenciosa ainda falha no runner (o desinstalador não remove o
-      # binário — ver anotações do run). Os diagnósticos ficam emitidos e o
-      # pacote é publicado; a verificação passa a bloqueante quando o
-      # desinstalador for corrigido.
+      # Bloqueante: um instalador que não remove o binário no uninstall
+      # deixa o sistema num estado inconsistente; não publicamos esse pacote.
       - name: Smoke Test (NSIS Installer - silent install/uninstall)
-        continue-on-error: true
         shell: pwsh
         run: |
           $ErrorActionPreference = "Continue"
@@ -303,7 +301,7 @@ jobs:
 
           if (Test-Path $installedExe) {
             Note "uninstall failed" "$installedExe still exists"
-            Write-Host "::warning title=NSIS uninstall::o binário instalado permanece após o desinstalador"
+            throw "NSIS uninstall did not remove $installedExe"
           } else {
             Write-Host "Uninstall verified: binary removed successfully."
           }

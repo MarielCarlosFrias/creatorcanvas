@@ -176,19 +176,24 @@ bool decodePsdComposite(const QByteArray& bytes, QImage* out, QString* error,
     if (compression > 1)
         return fail(QStringLiteral("Unsupported PSD compression."));
 
+    // Planos por canal: cada canal é um plano h×w (planar, não entrelaçado).
+    // Nunca alocar com base apenas no header antes de verificar os bytes necessários.
     const int w = int(width);
     const int h = int(height);
     const int ch = int(channels);
-
-    // Planos por canal: cada canal é um plano h×w (planar, não entrelaçado).
-    std::vector<std::vector<quint8>> planes(size_t(ch), std::vector<quint8>(size_t(w) * size_t(h)));
+    const qint64 pixelCount = pixels;
+    const qint64 rowSampleBytes = qint64(w) * bytesPerSample;
+    const qint64 planeSampleBytes = pixelCount * bytesPerSample;
+    const size_t planePixels = size_t(pixelCount);
+    std::vector<std::vector<quint8>> planes;
 
     if (compression == 0) {
-        // Raw: bytes crus por plano.
+        // Raw: verificar todos os bytes antes de reservar ch planos.
+        const qint64 requiredRawBytes = planeSampleBytes * ch;
+        if (r.remaining() < requiredRawBytes)
+            return fail(QStringLiteral("Truncated PSD raw image data."));
+        planes.assign(size_t(ch), std::vector<quint8>(planePixels));
         for (int c = 0; c < ch; ++c) {
-            const qint64 planeBytes = qint64(w) * h * bytesPerSample;
-            if (r.remaining() < planeBytes)
-                return fail(QStringLiteral("Truncated PSD raw image data."));
             for (int y = 0; y < h; ++y) {
                 for (int x = 0; x < w; ++x) {
                     char buf[2] = {};
@@ -201,11 +206,21 @@ bool decodePsdComposite(const QByteArray& bytes, QImage* out, QString* error,
         }
     } else {
         // RLE: tabela de contagens (h*ch u16) seguida dos dados PackBits por
-        // linha, plano a plano.
+        // linha, plano a plano. Ler/somar contagens antes de alocar.
+        const qint64 countTableBytes = qint64(h) * ch * 2;
+        if (r.remaining() < countTableBytes)
+            return fail(QStringLiteral("Truncated PSD RLE count table."));
         std::vector<quint16> counts(size_t(h) * size_t(ch));
         for (auto& cnt : counts)
             if (!r.readU16(cnt))
                 return fail(QStringLiteral("Truncated PSD RLE count table."));
+        qint64 encodedDataBytes = 0;
+        for (const quint16 count : counts)
+            encodedDataBytes += count;
+        if (r.remaining() < encodedDataBytes)
+            return fail(QStringLiteral("Truncated PSD RLE data."));
+
+        planes.assign(size_t(ch), std::vector<quint8>(planePixels));
         std::vector<quint8> row;
         for (int c = 0; c < ch; ++c) {
             for (int y = 0; y < h; ++y) {
@@ -214,15 +229,12 @@ bool decodePsdComposite(const QByteArray& bytes, QImage* out, QString* error,
                     return fail(QStringLiteral("Truncated PSD RLE data."));
                 const qint64 before = r.pos();
                 // PackBits descreve BYTES, não píxeis: em 16-bit cada linha tem
-                // duas vezes mais bytes. A tabela de contagens continua a ser
-                // por linha de canal, como no PSD de 8-bit.
-                if (!decodePackBitsRow(r, qint64(w) * bytesPerSample, row))
+                // duas vezes mais bytes. A tabela continua a ser por linha/canal.
+                if (!decodePackBitsRow(r, rowSampleBytes, row))
                     return fail(QStringLiteral("Corrupt PSD RLE row."));
                 if (r.pos() - before != rowBytes)
                     return fail(QStringLiteral("PSD RLE row size mismatch."));
                 for (int x = 0; x < w; ++x) {
-                    // Tal como no caminho raw, o byte alto representa a
-                    // redução segura de 16 para 8 bits.
                     planes[size_t(c)][size_t(y) * size_t(w) + size_t(x)] =
                         row[size_t(x) * size_t(bytesPerSample)];
                 }

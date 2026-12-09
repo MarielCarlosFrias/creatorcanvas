@@ -97,6 +97,38 @@ SnapEngine::gatherCandidates(const Document* document,
         }
     }
 
+    if (document) {
+        for (const Guide& g : document->guides()) {
+            if (g.horizontal) {
+                for (int i = 0; i < 3; ++i) {
+                    const double d = std::abs(my[i] - g.position);
+                    if (d <= m_threshold) {
+                        Candidate c;
+                        c.distance = d;
+                        c.delta.setY(g.position - my[i]);
+                        c.guide.kind = GuideLine::Kind::Horizontal;
+                        c.guide.axisPosition = g.position;
+                        c.guide.spanInDocument = canvas;
+                        out.push_back(c);
+                    }
+                }
+            } else {
+                for (int i = 0; i < 3; ++i) {
+                    const double d = std::abs(mx[i] - g.position);
+                    if (d <= m_threshold) {
+                        Candidate c;
+                        c.distance = d;
+                        c.delta.setX(g.position - mx[i]);
+                        c.guide.kind = GuideLine::Kind::Vertical;
+                        c.guide.axisPosition = g.position;
+                        c.guide.spanInDocument = canvas;
+                        out.push_back(c);
+                    }
+                }
+            }
+        }
+    }
+
     for (Layer* other : others) {
         if (!other || !other->visible || other->locked
             || isInSubtree(movingLayer, *other))

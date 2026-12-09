@@ -19,6 +19,10 @@ endfunction()
 cc_add_test(test_textstyles     unit/test_textstyles.cpp)
 
 cc_add_test(test_settings      unit/test_settings.cpp)
+cc_add_test(test_accessibility_checker unit/test_accessibility_checker.cpp)
+cc_add_test(test_settings_dialog unit/test_settings_dialog.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/settingsdialog.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/darktheme.cpp)
 cc_add_test(test_i18n          unit/test_i18n.cpp)
 cc_add_test(test_logging       unit/test_logging.cpp)
 cc_add_test(test_layers        unit/test_layers.cpp)
@@ -51,6 +55,7 @@ cc_add_test(test_adjustments    unit/test_adjustments.cpp
 )
 
 cc_add_test(test_ai_quick unit/test_ai_quick.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/themeicons.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/inlinetexteditor.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/canvasgesturehandler.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/canvascontextmenu.cpp
@@ -256,6 +261,8 @@ cc_add_test(test_idle_coach unit/test_idle_coach.cpp
 cc_add_test(test_quick_reference unit/test_quick_reference.cpp
             ../src/ui/quickreferencedialog.cpp)
 
+cc_add_test(test_batch_dialog unit/test_batch_dialog.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/batchdialog.cpp)
 cc_add_test(test_stress unit/test_stress.cpp
             ../src/ui/mainwindow.cpp
             ${PROJECT_SOURCE_DIR}/src/ui/packbrowser.cpp
@@ -352,6 +359,7 @@ cc_add_test(test_panels unit/test_panels.cpp
 cc_add_test(test_canvas_ops unit/test_canvas_ops.cpp)
 cc_add_test(test_layer_render unit/test_layer_render.cpp)
 cc_add_test(test_hit_alpha unit/test_hit_alpha.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/themeicons.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/inlinetexteditor.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/canvasgesturehandler.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/canvascontextmenu.cpp
@@ -362,6 +370,7 @@ cc_add_test(test_hit_alpha unit/test_hit_alpha.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/maskeditcanvas.cpp
 )
 cc_add_test(test_canvas_zoom unit/test_canvas_zoom.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/themeicons.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/inlinetexteditor.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/canvasgesturehandler.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/canvascontextmenu.cpp
@@ -372,6 +381,7 @@ cc_add_test(test_canvas_zoom unit/test_canvas_zoom.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/maskeditcanvas.cpp
 )
 cc_add_test(test_undo_render unit/test_undo_render.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/themeicons.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/inlinetexteditor.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/canvasgesturehandler.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/canvascontextmenu.cpp
@@ -382,10 +392,12 @@ cc_add_test(test_undo_render unit/test_undo_render.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/maskeditcanvas.cpp
 )
 cc_add_test(test_template_textfit unit/test_template_textfit.cpp)
+cc_add_test(test_template_data_merge unit/test_template_data_merge.cpp)
 cc_add_test(test_command_locks    unit/test_command_locks.cpp)
 cc_add_test(test_alignment        unit/test_alignment.cpp)
 cc_add_test(test_layer_operations unit/test_layer_operations.cpp)
 cc_add_test(test_canvas_context_menu unit/test_canvas_context_menu.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/themeicons.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/inlinetexteditor.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/canvasgesturehandler.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/canvascontextmenu.cpp
@@ -442,6 +454,11 @@ cc_add_test(test_image_presets unit/test_image_presets.cpp)
 cc_add_test(test_mockup_dialog unit/test_mockup_dialog.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/mockupdialog.cpp
 )
+cc_add_test(test_coordinators unit/test_coordinators.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/exportcoordinator.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/batchcoordinator.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/mainwindowutil.cpp)
+cc_add_test(test_performance_smoke unit/test_performance_smoke.cpp)
 cc_add_test(test_mainwindow_tabs unit/test_mainwindow_tabs.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/dockvisibilitypolicy.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/commandpalette.cpp
@@ -510,4 +527,7 @@ add_executable(generate_pack_samples ${PROJECT_SOURCE_DIR}/tools/generate_pack_s
 target_link_libraries(generate_pack_samples PRIVATE Qt6::Widgets cc_core cc_rendering miniz)
 target_include_directories(generate_pack_samples PRIVATE ${PROJECT_SOURCE_DIR}/src)
 
-target_link_libraries(test_mainwindow_tabs PRIVATE cc_ui_services)
+target_link_libraries(test_mainwindow_tabs PRIVATE cc_ui_services cc_ui_coordinators)
+target_link_libraries(test_shortcuts_window PRIVATE cc_ui_services cc_ui_coordinators)
+target_link_libraries(test_undo_toast PRIVATE cc_ui_services cc_ui_coordinators)
+target_link_libraries(test_stress PRIVATE cc_ui_services cc_ui_coordinators)

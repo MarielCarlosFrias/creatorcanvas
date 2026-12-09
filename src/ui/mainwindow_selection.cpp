@@ -215,6 +215,50 @@ void MainWindow::applyImageFilterToActiveLayer(const std::function<QImage(const 
         });
 }
 
+void MainWindow::contentAwareFillSelection()
+{
+    if (!m_document || m_selectedId.isNull())
+        return;
+    if (m_document->pixelSelection().isNull()) {
+        showToast(uiText(m_i18n, "clipboard.selectionRequired", QStringLiteral("Make a selection first.")), 3000);
+        return;
+    }
+    QString whyNot;
+    if (!SelectionOperations::canEditPixels(*m_document, m_selectedId, &whyNot)) {
+        showToast(whyNot, 3500);
+        return;
+    }
+
+    Layer* layer = m_document->findLayer(m_selectedId);
+    if (!layer || layer->type() != LayerType::Image) {
+        showToast(uiText(m_i18n, "edit.contentAwareFill.imageLayer",
+                         QStringLiteral("Content-Aware Fill requires an image layer.")), 3500);
+        return;
+    }
+    auto* img = static_cast<ImageLayer*>(layer);
+    const QImage original = m_document->assets().decodedImage(img->assetId);
+    if (original.isNull())
+        return;
+
+    QImage layerSelection = SelectionOperations::selectionMaskInLayerSpace(
+        *m_document, *img, m_document->pixelSelection(), m_document->pixelSelectionSpace());
+    if (layerSelection.isNull() || layerSelection.size() != original.size()) {
+        showToast(uiText(m_i18n, "selection.error.sizeMismatch",
+                         QStringLiteral("Selection does not match the layer size.")), 3500);
+        return;
+    }
+
+    const QImage output = ImageProcessing::contentAwareFill(original, layerSelection);
+    if (output.isNull() || output == original) {
+        showToast(uiText(m_i18n, "edit.contentAwareFill.failed",
+                         QStringLiteral("Content-Aware Fill needs a masked region and known surrounding pixels.")), 3500);
+        return;
+    }
+    if (!commitActiveLayerBitmap(output, QStringLiteral("edit.contentAwareFill"), m_selectedId))
+        showToast(uiText(m_i18n, "edit.contentAwareFill.failed",
+                         QStringLiteral("Content-Aware Fill failed.")), 3000);
+}
+
 void MainWindow::fillSelectionWithColor(const QColor& color)
 {
     if (!m_document)
@@ -233,18 +277,21 @@ void MainWindow::fillSelectionWithColor(const QColor& color)
     const QImage original = m_document->assets().decodedImage(img->assetId);
     if (original.isNull())
         return;
+    QImage layerSelection;
     const QImage& sel = m_document->pixelSelection();
-    if (!sel.isNull() && sel.size() != original.size()) {
-        // Seleção noutro espaço (camada transformada): não adivinhar —
-        // evita pintar a camada inteira por engano.
-        statusBar()->showMessage(uiText(m_i18n, "selection.error.sizeMismatch", tr("Selection does not match the layer size.")), 3500);
-        return;
+    if (!sel.isNull()) {
+        layerSelection = SelectionOperations::selectionMaskInLayerSpace(
+            *m_document, *img, sel, m_document->pixelSelectionSpace());
+        if (layerSelection.isNull() || layerSelection.size() != original.size()) {
+            statusBar()->showMessage(uiText(m_i18n, "selection.error.sizeMismatch", tr("Selection does not match the layer size.")), 3500);
+            return;
+        }
     }
     QImage overlay(original.size(), QImage::Format_ARGB32_Premultiplied);
     overlay.fill(color);
-    const QImage edited = sel.isNull()
+    const QImage edited = layerSelection.isNull()
         ? overlay
-        : SelectionOperations::applySelectionMask(original, overlay, sel);
+        : SelectionOperations::applySelectionMask(original, overlay, layerSelection);
     if (!commitActiveLayerBitmap(edited, QStringLiteral("edit.fill")))
         statusBar()->showMessage(uiText(m_i18n, "edit.fill.failed", tr("Fill failed.")), 3000);
 }
@@ -268,12 +315,14 @@ void MainWindow::strokeSelectionWithColor(const QColor& color, double widthPx)
     if (original.isNull())
         return;
     const QImage& sel = m_document->pixelSelection();
-    if (sel.size() != original.size()) {
+    const QImage layerSelection = SelectionOperations::selectionMaskInLayerSpace(
+        *m_document, *img, sel, m_document->pixelSelectionSpace());
+    if (layerSelection.isNull() || layerSelection.size() != original.size()) {
         statusBar()->showMessage(uiText(m_i18n, "selection.error.sizeMismatch", tr("Selection does not match the layer size.")), 3500);
         return;
     }
     // Anel = dilatação menos erosão, já com anti-aliasing do border().
-    const QImage ring = SelectionEngine::border(sel, float(widthPx));
+    const QImage ring = SelectionEngine::border(layerSelection, float(widthPx));
     if (SelectionEngine::isEmpty(ring))
         return;
     QImage overlay(original.size(), QImage::Format_ARGB32_Premultiplied);
@@ -301,16 +350,21 @@ void MainWindow::clearSelectionPixels()
     const QImage original = m_document->assets().decodedImage(img->assetId);
     if (original.isNull())
         return;
+    QImage layerSelection;
     const QImage& sel = m_document->pixelSelection();
-    if (!sel.isNull() && sel.size() != original.size()) {
-        statusBar()->showMessage(uiText(m_i18n, "selection.error.sizeMismatch", tr("Selection does not match the layer size.")), 3500);
-        return;
+    if (!sel.isNull()) {
+        layerSelection = SelectionOperations::selectionMaskInLayerSpace(
+            *m_document, *img, sel, m_document->pixelSelectionSpace());
+        if (layerSelection.isNull() || layerSelection.size() != original.size()) {
+            statusBar()->showMessage(uiText(m_i18n, "selection.error.sizeMismatch", tr("Selection does not match the layer size.")), 3500);
+            return;
+        }
     }
     QImage overlay(original.size(), QImage::Format_ARGB32_Premultiplied);
     overlay.fill(Qt::transparent);
-    const QImage edited = sel.isNull()
+    const QImage edited = layerSelection.isNull()
         ? overlay
-        : SelectionOperations::applySelectionMask(original, overlay, sel);
+        : SelectionOperations::applySelectionMask(original, overlay, layerSelection);
     if (!commitActiveLayerBitmap(edited, QStringLiteral("edit.clear")))
         statusBar()->showMessage(uiText(m_i18n, "edit.clear.failed", tr("Clear failed.")), 3000);
 }
@@ -319,6 +373,52 @@ void MainWindow::copySelectedLayers()
 {
     if (!m_document || m_selectedId.isNull())
         return;
+
+    if (!m_document->pixelSelection().isNull()) {
+        Layer* layer = m_document->findLayer(m_selectedId);
+        if (layer && layer->type() == LayerType::Image) {
+            const auto* img = static_cast<const ImageLayer*>(layer);
+            const QImage original = m_document->assets().decodedImage(img->assetId);
+            if (!original.isNull()) {
+                const QImage layerSelection = SelectionOperations::selectionMaskInLayerSpace(
+                    *m_document, *img, m_document->pixelSelection(),
+                    m_document->pixelSelectionSpace());
+                if (layerSelection.isNull() || layerSelection.size() != original.size()) {
+                    statusBar()->showMessage(uiText(m_i18n, "selection.error.sizeMismatch", tr("Selection does not match the layer size.")), 3500);
+                    return;
+                }
+                const QImage alpha = layerSelection.convertToFormat(QImage::Format_Alpha8);
+                int minX = alpha.width(), minY = alpha.height(), maxX = -1, maxY = -1;
+                for (int y = 0; y < alpha.height(); ++y) {
+                    const uchar* row = alpha.constScanLine(y);
+                    for (int x = 0; x < alpha.width(); ++x) {
+                        if (row[x] > 0) {
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y;
+                        }
+                    }
+                }
+                if (maxX < minX || maxY < minY)
+                    return;
+                QImage empty(original.size(), QImage::Format_ARGB32_Premultiplied);
+                empty.fill(Qt::transparent);
+                const QImage masked = SelectionOperations::applySelectionMask(empty, original, layerSelection);
+                const QImage cropped = masked.copy(QRect(QPoint(minX, minY), QPoint(maxX, maxY)));
+                m_layerClipboard.clear();
+                m_systemClipboardImageKey = 0;
+                QGuiApplication::clipboard()->setImage(cropped);
+                statusBar()->showMessage(
+                    uiText(m_i18n, "clipboard.selectionCopied", tr("Copied selection (%1×%2)."))
+                        .arg(cropped.width()).arg(cropped.height()),
+                    2500);
+                updateSelectionMenuEnabled();
+                return;
+            }
+        }
+    }
+
     const QList<LayerId> ids = (m_canvas && !m_canvas->selectedLayers().isEmpty())
                                     ? m_canvas->selectedLayers()
                                     : QList<LayerId>{m_selectedId};
@@ -343,10 +443,51 @@ void MainWindow::copySelectedLayers()
     updateSelectionMenuEnabled();
 }
 
+void MainWindow::copyCanvasAsImage()
+{
+    if (!m_document)
+        return;
+
+    // Renderiza o documento inteiro (sem overlays de editor) numa imagem
+    // transparente e coloca-a no clipboard do sistema: cola directamente em
+    // chat, redes sociais ou outra aplicação de imagens.
+    QImage img(m_document->width(), m_document->height(), QImage::Format_ARGB32_Premultiplied);
+    img.fill(Qt::transparent);
+    {
+        QPainter painter(&img);
+        RenderOptions options;
+        options.drawCheckerboard = false;
+        options.canvasBorder = Qt::transparent;
+        renderDocument(*m_document, &painter, QTransform(), options);
+    }
+
+    QGuiApplication::clipboard()->setImage(img);
+    m_systemClipboardImageKey = img.cacheKey();
+    statusBar()->showMessage(
+        uiText(m_i18n, "clipboard.canvasCopied", tr("Canvas copied as image (%1×%2)."))
+            .arg(img.width()).arg(img.height()),
+        2500);
+}
+
 void MainWindow::cutSelectedLayer()
 {
     if (!m_document || !m_history || m_selectedId.isNull())
         return;
+
+    if (!m_document->pixelSelection().isNull()) {
+        Layer* layer = m_document->findLayer(m_selectedId);
+        if (layer && layer->type() == LayerType::Image) {
+            QString whyNot;
+            if (!SelectionOperations::canEditPixels(*m_document, m_selectedId, &whyNot)) {
+                statusBar()->showMessage(whyNot, 3500);
+                return;
+            }
+            copySelectedLayers();
+            clearSelectionPixels();
+            return;
+        }
+    }
+
     const QList<LayerId> ids = (m_canvas && !m_canvas->selectedLayers().isEmpty())
                                     ? m_canvas->selectedLayers()
                                     : QList<LayerId>{m_selectedId};

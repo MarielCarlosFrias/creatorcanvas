@@ -82,6 +82,10 @@ public:
     bool advancedModeEnabled() const;
     void setAdvancedModeEnabled(bool enabled);
 
+    // Generic custom keys (used by multi-document tabs, etc.) --------------
+    QVariant customValue(const QString &key, const QVariant &fallback) const { return value(key, fallback); }
+    void setCustomValue(const QString &key, const QVariant &value) { setValue(key, value); }
+
     // Window layout / workspace ---------------------------------------------
     QByteArray windowGeometry() const;
     void setWindowGeometry(const QByteArray &geometry);

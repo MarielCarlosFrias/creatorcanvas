@@ -31,6 +31,13 @@ void ActionManager::createActions(I18nService* i18n)
     newAction->setIcon(ThemeIcons::actionNewDocument());
     newAction->setShortcut(QKeySequence::New);
 
+    newFromClipboardAction = new QAction(this);
+    newFromClipboardAction->setIcon(ThemeIcons::actionNewDocument());
+    newFromClipboardAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
+
+    duplicateDocumentAction = new QAction(this);
+    duplicateDocumentAction->setIcon(ThemeIcons::actionNewDocument());
+
     openAction = new QAction(this);
     openAction->setIcon(ThemeIcons::actionOpenFolder());
     openAction->setShortcut(QKeySequence::Open);
@@ -48,19 +55,26 @@ void ActionManager::createActions(I18nService* i18n)
     importAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+I")));
 
     exportAction = new QAction(this);
+    exportAction->setObjectName(QStringLiteral("ActionExport"));
     exportAction->setIcon(ThemeIcons::actionExport());
     exportAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+E")));
 
     exportDocumentPngAction = new QAction(this);
+    exportDocumentPngAction->setObjectName(QStringLiteral("ActionQuickExportDocumentPng"));
     exportDocumentPngAction->setIcon(ThemeIcons::actionExport());
     exportDocumentPngAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+E")));
 
+    exportSocialPackageAction = new QAction(this);
+    exportSocialPackageAction->setObjectName(QStringLiteral("ActionExportSocialPackage"));
+    exportSocialPackageAction->setIcon(ThemeIcons::actionExport());
+
     quickExportLayerPngAction = new QAction(this);
+    quickExportLayerPngAction->setObjectName(QStringLiteral("ActionQuickExportLayerPng"));
     quickExportLayerPngAction->setIcon(ThemeIcons::actionExport());
     quickExportLayerPngAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+E")));
 
     batchAction = new QAction(this);
-    batchAction->setIcon(ThemeIcons::actionExport());
+    batchAction->setIcon(ThemeIcons::actionBatch());
     batchAction->setText(i18n->t("common", "menu.file.batch"));
     batchAction->setToolTip(i18n->t("common", "menu.file.batch.tooltip"));
 
@@ -69,8 +83,29 @@ void ActionManager::createActions(I18nService* i18n)
     workspaceLayoutAction->setText(i18n->t("common", "menu.workspace.layout"));
     workspaceLayoutAction->setToolTip(i18n->t("common", "menu.workspace.layout.tooltip"));
 
+    newTabAction = new QAction(this);
+    newTabAction->setIcon(ThemeIcons::actionNewDocument());
+    newTabAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_T));
+    openInNewTabAction = new QAction(this);
+    openInNewTabAction->setIcon(ThemeIcons::actionOpenFolder());
+    closeTabAction = new QAction(this);
+    closeTabAction->setIcon(ThemeIcons::actionQuit());
+    closeTabAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_W));
+    nextTabAction = new QAction(this);
+    nextTabAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_PageDown));
+    previousTabAction = new QAction(this);
+    previousTabAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_PageUp));
+    closeOtherTabsAction = new QAction(this);
+    closeAllTabsAction = new QAction(this);
+
     quitAction = new QAction(this);
     quitAction->setIcon(ThemeIcons::actionQuit());
+
+    revealInFolderAction = new QAction(this);
+    revealInFolderAction->setIcon(ThemeIcons::actionOpenFolder());
+
+    copyPathAction = new QAction(this);
+    copyPathAction->setIcon(ThemeIcons::actionOpenFolder());
 
     // --- Edição & Histórico ---
     undoAction = new QAction(this);
@@ -85,16 +120,24 @@ void ActionManager::createActions(I18nService* i18n)
 
     // --- Área de transferência ---
     copyAction = new QAction(this);
+    copyAction->setIcon(ThemeIcons::actionCopy());
     copyAction->setShortcut(QKeySequence::Copy);   // Ctrl+C
 
     cutAction = new QAction(this);
+    cutAction->setIcon(ThemeIcons::actionCut());
     cutAction->setShortcut(QKeySequence::Cut);     // Ctrl+X
 
     pasteAction = new QAction(this);
+    pasteAction->setIcon(ThemeIcons::actionPaste());
     pasteAction->setShortcut(QKeySequence::Paste); // Ctrl+V
 
     pasteIntoAction = new QAction(this);
+    pasteIntoAction->setIcon(ThemeIcons::actionPasteInto());
     pasteIntoAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V));
+
+    copyCanvasImageAction = new QAction(this);
+    copyCanvasImageAction->setIcon(ThemeIcons::actionCopy());
+    copyCanvasImageAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C));
 
     // --- Zoom & Exibição ---
     zoomInAction = new QAction(this);
@@ -109,13 +152,18 @@ void ActionManager::createActions(I18nService* i18n)
     zoomFitAction->setIcon(ThemeIcons::actionZoomFit());
     zoomFitAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+0")));
 
+    zoomToSelectionAction = new QAction(this);
+    zoomToSelectionAction->setIcon(ThemeIcons::actionZoomFit());
+
     toggleGridAction = new QAction(this);
+    toggleGridAction->setObjectName(QStringLiteral("ActionToggleGrid"));
     toggleGridAction->setCheckable(true);
     toggleGridAction->setChecked(false);
     toggleGridAction->setIcon(ThemeIcons::actionGrid());
     toggleGridAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+'")));
 
     toggleSnapAction = new QAction(this);
+    toggleSnapAction->setObjectName(QStringLiteral("ActionToggleSnap"));
     toggleSnapAction->setCheckable(true);
     toggleSnapAction->setChecked(true);
     toggleSnapAction->setIcon(ThemeIcons::actionSnap());
@@ -127,15 +175,21 @@ void ActionManager::createActions(I18nService* i18n)
 
     toggleRulersAction = new QAction(this);
     toggleRulersAction->setCheckable(true);
+    toggleRulersAction->setIcon(ThemeIcons::actionRulers());
     toggleGuidesAction = new QAction(this);
     toggleGuidesAction->setCheckable(true);
     toggleGuidesAction->setChecked(true);
+    toggleGuidesAction->setIcon(ThemeIcons::actionGuides());
     newGuideAction = new QAction(this);
+    newGuideAction->setIcon(ThemeIcons::actionGuides());
     clearGuidesAction = new QAction(this);
+    clearGuidesAction->setIcon(ThemeIcons::actionGuides());
     toggleNavigatorAction = new QAction(this);
     toggleNavigatorAction->setCheckable(true);
+    toggleNavigatorAction->setIcon(ThemeIcons::actionNavigator());
     toggleSwatchesAction = new QAction(this);
     toggleSwatchesAction->setCheckable(true);
+    toggleSwatchesAction->setIcon(ThemeIcons::actionSwatches());
 
     toggleToolsBarAction = new QAction(this);
     toggleToolsBarAction->setCheckable(true);
@@ -150,18 +204,22 @@ void ActionManager::createActions(I18nService* i18n)
     toggleLayersDockAction = new QAction(this);
     toggleLayersDockAction->setCheckable(true);
     toggleLayersDockAction->setChecked(true);
+    toggleLayersDockAction->setIcon(ThemeIcons::actionLayers());
 
     toggleTextDockAction = new QAction(this);
     toggleTextDockAction->setCheckable(true);
     toggleTextDockAction->setChecked(false);
+    toggleTextDockAction->setIcon(ThemeIcons::actionInspector());
 
     toggleShapeDockAction = new QAction(this);
     toggleShapeDockAction->setCheckable(true);
     toggleShapeDockAction->setChecked(false);
+    toggleShapeDockAction->setIcon(ThemeIcons::actionInspector());
 
     toggleImageDockAction = new QAction(this);
     toggleImageDockAction->setCheckable(true);
     toggleImageDockAction->setChecked(false);
+    toggleImageDockAction->setIcon(ThemeIcons::actionInspector());
 
     // --- Zonas Seguras ---
     auto* safeGroup = new QActionGroup(this);
@@ -175,8 +233,11 @@ void ActionManager::createActions(I18nService* i18n)
     safeNoneAction = makeSafeAction(0);
     safeNoneAction->setChecked(true);
     safeYouTubeAction = makeSafeAction(1);
+    safeYouTubeAction->setIcon(ThemeIcons::actionSafeZones());
     safeInstagramAction = makeSafeAction(2);
+    safeInstagramAction->setIcon(ThemeIcons::actionSafeZones());
     safeTikTokAction = makeSafeAction(3);
+    safeTikTokAction->setIcon(ThemeIcons::actionSafeZones());
 
     // --- Camadas: Criação ---
     addTextAction = new QAction(this);
@@ -187,6 +248,7 @@ void ActionManager::createActions(I18nService* i18n)
     addFillLayerAction->setIcon(ThemeIcons::toolGradient());
 
     addAdjustmentLayerAction = new QAction(this);
+    addAdjustmentLayerAction->setIcon(ThemeIcons::actionAdjustments());
     addAdjustmentLayerAction->setIcon(ThemeIcons::actionHistory());
 
     addRectAction = new QAction(this);
@@ -250,6 +312,8 @@ void ActionManager::createActions(I18nService* i18n)
 
     alignCenterBothAction = new QAction(this);
     alignCenterBothAction->setIcon(ThemeIcons::actionAlignCenter());
+    centerOnCanvasAction = new QAction(this);
+    centerOnCanvasAction->setIcon(ThemeIcons::actionAlignCenter());
 
     distributeHAction = new QAction(this);
     distributeHAction->setIcon(ThemeIcons::actionDistributeH());
@@ -267,9 +331,13 @@ void ActionManager::createActions(I18nService* i18n)
     ungroupAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
 
     mergeSelectedAction = new QAction(this);
+    mergeSelectedAction->setIcon(ThemeIcons::actionMergeLayers());
     mergeDownAction = new QAction(this);
+    mergeDownAction->setIcon(ThemeIcons::actionMergeLayers());
     mergeVisibleAction = new QAction(this);
+    mergeVisibleAction->setIcon(ThemeIcons::actionMergeLayers());
     flattenAction = new QAction(this);
+    flattenAction->setIcon(ThemeIcons::actionFlatten());
     duplicateLayerAction = new QAction(this);
     duplicateLayerAction->setIcon(ThemeIcons::actionDuplicate());
     rasterizeLayerAction = new QAction(this);
@@ -290,7 +358,12 @@ void ActionManager::createActions(I18nService* i18n)
 
     // --- Tela (canvas) ---
     imageSizeAction = new QAction(this);
+    imageSizeAction->setIcon(ThemeIcons::actionImageSize());
     canvasSizeAction = new QAction(this);
+    canvasSizeAction->setIcon(ThemeIcons::actionCanvasSize());
+    trimCanvasAction = new QAction(this);
+    trimCanvasAction->setObjectName(QStringLiteral("ActionTrimCanvas"));
+    trimCanvasAction->setIcon(ThemeIcons::actionTrim());
     rotateCanvasCwAction = new QAction(this);
     rotateCanvasCcwAction = new QAction(this);
     rotateCanvas180Action = new QAction(this);
@@ -314,37 +387,52 @@ void ActionManager::createActions(I18nService* i18n)
 
     // --- Seleção ---
     selectAllAction = new QAction(this);
+    selectAllAction->setIcon(ThemeIcons::actionSelectAll());
     selectAllAction->setShortcut(QKeySequence::SelectAll);
 
     deselectAction = new QAction(this);
+    deselectAction->setIcon(ThemeIcons::actionDeselect());
     deselectAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_D));
 
     invertSelectionAction = new QAction(this);
+    invertSelectionAction->setIcon(ThemeIcons::actionInvertSelection());
     invertSelectionAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_I));
 
     reselectAction = new QAction(this);
+    reselectAction->setIcon(ThemeIcons::actionSelectAll());
     reselectAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D));
 
     transformSelectionAction = new QAction(this);
+    transformSelectionAction->setIcon(ThemeIcons::actionModifySelection());
     saveSelectionAction = new QAction(this);
+    saveSelectionAction->setIcon(ThemeIcons::actionSave());
 
     selectionOpsAction = new QAction(this);
+    selectionOpsAction->setIcon(ThemeIcons::actionModifySelection());
     colorRangeAction = new QAction(this);
+    colorRangeAction->setIcon(ThemeIcons::actionColorRange());
 
     // --- Edição sobre a seleção ativa (menu Editar) ---
     fillSelectionAction = new QAction(this);
+    fillSelectionAction->setIcon(ThemeIcons::actionFillSelection());
+    contentAwareFillAction = new QAction(this);
+    contentAwareFillAction->setIcon(ThemeIcons::actionFillSelection());
     strokeSelectionAction = new QAction(this);
+    strokeSelectionAction->setIcon(ThemeIcons::actionStrokeSelection());
     clearSelectionAction = new QAction(this);
+    clearSelectionAction->setIcon(ThemeIcons::actionClearSelection());
 
     // Selecionar Sujeito (IA): mesmo motor do recorte de fundo, mas o
     // resultado é uma seleção de píxeis em vez de descartar o fundo.
     selectSubjectAction = new QAction(this);
-    selectSubjectAction->setIcon(ThemeIcons::toolWand());
+    selectSubjectAction->setIcon(ThemeIcons::actionSparklesAi());
     selectSubjectAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+S")));
 
     modifyActions.clear();
     for (int i = 0; i < 5; ++i) {
-        modifyActions.append(new QAction(this));
+        auto* act = new QAction(this);
+        act->setIcon(ThemeIcons::actionModifySelection());
+        modifyActions.append(act);
     }
 
     // --- Ferramentas ---
@@ -379,9 +467,12 @@ void ActionManager::createActions(I18nService* i18n)
 
     // --- Filtros & IA ---
     removeBgAiAction = new QAction(this);
+    removeBgAiAction->setIcon(ThemeIcons::actionSparklesAi());
     removeBgAiQuickAction = new QAction(this);
+    removeBgAiQuickAction->setIcon(ThemeIcons::actionMagicQuick());
 
     mockupAction = new QAction(this);
+    mockupAction->setIcon(ThemeIcons::actionMockup());
     mockupAction->setEnabled(false);
 
     editInMiniPaintAction = new QAction(this);
@@ -390,35 +481,49 @@ void ActionManager::createActions(I18nService* i18n)
 
     filterActions.clear();
     for (int i = 0; i < 11; ++i) {
-        filterActions.append(new QAction(this));
+        auto* act = new QAction(this);
+        act->setIcon(ThemeIcons::actionEffectsFx());
+        filterActions.append(act);
     }
 
     // --- Filtros com parâmetros (Blur / Noise / Distort) ---
     blurGaussianAction = new QAction(this);
+    blurGaussianAction->setIcon(ThemeIcons::actionEffectsFx());
     blurMotionAction = new QAction(this);
+    blurMotionAction->setIcon(ThemeIcons::actionEffectsFx());
     noiseAddAction = new QAction(this);
+    noiseAddAction->setIcon(ThemeIcons::actionEffectsFx());
     distortTwirlAction = new QAction(this);
+    distortTwirlAction->setIcon(ThemeIcons::actionEffectsFx());
     distortPinchAction = new QAction(this);
+    distortPinchAction->setIcon(ThemeIcons::actionEffectsFx());
     distortRippleAction = new QAction(this);
+    distortRippleAction->setIcon(ThemeIcons::actionEffectsFx());
 
     // Ajustes (submenu Image ▸ Adjustments), na ordem de kAdjustmentTypes
     // do diálogo.
     adjustmentActions.clear();
     for (int i = 0; i < 11; ++i) {
-        adjustmentActions.append(new QAction(this));
+        auto* act = new QAction(this);
+        act->setIcon(ThemeIcons::actionAdjustments());
+        adjustmentActions.append(act);
     }
 
     // --- Janela & Ajuda ---
     settingsAction = new QAction(this);
+    settingsAction->setObjectName(QStringLiteral("ActionSettings"));
     settingsAction->setIcon(ThemeIcons::actionSettings());
     settingsAction->setShortcut(QKeySequence::Preferences);
 
     shortcutsAction = new QAction(this);
+    shortcutsAction->setIcon(ThemeIcons::actionKeyboard());
 
     commandPaletteAction = new QAction(this);
+    commandPaletteAction->setIcon(ThemeIcons::actionCommandPalette());
     commandPaletteAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+K")));
 
     quickTourAction = new QAction(this);
+    quickTourAction->setIcon(ThemeIcons::actionHelp());
 
     backgroundsAction = new QAction(this);
     backgroundsAction->setIcon(ThemeIcons::actionNewDocument());
@@ -427,12 +532,25 @@ void ActionManager::createActions(I18nService* i18n)
     backgroundsAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+B")));
 
     quickReferenceAction = new QAction(this);
+    quickReferenceAction->setIcon(ThemeIcons::actionHelp());
     quickReferenceAction->setShortcut(QKeySequence(QStringLiteral("F1")));
 
     layerCompsAction = new QAction(this);
+    layerCompsAction->setIcon(ThemeIcons::actionLayerComps());
+    documentCheckpointAction = new QAction(this);
+    documentCheckpointAction->setIcon(ThemeIcons::actionSave());
+    restoreCheckpointAction = new QAction(this);
+    restoreCheckpointAction->setIcon(ThemeIcons::actionUndo());
     webSlicesAction = new QAction(this);
+    webSlicesAction->setIcon(ThemeIcons::actionWebSlices());
+    simpleWorkspaceAction = new QAction(this);
+    simpleWorkspaceAction->setIcon(ThemeIcons::actionSettings());
+    accessibilityCheckAction = new QAction(this);
+    accessibilityCheckAction->setIcon(ThemeIcons::actionHelp());
     toggleAdvancedModeAction = new QAction(this);
+    toggleAdvancedModeAction->setIcon(ThemeIcons::actionSliders());
     refineEdgeAction = new QAction(this);
+    refineEdgeAction->setIcon(ThemeIcons::actionRefineEdge());
     toggleAdvancedModeAction->setCheckable(true);
 
     startScreenAction = new QAction(this);
@@ -461,6 +579,10 @@ void ActionManager::retranslate(I18nService* i18n)
     // --- Arquivo ---
     newAction->setText(i18n->t("common", "menu.file.new"));
     newAction->setToolTip(newAction->text() + QStringLiteral(" (Ctrl+N)"));
+    newFromClipboardAction->setText(i18n->t("common", "menu.file.newFromClipboard"));
+    newFromClipboardAction->setToolTip(newFromClipboardAction->text() + QStringLiteral(" (Ctrl+Shift+N)"));
+    duplicateDocumentAction->setText(i18n->t("common", "menu.file.duplicateDocument"));
+    duplicateDocumentAction->setToolTip(i18n->t("common", "menu.file.duplicateDocument.tooltip"));
 
     openAction->setText(i18n->t("common", "menu.file.open"));
     openAction->setToolTip(openAction->text() + QStringLiteral(" (Ctrl+O)"));
@@ -477,6 +599,10 @@ void ActionManager::retranslate(I18nService* i18n)
     exportAction->setToolTip(exportAction->text() + QStringLiteral(" (Ctrl+E)"));
     exportDocumentPngAction->setText(i18n->t("editor", "export.quickPng"));
     exportDocumentPngAction->setToolTip(i18n->t("editor", "export.quickPng.tooltip"));
+    if (exportSocialPackageAction) {
+        exportSocialPackageAction->setText(i18n->t("common", "menu.file.socialExport"));
+        exportSocialPackageAction->setToolTip(i18n->t("common", "menu.file.socialExport.tooltip"));
+    }
     quickExportLayerPngAction->setText(i18n->t("editor", "hints.layerQuickExport"));
     quickExportLayerPngAction->setToolTip(i18n->t("common", "panel.quickExportPng.tooltip"));
 
@@ -484,6 +610,21 @@ void ActionManager::retranslate(I18nService* i18n)
     batchAction->setToolTip(i18n->t("common", "menu.file.batch.tooltip"));
 
     quitAction->setText(i18n->t("common", "menu.file.quit"));
+    revealInFolderAction->setText(i18n->t("common", "menu.file.revealInFolder"));
+    revealInFolderAction->setToolTip(i18n->t("common", "menu.file.revealInFolder.tooltip"));
+    copyPathAction->setText(i18n->t("common", "menu.file.copyPath"));
+    copyPathAction->setToolTip(i18n->t("common", "menu.file.copyPath.tooltip"));
+    newTabAction->setText(i18n->t("common", "menu.window.newTab"));
+    newTabAction->setToolTip(newTabAction->text() + QStringLiteral(" (Ctrl+Shift+T)"));
+    openInNewTabAction->setText(i18n->t("common", "menu.window.openInNewTab"));
+    closeTabAction->setText(i18n->t("common", "menu.window.closeTab"));
+    closeTabAction->setToolTip(closeTabAction->text() + QStringLiteral(" (Ctrl+W)"));
+    nextTabAction->setText(i18n->t("common", "menu.window.nextTab"));
+    nextTabAction->setToolTip(nextTabAction->text() + QStringLiteral(" (Ctrl+PgDown)"));
+    previousTabAction->setText(i18n->t("common", "menu.window.previousTab"));
+    previousTabAction->setToolTip(previousTabAction->text() + QStringLiteral(" (Ctrl+PgUp)"));
+    closeOtherTabsAction->setText(i18n->t("common", "menu.window.closeOtherTabs"));
+    closeAllTabsAction->setText(i18n->t("common", "menu.window.closeAllTabs"));
 
     // --- Edição ---
     undoAction->setText(i18n->t("common", "menu.edit.undo"));
@@ -500,8 +641,14 @@ void ActionManager::retranslate(I18nService* i18n)
     pasteAction->setToolTip(pasteAction->text() + QStringLiteral(" (Ctrl+V)"));
     pasteIntoAction->setText(i18n->t("common", "menu.edit.pasteInto"));
     pasteIntoAction->setToolTip(pasteIntoAction->text() + QStringLiteral(" (Ctrl+Shift+V)"));
+    copyCanvasImageAction->setText(i18n->t("common", "menu.edit.copyImage"));
+    copyCanvasImageAction->setToolTip(copyCanvasImageAction->text() + QStringLiteral(" (Ctrl+Shift+C)"));
 
     fillSelectionAction->setText(i18n->t("common", "menu.edit.fill"));
+    if (contentAwareFillAction) {
+        contentAwareFillAction->setText(i18n->t("common", "menu.edit.contentAwareFill"));
+        contentAwareFillAction->setToolTip(i18n->t("common", "menu.edit.contentAwareFill.tooltip"));
+    }
     strokeSelectionAction->setText(i18n->t("common", "menu.edit.stroke"));
     clearSelectionAction->setText(i18n->t("common", "menu.edit.clear"));
     clearSelectionAction->setToolTip(i18n->t("common", "menu.edit.clear.tooltip"));
@@ -518,6 +665,8 @@ void ActionManager::retranslate(I18nService* i18n)
     const QString zFitText = i18n->t("common", "action.zoomFit");
     zoomFitAction->setText(zFitText);
     zoomFitAction->setToolTip(zFitText + QStringLiteral(" (Ctrl+0)"));
+    zoomToSelectionAction->setText(i18n->t("common", "action.zoomToSelection"));
+    zoomToSelectionAction->setToolTip(i18n->t("common", "action.zoomToSelection.tooltip"));
 
     toggleGridAction->setText(i18n->t("common", "menu.view.showGrid"));
     toggleGridAction->setToolTip(toggleGridAction->text() + QStringLiteral(" (Ctrl+')"));
@@ -553,7 +702,7 @@ void ActionManager::retranslate(I18nService* i18n)
 
     // --- Camadas: Criação ---
     addTextAction->setText(i18n->t("common", "menu.layer.addText"));
-    addTextAction->setToolTip(QStringLiteral("%1 (T)").arg(addTextAction->text()));
+    addTextAction->setToolTip(QStringLiteral("%1 (Ctrl+T)").arg(addTextAction->text()));
 
     addFillLayerAction->setText(i18n->t("editor", "layer.newFillLayer"));
     addAdjustmentLayerAction->setText(i18n->t("editor", "layer.newAdjustmentLayer"));
@@ -585,6 +734,8 @@ void ActionManager::retranslate(I18nService* i18n)
     alignCenterYAction->setText(i18n->t("common", "menu.layer.align.centerY"));
     alignBottomAction->setText(i18n->t("common", "menu.layer.align.bottom"));
     alignCenterBothAction->setText(i18n->t("common", "menu.layer.align.centerBoth"));
+    centerOnCanvasAction->setText(i18n->t("common", "action.centerOnCanvas"));
+    centerOnCanvasAction->setToolTip(i18n->t("common", "action.centerOnCanvas.tooltip"));
     distributeHAction->setText(i18n->t("common", "menu.layer.distribute.horizontal"));
     distributeVAction->setText(i18n->t("common", "menu.layer.distribute.vertical"));
 
@@ -604,6 +755,7 @@ void ActionManager::retranslate(I18nService* i18n)
 
     imageSizeAction->setText(i18n->t("common", "menu.image.imageSize"));
     canvasSizeAction->setText(i18n->t("common", "menu.image.canvasSize"));
+    trimCanvasAction->setText(i18n->t("common", "menu.image.trimCanvas"));
     rotateCanvasCwAction->setText(i18n->t("common", "menu.image.rotateCw"));
     rotateCanvasCcwAction->setText(i18n->t("common", "menu.image.rotateCcw"));
     rotateCanvas180Action->setText(i18n->t("common", "menu.image.rotate180"));
@@ -716,6 +868,22 @@ void ActionManager::retranslate(I18nService* i18n)
     quickReferenceAction->setText(i18n->t("editor", "quickRef.menu"));
     quickReferenceAction->setToolTip(i18n->t("editor", "quickRef.menuTooltip"));
     layerCompsAction->setText(i18n->t("editor", "comps.menuOpen"));
+    if (documentCheckpointAction) {
+        documentCheckpointAction->setText(i18n->t("common", "menu.layer.documentCheckpoint"));
+        documentCheckpointAction->setToolTip(i18n->t("common", "menu.layer.documentCheckpoint.tooltip"));
+    }
+    if (restoreCheckpointAction) {
+        restoreCheckpointAction->setText(i18n->t("common", "menu.layer.restoreCheckpoint"));
+        restoreCheckpointAction->setToolTip(i18n->t("common", "menu.layer.restoreCheckpoint.tooltip"));
+    }
+    if (simpleWorkspaceAction) {
+        simpleWorkspaceAction->setText(i18n->t("common", "menu.view.simpleWorkspace"));
+        simpleWorkspaceAction->setToolTip(i18n->t("common", "menu.view.simpleWorkspace.tooltip"));
+    }
+    if (accessibilityCheckAction) {
+        accessibilityCheckAction->setText(i18n->t("common", "menu.view.accessibilityCheck"));
+        accessibilityCheckAction->setToolTip(i18n->t("common", "menu.view.accessibilityCheck.tooltip"));
+    }
     toggleAdvancedModeAction->setText(i18n->t("editor", "advancedMode.menu"));
     refineEdgeAction->setText(i18n->t("editor", "refineEdge.menuOpen"));
     toggleAdvancedModeAction->setToolTip(i18n->t("editor", "advancedMode.tip"));
@@ -747,57 +915,56 @@ void ActionManager::selectToolByName(const QString& name)
         target->trigger();
 }
 
+QString ActionManager::actionText(const QString& actionId) const
+{
+    QAction* action = m_shortcutActions.value(actionId, nullptr);
+    if (action && !action->text().isEmpty())
+        return action->text();
+    return actionId;
+}
+
 QMap<QString, QKeySequence> ActionManager::getAllShortcuts() const
 {
     QMap<QString, QKeySequence> shortcuts;
 
-    for (QAction* action : m_shortcutActions) {
-        if (action && !action->text().isEmpty())
-            shortcuts.insert(action->text(), action->shortcut());
+    for (auto it = m_shortcutActions.cbegin(); it != m_shortcutActions.cend(); ++it) {
+        if (it.value())
+            shortcuts.insert(it.key(), it.value()->shortcut());
     }
 
     return shortcuts;
 }
 
-bool ActionManager::setShortcut(const QString& actionName, const QKeySequence& key)
+bool ActionManager::setShortcut(const QString& actionId, const QKeySequence& key)
 {
-    for (auto it = m_shortcutActions.cbegin(); it != m_shortcutActions.cend(); ++it) {
-        QAction* action = it.value();
-        if (action && action->text() == actionName) {
-            action->setShortcut(key);
-            persistShortcut(it.key(), key);
-            return true;
-        }
-    }
-    return false;
+    QAction* action = m_shortcutActions.value(actionId, nullptr);
+    if (!action)
+        return false;
+    action->setShortcut(key);
+    persistShortcut(actionId, key);
+    return true;
 }
 
-QKeySequence ActionManager::getShortcut(const QString& actionName) const
+QKeySequence ActionManager::getShortcut(const QString& actionId) const
 {
-    auto shortcuts = getAllShortcuts();
-    return shortcuts.value(actionName, QKeySequence());
+    QAction* action = m_shortcutActions.value(actionId, nullptr);
+    return action ? action->shortcut() : QKeySequence();
 }
 
-QKeySequence ActionManager::defaultShortcut(const QString& actionName) const
+QKeySequence ActionManager::defaultShortcut(const QString& actionId) const
 {
-    for (auto it = m_shortcutActions.cbegin(); it != m_shortcutActions.cend(); ++it) {
-        if (it.value() && it.value()->text() == actionName)
-            return m_defaultShortcuts.value(it.key());
-    }
-    return {};
+    return m_defaultShortcuts.value(actionId);
 }
 
-bool ActionManager::resetShortcut(const QString& actionName)
+bool ActionManager::resetShortcut(const QString& actionId)
 {
-    for (auto it = m_shortcutActions.cbegin(); it != m_shortcutActions.cend(); ++it) {
-        if (it.value() && it.value()->text() == actionName) {
-            const QKeySequence shortcut = m_defaultShortcuts.value(it.key());
-            it.value()->setShortcut(shortcut);
-            persistShortcut(it.key(), shortcut);
-            return true;
-        }
-    }
-    return false;
+    QAction* action = m_shortcutActions.value(actionId, nullptr);
+    if (!action)
+        return false;
+    const QKeySequence shortcut = m_defaultShortcuts.value(actionId);
+    action->setShortcut(shortcut);
+    persistShortcut(actionId, shortcut);
+    return true;
 }
 
 void ActionManager::resetAllShortcuts()
@@ -821,14 +988,15 @@ void ActionManager::registerShortcutActions()
         if (action)
             m_shortcutActions.insert(QLatin1String(id), action);
     };
-    add("file.new", newAction); add("file.open", openAction); add("file.save", saveAction);
+    add("file.new", newAction); add("file.newFromClipboard", newFromClipboardAction); add("file.duplicateDocument", duplicateDocumentAction); add("file.open", openAction); add("file.save", saveAction);
     add("file.saveAs", saveAsAction); add("file.import", importAction); add("file.export", exportAction);
-    add("file.batch", batchAction); add("file.exportPng", exportDocumentPngAction); add("file.quit", quitAction);
+    add("file.batch", batchAction); add("file.exportPng", exportDocumentPngAction); add("file.exportSocialPackage", exportSocialPackageAction); add("file.revealInFolder", revealInFolderAction); add("file.copyPath", copyPathAction); add("file.quit", quitAction);
     add("layer.quickExportPng", quickExportLayerPngAction);
     add("edit.undo", undoAction); add("edit.redo", redoAction);
     add("edit.copy", copyAction); add("edit.cut", cutAction);
     add("edit.paste", pasteAction); add("edit.pasteInto", pasteIntoAction);
-    add("view.zoomIn", zoomInAction); add("view.zoomOut", zoomOutAction); add("view.zoomFit", zoomFitAction);
+    add("edit.copyImage", copyCanvasImageAction);
+    add("view.zoomIn", zoomInAction); add("view.zoomOut", zoomOutAction); add("view.zoomFit", zoomFitAction); add("view.zoomToSelection", zoomToSelectionAction);
     add("view.grid", toggleGridAction); add("view.snap", toggleSnapAction); add("view.history", toggleHistoryAction);
     add("view.rulers", toggleRulersAction); add("view.guides", toggleGuidesAction);
     add("view.newGuide", newGuideAction); add("view.clearGuides", clearGuidesAction);
@@ -843,7 +1011,7 @@ void ActionManager::registerShortcutActions()
     add("shape.star", addStarAction); add("shape.badge", addBadgeAction); add("shape.speechBubble", addSpeechBubbleAction);
     add("shape.heart", addHeartAction); add("align.left", alignLeftAction); add("align.centerX", alignCenterXAction);
     add("align.right", alignRightAction); add("align.top", alignTopAction); add("align.centerY", alignCenterYAction);
-    add("align.bottom", alignBottomAction); add("align.centerBoth", alignCenterBothAction);
+    add("align.bottom", alignBottomAction); add("align.centerBoth", alignCenterBothAction); add("layer.centerOnCanvas", centerOnCanvasAction);
     add("align.distributeH", distributeHAction); add("align.distributeV", distributeVAction);
     add("layer.group", groupAction); add("layer.ungroup", ungroupAction); add("layer.mergeSelected", mergeSelectedAction);
     add("layer.mergeDown", mergeDownAction); add("layer.mergeVisible", mergeVisibleAction);
@@ -852,6 +1020,7 @@ void ActionManager::registerShortcutActions()
     add("transform.flipH", flipHAction); add("transform.flipV", flipVAction); add("transform.rotateLeft", rotateLeftAction);
     add("transform.rotateRight", rotateRightAction);
     add("image.imageSize", imageSizeAction); add("image.canvasSize", canvasSizeAction);
+    add("image.trimCanvas", trimCanvasAction);
     add("image.rotateCanvasCw", rotateCanvasCwAction);
     add("image.rotateCanvasCcw", rotateCanvasCcwAction); add("image.rotateCanvas180", rotateCanvas180Action);
     add("layer.delete", deleteAction); add("layer.lock", lockLayerAction);
@@ -859,7 +1028,7 @@ void ActionManager::registerShortcutActions()
     add("select.all", selectAllAction); add("select.none", deselectAction); add("select.invert", invertSelectionAction);
     add("select.reselect", reselectAction); add("select.transform", transformSelectionAction);
     add("select.saveSelection", saveSelectionAction);
-    add("edit.fill", fillSelectionAction); add("edit.stroke", strokeSelectionAction); add("edit.clear", clearSelectionAction);
+    add("edit.fill", fillSelectionAction); add("edit.contentAwareFill", contentAwareFillAction); add("edit.stroke", strokeSelectionAction); add("edit.clear", clearSelectionAction);
     add("select.operations", selectionOpsAction); add("select.colorRange", colorRangeAction);
     add("select.subjectAi", selectSubjectAction);
     add("tool.select", toolSelectAction); add("tool.marquee", toolMarqueeAction); add("tool.crop", toolCropAction);
@@ -917,9 +1086,12 @@ void ActionManager::registerShortcutActions()
     add("view.safeNone", safeNoneAction); add("view.safeYouTube", safeYouTubeAction);
     add("view.safeInstagram", safeInstagramAction); add("view.safeTikTok", safeTikTokAction);
     add("window.workspaceLayout", workspaceLayoutAction);
+    add("window.newTab", newTabAction); add("window.openInNewTab", openInNewTabAction);
+    add("window.closeTab", closeTabAction); add("window.nextTab", nextTabAction); add("window.previousTab", previousTabAction); add("window.closeOtherTabs", closeOtherTabsAction); add("window.closeAllTabs", closeAllTabsAction);
     add("layer.layerComps", layerCompsAction);
+    add("layer.documentCheckpoint", documentCheckpointAction); add("layer.restoreCheckpoint", restoreCheckpointAction);
     add("layer.webSlices", webSlicesAction);
-    add("window.advancedMode", toggleAdvancedModeAction);
+    add("view.simpleWorkspace", simpleWorkspaceAction); add("view.accessibilityCheck", accessibilityCheckAction); add("window.advancedMode", toggleAdvancedModeAction);
     add("select.refineEdge", refineEdgeAction);
     add("help.sampleProjects", sampleProjectsAction);
 }
@@ -951,6 +1123,177 @@ void ActionManager::loadCustomShortcuts()
         }
     }
     settings.endGroup();
+}
+
+void ActionManager::refreshIcons()
+{
+    auto setIf = [](QAction* act, const QIcon& icon) {
+        if (act)
+            act->setIcon(icon);
+    };
+
+    // Arquivo & Abas
+    setIf(newAction, ThemeIcons::actionNewDocument());
+    setIf(newFromClipboardAction, ThemeIcons::actionNewDocument());
+    setIf(duplicateDocumentAction, ThemeIcons::actionNewDocument());
+    setIf(openAction, ThemeIcons::actionOpenFolder());
+    setIf(saveAction, ThemeIcons::actionSave());
+    setIf(saveAsAction, ThemeIcons::actionSaveAs());
+    setIf(importAction, ThemeIcons::actionImport());
+    setIf(exportAction, ThemeIcons::actionExport());
+    setIf(exportDocumentPngAction, ThemeIcons::actionExport());
+    setIf(exportSocialPackageAction, ThemeIcons::actionExport());
+    setIf(quickExportLayerPngAction, ThemeIcons::actionExport());
+    setIf(batchAction, ThemeIcons::actionBatch());
+    setIf(workspaceLayoutAction, ThemeIcons::actionSettings());
+    setIf(newTabAction, ThemeIcons::actionNewDocument());
+    setIf(openInNewTabAction, ThemeIcons::actionOpenFolder());
+    setIf(closeTabAction, ThemeIcons::actionQuit());
+    setIf(quitAction, ThemeIcons::actionQuit());
+    setIf(revealInFolderAction, ThemeIcons::actionOpenFolder());
+    setIf(copyPathAction, ThemeIcons::actionOpenFolder());
+
+    // Edição & Visualização
+    setIf(undoAction, ThemeIcons::actionUndo());
+    setIf(redoAction, ThemeIcons::actionRedo());
+    setIf(copyAction, ThemeIcons::actionCopy());
+    setIf(cutAction, ThemeIcons::actionCut());
+    setIf(pasteAction, ThemeIcons::actionPaste());
+    setIf(pasteIntoAction, ThemeIcons::actionPasteInto());
+    setIf(copyCanvasImageAction, ThemeIcons::actionCopy());
+    setIf(zoomInAction, ThemeIcons::actionZoomIn());
+    setIf(zoomOutAction, ThemeIcons::actionZoomOut());
+    setIf(zoomFitAction, ThemeIcons::actionZoomFit());
+    setIf(zoomToSelectionAction, ThemeIcons::actionZoomFit());
+    setIf(toggleGridAction, ThemeIcons::actionGrid());
+    setIf(toggleSnapAction, ThemeIcons::actionSnap());
+    setIf(toggleHistoryAction, ThemeIcons::actionHistory());
+    setIf(toggleRulersAction, ThemeIcons::actionRulers());
+    setIf(toggleGuidesAction, ThemeIcons::actionGuides());
+    setIf(newGuideAction, ThemeIcons::actionGuides());
+    setIf(clearGuidesAction, ThemeIcons::actionGuides());
+    setIf(toggleNavigatorAction, ThemeIcons::actionNavigator());
+    setIf(toggleSwatchesAction, ThemeIcons::actionSwatches());
+    setIf(toggleLayersDockAction, ThemeIcons::actionLayers());
+    setIf(toggleTextDockAction, ThemeIcons::actionInspector());
+    setIf(toggleShapeDockAction, ThemeIcons::actionInspector());
+    setIf(toggleImageDockAction, ThemeIcons::actionInspector());
+    setIf(safeYouTubeAction, ThemeIcons::actionSafeZones());
+    setIf(safeInstagramAction, ThemeIcons::actionSafeZones());
+    setIf(safeTikTokAction, ThemeIcons::actionSafeZones());
+
+    // Camadas & Formas
+    setIf(addTextAction, ThemeIcons::toolText());
+    setIf(addFillLayerAction, ThemeIcons::toolGradient());
+    setIf(addAdjustmentLayerAction, ThemeIcons::actionAdjustments());
+    setIf(addRectAction, ThemeIcons::toolShape());
+    setIf(addRoundedRectAction, ThemeIcons::toolShape());
+    setIf(addEllipseAction, ThemeIcons::toolShape());
+    setIf(addLineAction, ThemeIcons::toolShape());
+    setIf(addArrowRightAction, ThemeIcons::toolShape());
+    setIf(addArrowCurvedAction, ThemeIcons::toolShape());
+    setIf(addStarAction, ThemeIcons::toolShape());
+    setIf(addBadgeAction, ThemeIcons::toolShape());
+    setIf(addSpeechBubbleAction, ThemeIcons::toolShape());
+    setIf(addHeartAction, ThemeIcons::toolShape());
+    for (QAction* act : addNewShapeActions)
+        setIf(act, ThemeIcons::toolShape());
+
+    // Alinhamento & Distribuição
+    setIf(alignLeftAction, ThemeIcons::actionAlignLeft());
+    setIf(alignCenterXAction, ThemeIcons::actionAlignCenter());
+    setIf(alignRightAction, ThemeIcons::actionAlignRight());
+    setIf(alignTopAction, ThemeIcons::actionAlignTop());
+    setIf(alignCenterYAction, ThemeIcons::actionAlignMiddle());
+    setIf(alignBottomAction, ThemeIcons::actionAlignBottom());
+    setIf(alignCenterBothAction, ThemeIcons::actionAlignCenter());
+    setIf(centerOnCanvasAction, ThemeIcons::actionAlignCenter());
+    setIf(distributeHAction, ThemeIcons::actionDistributeH());
+    setIf(distributeVAction, ThemeIcons::actionDistributeV());
+
+    // Estrutura & Transformação
+    setIf(groupAction, ThemeIcons::layerTypeGroup());
+    setIf(ungroupAction, ThemeIcons::layerTypeGroup());
+    setIf(mergeSelectedAction, ThemeIcons::actionMergeLayers());
+    setIf(mergeDownAction, ThemeIcons::actionMergeLayers());
+    setIf(mergeVisibleAction, ThemeIcons::actionMergeLayers());
+    setIf(flattenAction, ThemeIcons::actionFlatten());
+    setIf(duplicateLayerAction, ThemeIcons::actionDuplicate());
+    setIf(rasterizeLayerAction, ThemeIcons::layerTypeImage());
+    setIf(flipHAction, ThemeIcons::actionFlipH());
+    setIf(flipVAction, ThemeIcons::actionFlipV());
+    setIf(rotateLeftAction, ThemeIcons::actionRotateLeft());
+    setIf(rotateRightAction, ThemeIcons::actionRotateRight());
+    setIf(imageSizeAction, ThemeIcons::actionImageSize());
+    setIf(canvasSizeAction, ThemeIcons::actionCanvasSize());
+    setIf(trimCanvasAction, ThemeIcons::actionTrim());
+    setIf(deleteAction, ThemeIcons::actionDelete());
+    setIf(createClippingMaskAction, ThemeIcons::iconClipMask());
+    setIf(releaseClippingMaskAction, ThemeIcons::iconClipMask());
+
+    // Seleção & Ferramentas
+    setIf(selectAllAction, ThemeIcons::actionSelectAll());
+    setIf(deselectAction, ThemeIcons::actionDeselect());
+    setIf(invertSelectionAction, ThemeIcons::actionInvertSelection());
+    setIf(reselectAction, ThemeIcons::actionSelectAll());
+    setIf(transformSelectionAction, ThemeIcons::actionModifySelection());
+    setIf(saveSelectionAction, ThemeIcons::actionSave());
+    setIf(selectionOpsAction, ThemeIcons::actionModifySelection());
+    setIf(colorRangeAction, ThemeIcons::actionColorRange());
+    setIf(fillSelectionAction, ThemeIcons::actionFillSelection());
+    setIf(contentAwareFillAction, ThemeIcons::actionFillSelection());
+    setIf(strokeSelectionAction, ThemeIcons::actionStrokeSelection());
+    setIf(clearSelectionAction, ThemeIcons::actionClearSelection());
+    setIf(refineEdgeAction, ThemeIcons::actionRefineEdge());
+    for (QAction* act : modifyActions)
+        setIf(act, ThemeIcons::actionModifySelection());
+    setIf(selectSubjectAction, ThemeIcons::actionSparklesAi());
+    setIf(removeBgAiAction, ThemeIcons::actionSparklesAi());
+    setIf(removeBgAiQuickAction, ThemeIcons::actionMagicQuick());
+    setIf(mockupAction, ThemeIcons::actionMockup());
+    for (QAction* act : filterActions)
+        setIf(act, ThemeIcons::actionEffectsFx());
+    setIf(blurGaussianAction, ThemeIcons::actionEffectsFx());
+    setIf(blurMotionAction, ThemeIcons::actionEffectsFx());
+    setIf(noiseAddAction, ThemeIcons::actionEffectsFx());
+    setIf(distortTwirlAction, ThemeIcons::actionEffectsFx());
+    setIf(distortPinchAction, ThemeIcons::actionEffectsFx());
+    setIf(distortRippleAction, ThemeIcons::actionEffectsFx());
+    for (QAction* act : adjustmentActions)
+        setIf(act, ThemeIcons::actionAdjustments());
+    setIf(toolSelectAction, ThemeIcons::toolSelect());
+    setIf(toolMarqueeAction, ThemeIcons::toolMarquee());
+    setIf(toolScissorsAction, ThemeIcons::toolScissors());
+    setIf(toolWandAction, ThemeIcons::toolWand());
+    setIf(toolCropAction, ThemeIcons::toolCrop());
+    setIf(toolPaintAction, ThemeIcons::toolPaint());
+    setIf(toolGradientAction, ThemeIcons::toolGradient());
+    setIf(toolFloodAction, ThemeIcons::toolFlood());
+    setIf(toolCloneAction, ThemeIcons::toolClone());
+    setIf(toolRetouchAction, ThemeIcons::toolRetouch());
+    setIf(toolHealingAction, ThemeIcons::toolHealing());
+    setIf(toolEyedropperAction, ThemeIcons::toolEyedropper());
+    setIf(toolPenAction, ThemeIcons::toolPen());
+    setIf(toolVectorNodesAction, ThemeIcons::toolVectorNodes());
+    setIf(editInMiniPaintAction, ThemeIcons::actionExport());
+
+    // Sistema & Ajuda
+    setIf(settingsAction, ThemeIcons::actionSettings());
+    setIf(shortcutsAction, ThemeIcons::actionKeyboard());
+    setIf(commandPaletteAction, ThemeIcons::actionCommandPalette());
+    setIf(quickTourAction, ThemeIcons::actionHelp());
+    setIf(quickReferenceAction, ThemeIcons::actionHelp());
+    setIf(layerCompsAction, ThemeIcons::actionLayerComps());
+    setIf(documentCheckpointAction, ThemeIcons::actionSave());
+    setIf(restoreCheckpointAction, ThemeIcons::actionUndo());
+    setIf(webSlicesAction, ThemeIcons::actionWebSlices());
+    setIf(simpleWorkspaceAction, ThemeIcons::actionSettings());
+    setIf(accessibilityCheckAction, ThemeIcons::actionHelp());
+    setIf(toggleAdvancedModeAction, ThemeIcons::actionSliders());
+    setIf(backgroundsAction, ThemeIcons::actionNewDocument());
+    setIf(startScreenAction, ThemeIcons::actionNewDocument());
+    setIf(sampleProjectsAction, ThemeIcons::actionOpenFolder());
+    setIf(aboutAction, ThemeIcons::actionAbout());
 }
 
 void ActionManager::persistShortcut(const QString& id, const QKeySequence& key) const

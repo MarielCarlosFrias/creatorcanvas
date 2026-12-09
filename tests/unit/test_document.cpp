@@ -617,6 +617,122 @@ private slots:
         const QImage loadedThumb = cc::loadProjectThumbnail(savePath);
         QVERIFY(!loadedThumb.isNull());
     }
+
+    void documentCheckpointRoundTripsCompleteStateAndAssets()
+    {
+        Document doc(16, 12, 123);
+        QImage pixels(4, 4, QImage::Format_ARGB32);
+        pixels.fill(Qt::red);
+        const LayerId assetId = doc.assets().addImage(pixels);
+        QVERIFY(!assetId.isNull());
+
+        auto image = std::make_unique<ImageLayer>();
+        image->name = QStringLiteral("Photo");
+        image->assetId = assetId;
+        image->naturalWidth = 4;
+        image->naturalHeight = 4;
+        image->alphaMask = QImage(4, 4, QImage::Format_Alpha8);
+        image->alphaMask.fill(255);
+        const LayerId imageId = image->id();
+        QVERIFY(doc.addLayer(std::move(image)));
+
+        doc.setIccProfile(QByteArray("checkpoint-icc"));
+        doc.setCanvasSize(32, 24); // checkpoint created after this state
+        QImage selection(doc.width(), doc.height(), QImage::Format_Alpha8);
+        selection.fill(255);
+        doc.setPixelSelection(selection, SelectionSpace::Document);
+        doc.addGuide(Guide{true, 7.0});
+        const QUuid savedSelection = doc.restoreSavedSelection(
+            QUuid::createUuid(), QStringLiteral("Saved"), selection, SelectionSpace::Document);
+        QVERIFY(!savedSelection.isNull());
+
+        LayerComp comp;
+        comp.name = QStringLiteral("Before");
+        comp.states.push_back(CompLayerState{imageId, false, QPointF(3, 4), 0.5f, BlendMode::Screen});
+        doc.addLayerComp(comp);
+        WebSlice slice;
+        slice.name = QStringLiteral("Slice");
+        slice.rect = QRectF(1, 2, 3, 4);
+        doc.addWebSlice(slice);
+
+        const QUuid checkpoint = doc.createDocumentVersion(QStringLiteral("Complete"));
+        QVERIFY(!checkpoint.isNull());
+        QCOMPARE(doc.documentVersions().size(), std::size_t(1));
+
+        QVERIFY(doc.removeLayer(imageId));
+        doc.clearGuides();
+        doc.clearSavedSelections();
+        doc.clearWebSlices();
+
+        QVERIFY(doc.setCanvasSize(8, 8));
+        doc.setIccProfile(QByteArray());
+        doc.setPixelSelection(QImage());
+        QVERIFY(!doc.documentVersions().empty());
+
+        QVERIFY(doc.restoreDocumentVersion(checkpoint));
+        QCOMPARE(doc.width(), 32);
+        QCOMPARE(doc.height(), 24);
+        QCOMPARE(doc.dpi(), 123);
+        QCOMPARE(doc.iccProfile(), QByteArray("checkpoint-icc"));
+        QVERIFY(doc.findLayer(imageId) != nullptr);
+        QVERIFY(doc.assets().find(assetId) != nullptr);
+        QVERIFY(!doc.pixelSelection().isNull());
+        QVERIFY(!doc.guides().empty());
+        QVERIFY(!doc.savedSelections().empty());
+        QVERIFY(!doc.layerComps().empty());
+        QVERIFY(!doc.webSlices().empty());
+        QVERIFY(!doc.documentVersions().empty());   // checkpoints preserved
+    }
+
+
+    void documentCheckpointPersistsAcrossProjectRoundTrip()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Document doc(16, 16);
+        auto text = makeText(QStringLiteral("Checkpointed"));
+        QVERIFY(doc.addLayer(std::move(text)));
+        doc.addGuide(Guide{false, 5.0});
+        const QUuid checkpoint = doc.createDocumentVersion(QStringLiteral("Persistent"));
+        QVERIFY(!checkpoint.isNull());
+
+        // Change after checkpoint, but persist checkpoint inside project.
+        doc.clearGuides();
+        const QString path = dir.filePath(QStringLiteral("checkpoint.creatorcanvas"));
+        QString error;
+        QVERIFY(saveDocument(doc, path, &error));
+        auto loaded = loadDocument(path, &error);
+        QVERIFY(loaded != nullptr);
+        QCOMPARE(loaded->documentVersions().size(), std::size_t(1));
+        QCOMPARE(loaded->documentVersions().front().name, QStringLiteral("Persistent"));
+        QVERIFY(!loaded->documentVersions().front().snapshot.isEmpty());
+        QVERIFY(loaded->restoreDocumentVersion(checkpoint));
+        QVERIFY(!loaded->guides().empty());
+    }
+
+
+    void checkpointSnapshotCanRecoverAssetsPurgedFromCurrentDocument()
+    {
+        Document doc(8, 8);
+        QImage pixels(2, 2, QImage::Format_ARGB32);
+        pixels.fill(Qt::blue);
+        const LayerId assetId = doc.assets().addImage(pixels);
+        auto image = std::make_unique<ImageLayer>();
+        image->assetId = assetId;
+        image->naturalWidth = 2;
+        image->naturalHeight = 2;
+        const LayerId layerId = image->id();
+        QVERIFY(doc.addLayer(std::move(image)));
+        const QUuid checkpoint = doc.createDocumentVersion(QStringLiteral("With image"));
+        QVERIFY(!checkpoint.isNull());
+        QVERIFY(doc.removeLayer(layerId));
+        QVERIFY(doc.purgeUnreferencedAssets() > 0);
+        QVERIFY(doc.assets().find(assetId) == nullptr);
+        QVERIFY(doc.restoreDocumentVersion(checkpoint));
+        QVERIFY(doc.findLayer(layerId) != nullptr);
+        QVERIFY(doc.assets().find(assetId) != nullptr);
+    }
+
 };
 
 QTEST_GUILESS_MAIN(TestDocument)

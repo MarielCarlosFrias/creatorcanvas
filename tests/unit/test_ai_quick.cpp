@@ -1,8 +1,11 @@
 #include <QTest>
 #include <QSignalSpy>
+#include <QAction>
 #include <QImage>
+#include <QMenu>
 #include <QPainter>
 #include <QPointer>
+#include <QToolButton>
 #include <atomic>
 #include <memory>
 
@@ -23,6 +26,7 @@ private slots:
     void testCanvasViewDestructionDuringQuickAi();
     void testCanvasViewConsecutiveCalls();
     void testResultAppliedOnlyToTargetLayer();
+    void testDialogResetActionReachesMaskCanvas();
 };
 
 void TestAiQuick::testRemoverCancellationPreSet()
@@ -193,6 +197,29 @@ void TestAiQuick::testResultAppliedOnlyToTargetLayer()
         QVERIFY(!mask.isNull());
         QCOMPARE(mask.size(), QSize(16, 16));
     }
+
+void TestAiQuick::testDialogResetActionReachesMaskCanvas()
+{
+    QImage src(16, 16, QImage::Format_ARGB32);
+    src.fill(qRgba(200, 30, 30, 255));
+
+    AiBackgroundDialog dialog(src, nullptr, nullptr, /*autoRunInference=*/false);
+    auto* canvas = dialog.findChild<MaskEditCanvas*>();
+    QVERIFY(canvas);
+
+    QSignalSpy doneSpy(canvas, &MaskEditCanvas::editingDone);
+    QAction* resetAction = nullptr;
+    const auto menus = dialog.findChildren<QMenu*>();
+    for (QMenu* menu : menus) {
+        for (QAction* action : menu->actions()) {
+            if (action->text().contains(QStringLiteral("Reset"), Qt::CaseInsensitive))
+                resetAction = action;
+        }
+    }
+    QVERIFY(resetAction);
+    resetAction->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(doneSpy.count(), 1, 1000);
+}
 
 QTEST_MAIN(TestAiQuick)
 #include "test_ai_quick.moc"

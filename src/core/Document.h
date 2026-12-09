@@ -228,7 +228,7 @@ public:
     /// Retorna o id da versão criada.
     QUuid createDocumentVersion(const QString& name, const QString& description = QString());
 
-    /// Lista todas as versões salvas (mais recente primeiro).
+    /// Lista todas as versões salvas (ordem de criação; a mais antiga primeiro).
     std::vector<DocumentVersion> documentVersions() const;
 
     /// Restaura o documento para a versão com o id dado.
@@ -240,6 +240,9 @@ public:
 
     /// Limpa todas as versões.
     void clearDocumentVersions();
+    /// Restaura checkpoints persistidos; snapshots continuam payloads
+    /// `.creatorcanvas` canónicos, não QDataStream legacy.
+    void replaceDocumentVersions(std::vector<DocumentVersion> versions);
 
 signals:
     void structureChanged();
@@ -250,6 +253,8 @@ private:
     Layer* findRecursive(GroupLayer* group, const LayerId& id) const;
     GroupLayer* findParentRecursive(GroupLayer* group, const LayerId& id) const;
     std::unique_ptr<Layer> detachLayer(const LayerId& id);
+    static std::unique_ptr<Layer> cloneLayerWithIds(const Layer& src);
+    void normalizeClippedChildren(GroupLayer* group);
     SelectionSpace inferredSelectionSpace(const QImage& mask) const;
     void bumpRevision() { ++m_revision; }
 

@@ -78,7 +78,8 @@ void ShortcutDialog::populateActions()
     for (auto it = m_originalShortcuts.cbegin(); it != m_originalShortcuts.cend(); ++it) {
         const int row = m_table->rowCount();
         m_table->insertRow(row);
-        auto* actionItem = new QTableWidgetItem(it.key());
+        const QString displayLabel = m_actionManager->actionText(it.key());
+        auto* actionItem = new QTableWidgetItem(displayLabel);
         actionItem->setData(Qt::UserRole, it.key());
         actionItem->setFlags(actionItem->flags() & ~Qt::ItemIsEditable);
         m_table->setItem(row, 0, actionItem);
@@ -103,14 +104,15 @@ void ShortcutDialog::editShortcut(int row)
 {
     if (row < 0 || row >= m_table->rowCount())
         return;
-    const QString actionName = m_table->item(row, 0)->data(Qt::UserRole).toString();
+    const QString actionId = m_table->item(row, 0)->data(Qt::UserRole).toString();
+    const QString actionLabel = m_actionManager ? m_actionManager->actionText(actionId) : actionId;
     const QKeySequence current = m_changedShortcuts.value(
-        actionName, m_originalShortcuts.value(actionName));
+        actionId, m_originalShortcuts.value(actionId));
 
     QDialog editor(this);
     editor.setWindowTitle(tr("Definir atalho"));
     auto* layout = new QVBoxLayout(&editor);
-    layout->addWidget(new QLabel(tr("Pressione a combinação para %1.").arg(actionName), &editor));
+    layout->addWidget(new QLabel(tr("Pressione a combinação para %1.").arg(actionLabel), &editor));
     auto* keyEdit = new QKeySequenceEdit(current, &editor);
     layout->addWidget(keyEdit);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
@@ -123,19 +125,22 @@ void ShortcutDialog::editShortcut(int row)
 
     const QKeySequence replacement = keyEdit->keySequence();
     if (!replacement.isEmpty()) {
-        const auto effectiveShortcut = [this](const QString& name) {
-            return m_changedShortcuts.value(name, m_originalShortcuts.value(name));
+        const auto effectiveShortcut = [this](const QString& id) {
+            return m_changedShortcuts.value(id, m_originalShortcuts.value(id));
         };
         for (auto it = m_originalShortcuts.cbegin(); it != m_originalShortcuts.cend(); ++it) {
-            if (it.key() != actionName && effectiveShortcut(it.key()) == replacement) {
+            if (it.key() != actionId && effectiveShortcut(it.key()) == replacement) {
+                const QString conflictLabel = m_actionManager
+                    ? m_actionManager->actionText(it.key())
+                    : it.key();
                 QMessageBox::warning(this, tr("Atalho em uso"),
                                      tr("%1 já usa %2.")
-                                         .arg(it.key(), replacement.toString(QKeySequence::NativeText)));
+                                         .arg(conflictLabel, replacement.toString(QKeySequence::NativeText)));
                 return;
             }
         }
     }
-    m_changedShortcuts[actionName] = replacement;
+    m_changedShortcuts[actionId] = replacement;
     populateActions();
 }
 

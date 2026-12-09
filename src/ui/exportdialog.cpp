@@ -242,6 +242,7 @@ void ExportDialog::buildUi()
         auto* row = new QHBoxLayout;
         labelOut = new QLabel(outputCard);
         labelOut->setStyleSheet(fieldLabelStyle);
+        labelOut->setBuddy(control);
         row->addWidget(labelOut);
         row->addStretch();
         row->addWidget(control);
@@ -256,8 +257,8 @@ void ExportDialog::buildUi()
     m_format->addItem(QStringLiteral("WebP"), QStringLiteral("webp"));
     // Ambos podem conter vectores e imagens; não prometer PDF/SVG 100%
     // vectoriais quando efeitos/composição ou bitmaps exigem raster.
-    m_format->addItem(QStringLiteral("PDF (vetorial/raster)"), QStringLiteral("pdf"));
-    m_format->addItem(QStringLiteral("SVG (vetorial + raster)"), QStringLiteral("svg"));
+    m_format->addItem(QString(), QStringLiteral("pdf"));
+    m_format->addItem(QString(), QStringLiteral("svg"));
     addFieldRow(m_formatLabel, m_format);
 
     m_quality = new QSpinBox(outputCard);
@@ -698,6 +699,48 @@ void ExportDialog::estimateFileSize()
     }
 }
 
+void ExportDialog::setOutputSettings(const ExportSettings& settings)
+{
+    if (!m_format || !m_scale || !m_quality || !m_transparent)
+        return;
+
+    m_applyingPreset = true;
+    const int formatIndex = m_format->findData(settings.format);
+    if (formatIndex >= 0)
+        m_format->setCurrentIndex(formatIndex);
+    m_quality->setValue(settings.quality);
+    m_transparentWanted = settings.transparent;
+
+    const double scale = settings.scale > 0.0 ? settings.scale : 1.0;
+    int scaleIndex = -1;
+    for (int i = 0; i < m_scale->count(); ++i) {
+        if (qAbs(m_scale->itemData(i).toDouble() - scale) < 0.0001) {
+            scaleIndex = i;
+            break;
+        }
+    }
+    if (scaleIndex < 0) {
+        const QString label = QString::number(qRound(scale * 100.0))
+            + QStringLiteral("%");
+        if (m_dynamicScaleIndex < 0) {
+            m_dynamicScaleIndex = m_scale->count();
+            m_scale->addItem(label, scale);
+        } else {
+            m_scale->setItemText(m_dynamicScaleIndex, label);
+            m_scale->setItemData(m_dynamicScaleIndex, scale);
+        }
+        scaleIndex = m_dynamicScaleIndex;
+    }
+    m_scale->setCurrentIndex(scaleIndex);
+    m_currentPreset = qAbs(scale - 1.0) < 0.0001
+        ? QStringLiteral("original") : QStringLiteral("custom");
+
+    m_applyingPreset = false;
+    updatePresetChips();
+    updateControlsEnabled();
+    m_previewDebounceTimer->start();
+}
+
 ExportSettings ExportDialog::settings() const
 {
     ExportSettings s;
@@ -707,6 +750,15 @@ ExportSettings ExportDialog::settings() const
     s.exportSelectedLayerOnly = m_scopeLayer->isChecked();
     s.selectedLayerId = m_selectedLayerId;
     s.transparent = m_transparent->isChecked();
+    return s;
+}
+
+ExportSettings ExportDialog::outputSettingsForReuse() const
+{
+    ExportSettings s = settings();
+    s.transparent = m_transparentWanted;
+    s.exportSelectedLayerOnly = false;
+    s.selectedLayerId = QUuid();
     return s;
 }
 
@@ -747,6 +799,9 @@ void ExportDialog::retranslateUi()
     m_scaleLabel->setText(m_i18n->t("editor", QStringLiteral("export.scale")));
     m_transparentLabel->setText(
         m_i18n->t("editor", QStringLiteral("export.transparent")));
+    m_format->setAccessibleName(m_formatLabel->text());
+    m_quality->setAccessibleName(m_qualityLabel->text());
+    m_scale->setAccessibleName(m_scaleLabel->text());
 
     // Icons are static; keep them attached after retranslation.
     if (auto* ig = m_presetChips.value(QStringLiteral("ig_post"), nullptr))
@@ -773,6 +828,8 @@ void ExportDialog::retranslateUi()
     setComboItem(m_format, QStringLiteral("png"), QStringLiteral("export.format.png"));
     setComboItem(m_format, QStringLiteral("jpeg"), QStringLiteral("export.format.jpeg"));
     setComboItem(m_format, QStringLiteral("webp"), QStringLiteral("export.format.webp"));
+    setComboItem(m_format, QStringLiteral("pdf"), QStringLiteral("export.format.pdf"));
+    setComboItem(m_format, QStringLiteral("svg"), QStringLiteral("export.format.svg"));
 
     // Escalas fixas (item dinâmico de preset não tem chave fixa, mantém %)
     setComboItem(m_scale, QStringLiteral("0.5"), QStringLiteral("export.scale.50"));

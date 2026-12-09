@@ -109,9 +109,10 @@ private slots:
         auto* list = palette.findChild<QListWidget*>();
         QVERIFY(query && list);
 
-        query->setText(QStringLiteral("zoom fit"));
+        query->setText(QStringLiteral("fit to viewport"));
         QVERIFY(list->count() >= 1);
         QCOMPARE(list->currentRow(), 0);
+        QVERIFY(firstRowText(palette).contains(QStringLiteral("Fit to Viewport")));
 
         QTest::keyClick(query, Qt::Key_Return);
         QCOMPARE(triggers, 1);

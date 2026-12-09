@@ -1,8 +1,10 @@
 #include <QtTest>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QLabel>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QSpinBox>
 
 #include "ui/exportdialog.h"
 #include "core/Document.h"
@@ -162,6 +164,124 @@ private slots:
                 if (radio->text().contains(QLatin1String("layer"), Qt::CaseInsensitive))
                     QVERIFY(!radio->isEnabled());
         }
+    }
+
+    void outputSettingsCanBeRestoredWithoutReusingLayerScope()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+
+        Document doc(1920, 1080, 96);
+        auto layer = std::make_unique<ImageLayer>();
+        const LayerId currentLayer = layer->id();
+        doc.addLayer(std::move(layer));
+        ExportDialog dlg(&doc, &i18n, currentLayer);
+
+        ExportSettings requested;
+        requested.format = QStringLiteral("webp");
+        requested.quality = 67;
+        requested.scale = 0.62;
+        requested.transparent = false;
+        requested.exportSelectedLayerOnly = true;
+        requested.selectedLayerId = QUuid::createUuid(); // nunca restaurar
+        dlg.setOutputSettings(requested);
+
+        const ExportSettings actual = dlg.settings();
+        QCOMPARE(actual.format, requested.format);
+        QCOMPARE(actual.quality, requested.quality);
+        QVERIFY(qAbs(actual.scale - requested.scale) < 0.0001);
+        QCOMPARE(actual.transparent, requested.transparent);
+        QVERIFY(!actual.exportSelectedLayerOnly);
+        QCOMPARE(actual.selectedLayerId, currentLayer);
+    }
+
+    void reuseKeepsTransparencyChoiceAcrossForcedFormats()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        Document doc(640, 480, 96);
+
+        for (const bool wanted : {true, false}) {
+            for (const QString& forcedFormat : {
+                     QStringLiteral("jpeg"), QStringLiteral("pdf"), QStringLiteral("svg")}) {
+                ExportDialog dialog(&doc, &i18n);
+                ExportSettings requested;
+                requested.format = QStringLiteral("png");
+                requested.transparent = wanted;
+                dialog.setOutputSettings(requested);
+                QCOMPARE(dialog.settings().transparent, wanted);
+
+                ExportSettings forced = dialog.settings();
+                forced.format = forcedFormat;
+                dialog.setOutputSettings(forced);
+                QCOMPARE(dialog.settings().transparent,
+                         forcedFormat != QStringLiteral("jpeg"));
+
+                const ExportSettings remembered = dialog.outputSettingsForReuse();
+                QCOMPARE(remembered.transparent, wanted);
+                QVERIFY(!remembered.exportSelectedLayerOnly);
+                QVERIFY(remembered.selectedLayerId.isNull());
+
+                ExportSettings restoreAsPng = remembered;
+                restoreAsPng.format = QStringLiteral("png");
+                dialog.setOutputSettings(restoreAsPng);
+                QCOMPARE(dialog.settings().transparent, wanted);
+            }
+        }
+    }
+
+    void outputFieldLabelsProvideAccessibleNames()
+    {
+        QTemporaryDir tmpDir;
+        QVERIFY(tmpDir.isValid());
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        QVERIFY(i18n.loadAvailableLanguages());
+        QVERIFY(i18n.setLanguage(QStringLiteral("en")));
+
+        Document doc(640, 480, 96);
+        ExportDialog dlg(&doc, &i18n);
+
+        QComboBox* format = nullptr;
+        QComboBox* scale = nullptr;
+        for (QComboBox* combo : dlg.findChildren<QComboBox*>()) {
+            if (combo->findData(QStringLiteral("png")) >= 0)
+                format = combo;
+            if (combo->findData(2.0) >= 0)
+                scale = combo;
+        }
+        QSpinBox* quality = dlg.findChild<QSpinBox*>();
+        QVERIFY(format);
+        QVERIFY(quality);
+        QVERIFY(scale);
+
+        const QList<QWidget*> fields = {format, quality, scale};
+        const auto verify = [&dlg, &fields] {
+            // As linhas usam QHBoxLayout, não QFormLayout::labelForField.
+            for (QWidget* field : fields) {
+                QLabel* label = nullptr;
+                for (QLabel* candidate : dlg.findChildren<QLabel*>()) {
+                    if (candidate->buddy() == field) {
+                        label = candidate;
+                        break;
+                    }
+                }
+                QVERIFY(label);
+                QVERIFY(!label->text().isEmpty());
+                QCOMPARE(label->buddy(), field);
+                QCOMPARE(field->accessibleName(), label->text());
+            }
+        };
+
+        verify();
+        QVERIFY(i18n.setLanguage(QStringLiteral("pt-BR")));
+        verify();
+        QVERIFY(i18n.setLanguage(QStringLiteral("en")));
+        verify();
     }
 };
 

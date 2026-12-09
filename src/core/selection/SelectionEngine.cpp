@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 namespace cc {
@@ -236,14 +237,15 @@ QImage SelectionEngine::magicWand(const QImage& image, const QRect& area,
                                   int seedX, int seedY,
                                   float tolerance, bool contiguous, bool antiAlias)
 {
-    if (image.isNull() || area.isEmpty())
+    if (image.isNull())
         return {};
-    if (!area.contains(seedX, seedY))
+    const QRect r = area.intersected(image.rect());
+    if (r.isEmpty() || !r.contains(seedX, seedY))
         return {};
 
     const QImage src = image.convertToFormat(QImage::Format_ARGB32);
-    const int w = area.width();
-    const int h = area.height();
+    const int w = r.width();
+    const int h = r.height();
     std::vector<float> m(static_cast<std::size_t>(w) * h, 0.0f);
 
     const int stride = argbStride(src);
@@ -252,13 +254,13 @@ QImage SelectionEngine::magicWand(const QImage& image, const QRect& area,
 
     auto similar = [&](int idx) -> bool {
         return channelDistance(
-                   argbAt(src, stride, area.x() + idx % w, area.y() + idx / w),
+                   argbAt(src, stride, r.x() + idx % w, r.y() + idx / w),
                    target) <= tol + 1e-3f;
     };
 
     if (contiguous) {
         // Flood fill por pilha (equivalente ao span fill do Photocraft).
-        const int si = (seedY - area.y()) * w + (seedX - area.x());
+        const int si = (seedY - r.y()) * w + (seedX - r.x());
         std::vector<int> stack;
         stack.reserve(static_cast<std::size_t>(w) * h);
         stack.push_back(si);
@@ -304,12 +306,15 @@ QImage SelectionEngine::colorRangeSamples(const QImage& image, const QRect& area
                                           const std::vector<QPoint>& samplePoints,
                                           float localizedRadius)
 {
-    if (image.isNull() || area.isEmpty() || targets.empty())
+    if (image.isNull() || targets.empty())
+        return {};
+    const QRect r = area.intersected(image.rect());
+    if (r.isEmpty())
         return {};
 
     const QImage src = image.convertToFormat(QImage::Format_ARGB32);
-    const int w = area.width();
-    const int h = area.height();
+    const int w = r.width();
+    const int h = r.height();
     const float f = std::max(0.0f, fuzziness) + 1.0f;
     const bool localized = localizedRadius > 0.0f && samplePoints.size() == targets.size();
 
@@ -319,7 +324,7 @@ QImage SelectionEngine::colorRangeSamples(const QImage& image, const QRect& area
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
             const int i = y * w + x;
-            const QRgb p = argbAt(src, stride, area.x() + x, area.y() + y);
+            const QRgb p = argbAt(src, stride, r.x() + x, r.y() + y);
             const float a = qAlpha(p) / 255.0f;
             if (a <= 0.0f) {
                 m[i] = 0.0f;
@@ -358,11 +363,14 @@ QImage SelectionEngine::colorRangeSamples(const QImage& image, const QRect& area
 QImage SelectionEngine::tonalShadows(const QImage& image, const QRect& area,
                                     float shadowLimit, float feather)
 {
-    if (image.isNull() || area.isEmpty())
+    if (image.isNull())
+        return {};
+    const QRect r = area.intersected(image.rect());
+    if (r.isEmpty())
         return {};
     const QImage src = image.convertToFormat(QImage::Format_ARGB32);
-    const int w = area.width();
-    const int h = area.height();
+    const int w = r.width();
+    const int h = r.height();
     const float limit = std::clamp(shadowLimit, 0.0f, 255.0f);
     const float fz = std::max(1.0f, feather);
     std::vector<float> m(static_cast<std::size_t>(w) * h);
@@ -370,7 +378,7 @@ QImage SelectionEngine::tonalShadows(const QImage& image, const QRect& area,
     const int stride = argbStride(src);
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
-            const QRgb p = argbAt(src, stride, area.x() + x, area.y() + y);
+            const QRgb p = argbAt(src, stride, r.x() + x, r.y() + y);
             if (qAlpha(p) <= 0) {
                 m[y * w + x] = 0.0f;
                 continue;
@@ -386,11 +394,14 @@ QImage SelectionEngine::tonalMidtones(const QImage& image, const QRect& area,
                                       float shadowLimit, float highlightLimit,
                                       float feather)
 {
-    if (image.isNull() || area.isEmpty())
+    if (image.isNull())
+        return {};
+    const QRect r = area.intersected(image.rect());
+    if (r.isEmpty())
         return {};
     const QImage src = image.convertToFormat(QImage::Format_ARGB32);
-    const int w = area.width();
-    const int h = area.height();
+    const int w = r.width();
+    const int h = r.height();
     const float lo = std::clamp(shadowLimit, 0.0f, 255.0f);
     const float hi = std::clamp(highlightLimit, 0.0f, 255.0f);
     const float fz = std::max(1.0f, feather);
@@ -399,7 +410,7 @@ QImage SelectionEngine::tonalMidtones(const QImage& image, const QRect& area,
     const int stride = argbStride(src);
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
-            const QRgb p = argbAt(src, stride, area.x() + x, area.y() + y);
+            const QRgb p = argbAt(src, stride, r.x() + x, r.y() + y);
             if (qAlpha(p) <= 0) {
                 m[y * w + x] = 0.0f;
                 continue;
@@ -419,11 +430,14 @@ QImage SelectionEngine::tonalMidtones(const QImage& image, const QRect& area,
 QImage SelectionEngine::tonalHighlights(const QImage& image, const QRect& area,
                                         float highlightLimit, float feather)
 {
-    if (image.isNull() || area.isEmpty())
+    if (image.isNull())
+        return {};
+    const QRect r = area.intersected(image.rect());
+    if (r.isEmpty())
         return {};
     const QImage src = image.convertToFormat(QImage::Format_ARGB32);
-    const int w = area.width();
-    const int h = area.height();
+    const int w = r.width();
+    const int h = r.height();
     const float limit = std::clamp(highlightLimit, 0.0f, 255.0f);
     const float fz = std::max(1.0f, feather);
     std::vector<float> m(static_cast<std::size_t>(w) * h);
@@ -431,7 +445,7 @@ QImage SelectionEngine::tonalHighlights(const QImage& image, const QRect& area,
     const int stride = argbStride(src);
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
-            const QRgb p = argbAt(src, stride, area.x() + x, area.y() + y);
+            const QRgb p = argbAt(src, stride, r.x() + x, r.y() + y);
             if (qAlpha(p) <= 0) {
                 m[y * w + x] = 0.0f;
                 continue;
@@ -579,11 +593,13 @@ QImage SelectionEngine::combine(const QImage& oldMask, const QImage& newMask,
 
     const int w = area.width();
     const int h = area.height();
-    const QImage cur = oldMask.convertToFormat(QImage::Format_Alpha8);
-    std::vector<float> out(static_cast<std::size_t>(w) * h);
+    const QImage cur = normalize(oldMask);
+    const QImage nw = normalize(newMask);
+    if (nw.isNull() || nw.width() < w || nw.height() < h)
+        return {};
 
-    const bool hasOld = !cur.isNull() && cur.size() == newMask.size();
-    const QImage nw = newMask.convertToFormat(QImage::Format_Alpha8);
+    std::vector<float> out(static_cast<std::size_t>(w) * h);
+    const bool hasOld = !cur.isNull() && cur.size() == area.size();
 
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
@@ -690,8 +706,7 @@ QImage SelectionEngine::fromAlphaMask(const QImage& alphaMask, const QSize& targ
     } else if (alphaMask.hasAlphaChannel()) {
         mask = alphaMask.convertToFormat(QImage::Format_Alpha8);
     } else {
-        mask = alphaMask.convertToFormat(QImage::Format_Grayscale8)
-                   .convertToFormat(QImage::Format_Alpha8);
+        mask = alphaMask.convertToFormat(QImage::Format_Grayscale8);
     }
     if (mask.isNull())
         return {};
@@ -724,6 +739,14 @@ QImage SelectionEngine::normalize(const QImage& mask)
         return {};
     if (mask.format() == QImage::Format_Alpha8)
         return mask;
+    if (mask.format() == QImage::Format_Grayscale8) {
+        QImage out(mask.size(), QImage::Format_Alpha8);
+        for (int y = 0; y < mask.height(); ++y) {
+            std::memcpy(out.scanLine(y), mask.constScanLine(y),
+                        static_cast<std::size_t>(mask.width()));
+        }
+        return out;
+    }
     return mask.convertToFormat(QImage::Format_Alpha8);
 }
 

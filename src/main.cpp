@@ -9,6 +9,7 @@
 #include "ui/aibackgrounddialog.h"
 #include "ui/darktheme.h"
 #include "ui/mainwindow.h"
+#include "ui/settingsdialog.h"
 #include "ui/welcomedialog.h"
 #include "ui/packbrowser.h"
 #include "services/packstore.h"
@@ -18,6 +19,7 @@
 #include <QAction>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QImageWriter>
 #include <QMenu>
@@ -97,6 +99,12 @@ int main(int argc, char *argv[])
         QStringLiteral("Capture the UI at several window sizes into <dir> (dev tool)."),
         QStringLiteral("dir"));
     parser.addOption(uiSnapshotOption);
+
+    QCommandLineOption benchmarkOption(
+        QStringLiteral("render-benchmark"),
+        QStringLiteral("Render a synthetic 1920x1080/40-layer document a few times and print timings (dev tool).")
+    );
+    parser.addOption(benchmarkOption);
 
     parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("Project file to open (.creatorcanvas)"), QStringLiteral("[file]"));
 
@@ -190,6 +198,9 @@ int main(int argc, char *argv[])
                 return 9;
             }
             qInfo() << "[SmokeTest] Exporters (PNG, JPEG, WebP) OK";
+        } else if (qEnvironmentVariableIsSet("CC_REQUIRE_WEBP")) {
+            qCritical() << "[SmokeTest] FAIL: CC_REQUIRE_WEBP=1 but WebP writer plugin is not present.";
+            return 9;
         } else {
             qInfo() << "[SmokeTest] Exporters (PNG, JPEG) OK [WebP plugin not present in current Qt runtime]";
         }
@@ -200,6 +211,36 @@ int main(int argc, char *argv[])
         qInfo() << "[SmokeTest] MainWindow initialized and project opened successfully.";
 
         qInfo() << "[SmokeTest] ALL CHECKS PASSED (100% HEALTHY).";
+        cc::LogService::shutdown();
+        return 0;
+    }
+
+    if (parser.isSet(benchmarkOption)) {
+        cc::Document doc(1920, 1080);
+        for (int i = 0; i < 40; ++i) {
+            auto layer = std::make_unique<cc::TextLayer>();
+            layer->name = QStringLiteral("Benchmark %1").arg(i);
+            layer->content = QStringLiteral("CreatorCanvas render benchmark");
+            layer->sizePt = 28 + (i % 7) * 4;
+            layer->transform.position = QPointF(80 + (i % 8) * 220, 80 + (i / 8) * 180);
+            doc.addLayer(std::move(layer));
+        }
+        constexpr int kRuns = 5;
+        qInfo() << "[RenderBenchmark] 1920x1080, 40 text layers," << kRuns << "runs";
+        for (int run = 0; run < kRuns; ++run) {
+            QElapsedTimer timer;
+            timer.start();
+            QString error;
+            const QImage image = cc::renderDocumentForExport(doc, 1.0, true, &error);
+            const qint64 ms = timer.elapsed();
+            if (image.isNull()) {
+                qCritical() << "[RenderBenchmark] FAIL: render returned null:" << error;
+                cc::LogService::shutdown();
+                return 1;
+            }
+            qInfo() << "[RenderBenchmark] run" << run + 1 << "of" << kRuns
+                    << image.width() << "x" << image.height() << "in" << ms << "ms";
+        }
         cc::LogService::shutdown();
         return 0;
     }
@@ -282,6 +323,25 @@ int main(int argc, char *argv[])
                 qInfo() << "[UISnapshot]" << path << shot.size();
             }
             browser.close();
+        }
+
+        // Ajustes não modais: o botão Aplicar/Repor e a nota de preview
+        // precisam caber também no tamanho mínimo do diálogo.
+        {
+            cc::SettingsDialog dialog(&i18n, &settings);
+            for (const QSize& size : {QSize(620, 500), QSize(480, 360)}) {
+                dialog.resize(size);
+                QApplication::processEvents();
+                QApplication::processEvents();
+                const QString path = QDir(outDir).filePath(
+                    QStringLiteral("dialog_settings_%1x%2.png")
+                        .arg(size.width()).arg(size.height()));
+                const QPixmap shot = dialog.grab();
+                if (!shot.save(path))
+                    qWarning() << "[UISnapshot] failed to save" << path;
+                qInfo() << "[UISnapshot]" << path << shot.size();
+            }
+            dialog.close();
         }
 
         // Diálogo de IA: precisa caber em 800x520 (mínimo real do app).

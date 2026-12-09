@@ -982,7 +982,7 @@ void drawTextAlongPath(QPainter* painter, const QFont& font, const QColor& color
 
         painter->save();
         painter->translate(point);
-        painter->rotate(angle);
+        painter->rotate(-angle);
         painter->drawText(QPointF(-w * 0.5, -metrics.ascent() * 0.5), ch);
         painter->restore();
 
@@ -992,6 +992,22 @@ void drawTextAlongPath(QPainter* painter, const QFont& font, const QColor& color
     }
     painter->restore();
 }
+
+void applyVectorMaskToBuffer(QImage& buffer, const QImage& vectorMask)
+{
+    if (buffer.isNull() || vectorMask.isNull())
+        return;
+    const QImage alphaMask = (vectorMask.format() == QImage::Format_Alpha8)
+        ? vectorMask
+        : vectorMask.convertToFormat(QImage::Format_Alpha8);
+    QPainter mp(&buffer);
+    mp.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+    mp.drawImage(QRectF(QPointF(0, 0), QSizeF(buffer.size())), alphaMask);
+    mp.end();
+}
+
+void drawLayerContent(QPainter* painter, const Layer& layer, const Document& doc,
+                      const QRectF& canvasRect, const RenderOptions& options);
 
 void drawLayer(QPainter* painter, const Layer& layer, const Document& doc,
                const QRectF& canvasRect, float parentOpacity,
@@ -1009,7 +1025,7 @@ void drawLayer(QPainter* painter, const Layer& layer, const Document& doc,
     // grupo já embutido).
     if (layer.type() == LayerType::Group) {
         const auto& group = static_cast<const GroupLayer&>(layer);
-        if (!subtreeNeedsCompositing(&group)) {
+        if (!subtreeNeedsCompositing(&group) && layer.vectorMask.isNull()) {
             // Sem máscara de recorte nem ajuste interno: caminho direto.
             painter->save();
             painter->setOpacity(effectiveOpacity);
@@ -1048,6 +1064,7 @@ void drawLayer(QPainter* painter, const Layer& layer, const Document& doc,
                                         childBase, groupSize.toSize());
         if (composed.isNull())
             return;
+        applyVectorMaskToBuffer(composed, layer.vectorMask);
         painter->save();
         painter->setOpacity(effectiveOpacity);
         painter->setCompositionMode(compositionMode(layer.blendMode));
@@ -1063,6 +1080,39 @@ void drawLayer(QPainter* painter, const Layer& layer, const Document& doc,
     painter->setCompositionMode(compositionMode(layer.blendMode));
     painter->setTransform(layer.transform.matrix(layer.contentBounds()),
                           /*combine=*/true);
+    if (!layer.vectorMask.isNull() && layer.type() != LayerType::Adjustment) {
+        QRectF maskBounds = layer.contentBounds();
+        if (maskBounds.isEmpty())
+            maskBounds = canvasRect;
+        const QSize bufSize = maskBounds.size().toSize().isEmpty()
+            ? layer.vectorMask.size()
+            : maskBounds.size().toSize();
+        if (!bufSize.isEmpty()) {
+            QImage layerBuf(bufSize, QImage::Format_ARGB32_Premultiplied);
+            if (!layerBuf.isNull()) {
+                layerBuf.fill(Qt::transparent);
+                QPainter bufPainter(&layerBuf);
+                bufPainter.setRenderHint(QPainter::Antialiasing, true);
+                bufPainter.setRenderHint(QPainter::TextAntialiasing, true);
+                if (!options.interactive)
+                    bufPainter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+                bufPainter.translate(-maskBounds.topLeft());
+                drawLayerContent(&bufPainter, layer, doc, canvasRect, options);
+                bufPainter.end();
+                applyVectorMaskToBuffer(layerBuf, layer.vectorMask);
+                painter->drawImage(maskBounds.topLeft(), layerBuf);
+                painter->restore();
+                return;
+            }
+        }
+    }
+    drawLayerContent(painter, layer, doc, canvasRect, options);
+    painter->restore();
+}
+
+void drawLayerContent(QPainter* painter, const Layer& layer, const Document& doc,
+                      const QRectF& canvasRect, const RenderOptions& options)
+{
     switch (layer.type()) {
     case LayerType::Group:
         //tratado antes do switch (compose/direto) — nada a desenhar aqui.
@@ -1230,6 +1280,10 @@ void drawLayer(QPainter* painter, const Layer& layer, const Document& doc,
                 lineX = qMax(0.0, drawRect.width() - lw);
 
             path.addText(QPointF(lineX, lineY), font, lineText);
+            if (font.underline() && lw > 0.0) {
+                path.addRect(lineX, lineY + metrics.underlinePos(),
+                             lw, std::max(1.0, static_cast<double>(metrics.lineWidth())));
+            }
             lineY += lineSpacing;
         }
 
@@ -1521,8 +1575,6 @@ void drawLayer(QPainter* painter, const Layer& layer, const Document& doc,
         break;
     }
     }
-
-    painter->restore();
 }
 
 } // namespace
@@ -2059,6 +2111,11 @@ bool layerCacheable(const Layer& layer, const RenderOptions& options)
         if (img.effects != ImageEffects{})
             return false;
         if (img.adjustmentLayerId)
+            return false;
+    }
+    if (layer.type() == LayerType::Text) {
+        const auto& txt = static_cast<const TextLayer&>(layer);
+        if (txt.effects.knockout)
             return false;
     }
     if (!layer.vectorMask.isNull())
