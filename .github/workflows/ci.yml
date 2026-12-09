@@ -31,7 +31,7 @@ jobs:
         with:
           version: '6.8.*'
           cache: true
-          modules: qtimageformats qtsvg
+          modules: qtimageformats
 
       - name: Install build tools (Linux)
         if: runner.os == 'Linux'

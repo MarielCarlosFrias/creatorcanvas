@@ -22,7 +22,7 @@ jobs:
         with:
           version: '6.8.*'
           cache: true
-          modules: qtimageformats qtsvg
+          modules: qtimageformats
 
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y ninja-build dpkg-dev fuse libfuse2
@@ -128,7 +128,7 @@ jobs:
         with:
           version: '6.8.*'
           cache: true
-          modules: qtimageformats qtsvg
+          modules: qtimageformats
 
       - name: Download ONNX Runtime (Windows)
         shell: pwsh
