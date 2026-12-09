@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "core/layers/Layer.h"
+#include "services/MacroRecorder.h"
 
 namespace cc {
 
@@ -47,7 +48,12 @@ public:
     QAction* exportDocumentPngAction = nullptr;
     QAction* exportSocialPackageAction = nullptr;
     QAction* batchAction = nullptr;
+    QAction* dataMergeAction = nullptr;
     QAction* workspaceLayoutAction = nullptr;
+    QAction* macroStartAction = nullptr;
+    QAction* macroStopAction = nullptr;
+    QAction* macroReplayAction = nullptr;
+    QAction* macroClearAction = nullptr;
     QAction* newTabAction = nullptr;
     QAction* openInNewTabAction = nullptr;
     QAction* closeTabAction = nullptr;
@@ -242,6 +248,8 @@ private:
 
     QMap<QString, QAction*> m_shortcutActions;
     QMap<QString, QKeySequence> m_defaultShortcuts;
+    MacroRecorder m_macroRecorder;
+    QString m_macroFailedMessage;
 };
 
 } // namespace cc

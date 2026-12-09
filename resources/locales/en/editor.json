@@ -959,5 +959,23 @@
   "sampleProjects.title": "Open sample project",
   "socialExport.chooseDirectory": "Choose output directory",
   "socialExport.done": "%1 outputs exported to %2",
-  "socialExport.failed": "Social export failed"
+  "socialExport.failed": "Social export failed",
+  "dataMerge": {
+    "title": "Data Merge",
+    "templateLabel": "Template",
+    "csvLabel": "CSV data",
+    "outputLabel": "Output",
+    "templatePlaceholder": "Use {{field}} placeholders matching CSV headers",
+    "csvPlaceholder": "name,email\\nAna,ana@example.com",
+    "outputPlaceholder": "Rendered outputs, separated by a blank line",
+    "render": "Render",
+    "clear": "Clear",
+    "loadCsv": "Load CSV...",
+    "csvFilter": "CSV files (*.csv);;All files (*)",
+    "rendered": "Rendered %1 outputs",
+    "failed": "Could not render data merge",
+    "cannotRead": "CSV file cannot be read",
+    "sampleTemplate": "{{name}}\\n{{email}}",
+    "sampleCsv": "name,email\\n\"Ana\",\"ana@example.com\""
+  }
 }

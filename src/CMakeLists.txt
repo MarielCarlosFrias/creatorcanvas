@@ -70,6 +70,7 @@ add_library(cc_core STATIC
     core/geometry/AffineTransform.h
     core/geometry/LayerAlignment.h
     core/geometry/LayerAlignment.cpp
+    core/geometry/PerspectiveTransform.h
     core/assets/AssetStore.h
     core/assets/AssetStore.cpp
     core/image/ImageProcessing.h
@@ -114,6 +115,8 @@ cc_enable_warnings(cc_rendering)
 add_library(cc_services STATIC
     services/accessibilitychecker.h
     services/accessibilitychecker.cpp
+    services/AIEnhance.h
+    services/AIEnhance.cpp
     services/TemplateVariables.h
     services/TemplateVariables.cpp
     services/DataMerge.h
@@ -130,6 +133,9 @@ add_library(cc_services STATIC
     services/SelectionTransform.cpp
     services/ImageResizer.h
     services/ImageResizer.cpp
+    services/MacroRecorder.h
+    services/OCR.h
+    services/OCR.cpp
     services/BatchProcessor.h
     services/BatchProcessor.cpp
     services/presetstore.h
@@ -156,9 +162,16 @@ add_library(cc_ui_services STATIC
     services/minipaintbridge.h
     services/minipaintbridge.cpp
 )
-target_link_libraries(cc_ui_services PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets cc_core cc_services)
+target_link_libraries(cc_ui_services PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets cc_core cc_services cc_datamerge_dialog)
 target_include_directories(cc_ui_services PUBLIC ${PROJECT_SOURCE_DIR}/src)
 cc_enable_warnings(cc_ui_services)
+
+add_library(cc_datamerge_dialog STATIC
+    ui/datamergedialog.h
+    ui/datamergedialog.cpp)
+target_link_libraries(cc_datamerge_dialog PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets cc_services cc_localization)
+target_include_directories(cc_datamerge_dialog PUBLIC ${PROJECT_SOURCE_DIR}/src)
+cc_enable_warnings(cc_datamerge_dialog)
 
 # Coordinators usados pelo MainWindow e pelos testes de janela: uma única
 # compilação em vez de recompilar os mesmos ficheiros em cada executable de teste.
@@ -257,6 +270,7 @@ add_executable(creatorcanvas
     ui/aibackgrounddialog.cpp
     ui/adjustmentsdialog.h
     ui/adjustmentsdialog.cpp
+
     ui/curveeditor.h
     ui/curveeditor.cpp
     ui/histogramview.h
@@ -333,7 +347,8 @@ add_executable(creatorcanvas
 )
 target_link_libraries(creatorcanvas
     PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets
-            cc_core cc_tools cc_rendering cc_services cc_ui_services cc_ui_coordinators cc_localization)
+            cc_core cc_tools cc_rendering cc_services cc_ui_services cc_ui_coordinators cc_localization
+            cc_datamerge_dialog)
 target_include_directories(creatorcanvas PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_compile_definitions(creatorcanvas PRIVATE APP_VERSION="${PROJECT_VERSION}")
 if(NOT WIN32)

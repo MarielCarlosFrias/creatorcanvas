@@ -415,6 +415,8 @@ The manifest also carries the document color space, the pixel selection, and the
 
 `services/DataMerge.{h,cpp}` exposes `parseCsv()`, `mergeCsv()`, `CsvTable`, `DataMergeResult`. CSV parsing supports quoted fields, escaped `""`, embedded commas/CR/LF, CRLF/CR/LF, UTF-8 BOM, blank physical lines and trailing commas; headers must be non-empty and unique; every data record must match the header width. `mergeCsv(template, csvUtf8, requireAll=true)` returns one rendered string per data record plus per-record errors. Unknown fields are rejected when `requireAll` is true; no files are read/written and no user document mutation occurs.
 
+**DataMergeDialog** (`ui/datamergedialog.*`) exposes template/CSV editing, optional CSV UTF-8 file loading, rendered output, per-record errors, clear; registered `file.dataMerge`. CSV outputs are separated by blank lines; no output file is written automatically.
+
 ## 10. Export
 
 `src/imageio/DocumentExporter.{h,cpp}`:
@@ -686,6 +688,22 @@ Delivered after `v0.2.1` (do not treat as future work): per-layer render cache w
 - Qualify `cc::` free functions when a class method of the same name would shadow them.
 
 Logs live under the OS application data directory used by `LogService` / `SettingsService`.
+
+### PerspectiveTransform
+
+`core/geometry/PerspectiveTransform.h` provides `fromQuads`, `fromQuad`, `mapQuad`, `render`. `fromQuads` uses `QTransform::quadToQuad`; invalid/malformed/degenerate quads fail. `render` uses `ImageProcessing::mockupWarp` exact projective + bilinear rendering, returns `MockupWarpResult`, requires four destination corners; output outside source remains transparent. Existing `MockupDialog` perspective warping remains available.
+
+### MacroRecorder + registered macros
+
+`services/MacroRecorder.*` records ordered `MacroStep{actionId, parameters}`; `start`, `stop`, `clear`, `record`, `replay`, `isRecording`, `isReplaying`, `stepCount`. Replay is sequential, stops on first failure, reports `failedStep`, preserves recorded macros, rejects `macro.*`, empty ids, recursive recording/restart; callback receives action id + parameters. Registered command-palette/shortcut actions `macro.start`, `macro.stop`, `macro.replay`, `macro.clear`. **ActionManager integration records `QAction::triggered` ids only**: it does not invent dialog contents or capture parameters consumed inside commands; replay re-triggers actions (dialogs are reopened) and does not verify inner operation success. Safe JSON Scripting is not added; macros are not arbitrary code execution.
+
+### OCR
+
+`services/OCR.*` optional `OCR::recognizeText(image, language=eng, timeoutMs=60000)`. Requires external `tesseract` on `PATH`; matching traineddata + languages are not bundled. `isAvailable`, `backendPath`, `validLanguage`. Input is rendered to transparent-flattened white PNG in a `QTemporaryDir`; `QProcess` argument vector; output `<outputbase>.txt`; `QProcess` timeout; `Ok/Unavailable/Failed`. No Document mutation. Controlled `QProcess` tests verify invocation/output/failure, **not real OCR accuracy**.
+
+### AIEnhance
+
+`services/AIEnhance.*` optional external backend. `CC_AI_ENHANCE_COMMAND` names an executable or PATH name; contract `command input.png output.png`. `isAvailable`, `backendPath`, `enhance(image, timeoutMs=120000)`. Temporary PNG in/out; `QProcess`; timeout; output exists + valid + output pixels <= `ImageLimits::kMaxPixels`; input pixels checked; `Ok/Unavailable/Failed`. No model or network is bundled. Controlled `cp`/invalid-output tests verify plumbing, **not actual AI quality**.
 
 ## 16. Known limitations
 

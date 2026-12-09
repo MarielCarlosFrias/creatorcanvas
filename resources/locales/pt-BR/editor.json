@@ -959,5 +959,23 @@
   "sampleProjects.title": "Abrir projeto de exemplo",
   "socialExport.chooseDirectory": "Escolher pasta de output",
   "socialExport.done": "%1 outputs exportados para %2",
-  "socialExport.failed": "Exportação social falhou"
+  "socialExport.failed": "Exportação social falhou",
+  "dataMerge": {
+    "title": "Mala direta",
+    "templateLabel": "Modelo",
+    "csvLabel": "Dados CSV",
+    "outputLabel": "Resultado",
+    "templatePlaceholder": "Use {{campo}} correspondente aos cabeçalhos CSV",
+    "csvPlaceholder": "nome,email\\nAna,ana@example.com",
+    "outputPlaceholder": "Resultados gerados, separados por linha em branco",
+    "render": "Gerar",
+    "clear": "Limpar",
+    "loadCsv": "Carregar CSV...",
+    "csvFilter": "Ficheiros CSV (*.csv);;Todos os ficheiros (*)",
+    "rendered": "%1 resultados gerados",
+    "failed": "Não foi possível gerar a mala direta",
+    "cannotRead": "O ficheiro CSV não pôde ser lido",
+    "sampleTemplate": "{{nome}}\\n{{email}}",
+    "sampleCsv": "nome,email\\n\"Ana\",\"ana@example.com\""
+  }
 }

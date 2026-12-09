@@ -8,7 +8,9 @@ All notable changes to CreatorCanvas are documented here. The format follows
 
 ### Added
 
-- **TemplateVariables + DataMerge** — pure C++/QtCore rendering of `{{field}}` / `{{ field }}` placeholders; RFC-4180 CSV parsing (quoted `""`, embedded commas/newlines, CRLF/CR/LF, UTF-8 BOM, blank lines); strict validation for invalid syntax, missing/unknown fields, duplicate/empty headers, field-count mismatches and per-record errors; no recursive expansion; one output per record; tests. No new user-facing action or file output added.
+- **PerspectiveTransform + MacroRecorder + DataMerge UI + optional OCR/AIEnhance** — `PerspectiveTransform` projective validation/mapping/rendering; ordered macro recording/replay with registered `macro.*`; `DataMergeDialog` + `file.dataMerge`; optional external Tesseract OCR; optional `CC_AI_ENHANCE_COMMAND` AI-enhance backend; tests. Macros capture action ids, not dialog payloads; no arbitrary Scripting; no bundled OCR/AI model; external backends unverified.
+
+- **TemplateVariables + DataMerge** — pure C++/QtCore rendering of `{{field}}` / `{{ field }}` placeholders; RFC-4180 CSV parsing (quoted `""`, embedded commas/newlines, CRLF/CR/LF, UTF-8 BOM, blank lines); strict validation for invalid syntax, missing/unknown fields, duplicate/empty headers, field-count mismatches and per-record errors; no recursive expansion; one output per record; tests. DataMergeDialog UI added separately; no output file is written.
 
 - **Safe SVG import** — sanitized SVG rendering to PNG with intrinsic-size output checks; rejects scripts, DTDs/custom entities, processing instructions, event handlers, external/data references and external CSS URLs; local `#id` references only. Requires QtSvg runtime; dialogs/batch, MIME registration and en/pt-BR/sv labels updated; adversarial tests.
 

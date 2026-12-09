@@ -958,5 +958,23 @@
   "sampleProjects.title": "Öppna exempelprojekt",
   "socialExport.chooseDirectory": "Välj utdatamapp",
   "socialExport.done": "%1 utdata exporterade till %2",
-  "socialExport.failed": "Social export misslyckades"
+  "socialExport.failed": "Social export misslyckades",
+  "dataMerge": {
+    "title": "Data Merge",
+    "templateLabel": "Mall",
+    "csvLabel": "CSV-data",
+    "outputLabel": "Resultat",
+    "templatePlaceholder": "Använd {{fält}} som matchar CSV-rubriker",
+    "csvPlaceholder": "namn,email\\nAna,ana@example.com",
+    "outputPlaceholder": "Genererade resultat, separerade med tom rad",
+    "render": "Generera",
+    "clear": "Rensa",
+    "loadCsv": "Läs in CSV...",
+    "csvFilter": "CSV-filer (*.csv);;Alla filer (*)",
+    "rendered": "%1 resultat genererade",
+    "failed": "Kunde inte generera Data Merge",
+    "cannotRead": "CSV-filen kan inte läsas",
+    "sampleTemplate": "{{namn}}\\n{{email}}",
+    "sampleCsv": "namn,email\\n\"Ana\",\"ana@example.com\""
+  }
 }

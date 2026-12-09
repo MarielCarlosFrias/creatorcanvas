@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 
 #include "core/document/NewDocumentSpec.h"
+#include "datamergedialog.h"
 #include "core/color/IccProfiles.h"
 #include "core/DocumentController.h"
 #include "core/selection/SelectionEngine.h"
@@ -2302,6 +2303,12 @@ void MainWindow::connectActionSignals()
 
     connect(m_layerCompsAction, &QAction::triggered, this, &MainWindow::openLayerComps);
     connect(m_webSlicesAction, &QAction::triggered, this, &MainWindow::openWebSlices);
+    if (m_actions->dataMergeAction) {
+        connect(m_actions->dataMergeAction, &QAction::triggered, this, [this] {
+            DataMergeDialog dialog(this, m_i18n);
+            dialog.exec();
+        });
+    }
 
     if (m_actions->documentCheckpointAction) {
         connect(m_actions->documentCheckpointAction, &QAction::triggered,

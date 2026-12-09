@@ -1,5 +1,6 @@
 #include "actionmanager.h"
 #include <QMap>
+#include <QMessageBox>
 #include <QSettings>
 
 #include <QKeySequence>
@@ -78,10 +79,18 @@ void ActionManager::createActions(I18nService* i18n)
     batchAction->setText(i18n->t("common", "menu.file.batch"));
     batchAction->setToolTip(i18n->t("common", "menu.file.batch.tooltip"));
 
+    dataMergeAction = new QAction(this);
+    dataMergeAction->setIcon(ThemeIcons::actionBatch());
+
     workspaceLayoutAction = new QAction(this);
     workspaceLayoutAction->setIcon(ThemeIcons::actionSettings());
     workspaceLayoutAction->setText(i18n->t("common", "menu.workspace.layout"));
     workspaceLayoutAction->setToolTip(i18n->t("common", "menu.workspace.layout.tooltip"));
+
+    macroStartAction = new QAction(this);
+    macroStopAction = new QAction(this);
+    macroReplayAction = new QAction(this);
+    macroClearAction = new QAction(this);
 
     newTabAction = new QAction(this);
     newTabAction->setIcon(ThemeIcons::actionNewDocument());
@@ -566,6 +575,43 @@ void ActionManager::createActions(I18nService* i18n)
 
     retranslate(i18n);
     registerShortcutActions();
+
+    // Registro simples de ações. Passos com diálogos são re-abertos na
+    // reprodução; nenhum parâmetro interno é fingido quando QAction não o expõe.
+    for (auto it = m_shortcutActions.cbegin(); it != m_shortcutActions.cend(); ++it) {
+        QAction* action = it.value();
+        const QString actionName = it.key();
+        if (!action || actionName.startsWith(QStringLiteral("macro.")))
+            continue;
+        connect(action, &QAction::triggered, this, [this, actionName](bool) {
+            m_macroRecorder.record(actionName);
+        });
+    }
+    connect(macroStartAction, &QAction::triggered, this, [this](bool) {
+        m_macroRecorder.start();
+    });
+    connect(macroStopAction, &QAction::triggered, this, [this](bool) {
+        m_macroRecorder.stop();
+    });
+    connect(macroClearAction, &QAction::triggered, this, [this](bool) {
+        m_macroRecorder.clear();
+    });
+    connect(macroReplayAction, &QAction::triggered, this, [this](bool) {
+        QString error;
+        const bool ok = m_macroRecorder.replay(
+            [this](const QString& actionName, const QVariantMap&, QString*) {
+                QAction* action = m_shortcutActions.value(actionName, nullptr);
+                if (!action)
+                    return false;
+                action->trigger();
+                return true;
+            }, &error);
+        if (!ok) {
+            QMessageBox::warning(qobject_cast<QWidget*>(parent()), macroReplayAction->text(),
+                                 m_macroFailedMessage.arg(error));
+        }
+    });
+
     for (auto it = m_shortcutActions.cbegin(); it != m_shortcutActions.cend(); ++it)
         m_defaultShortcuts.insert(it.key(), it.value()->shortcut());
     loadCustomShortcuts();
@@ -608,6 +654,18 @@ void ActionManager::retranslate(I18nService* i18n)
 
     batchAction->setText(i18n->t("common", "menu.file.batch"));
     batchAction->setToolTip(i18n->t("common", "menu.file.batch.tooltip"));
+    dataMergeAction->setText(i18n->t("common", "menu.file.dataMerge"));
+    dataMergeAction->setToolTip(i18n->t("common", "menu.file.dataMerge"));
+
+    macroStartAction->setText(i18n->t("common", "macro.start"));
+    macroStartAction->setToolTip(i18n->t("common", "macro.start.tooltip"));
+    macroStopAction->setText(i18n->t("common", "macro.stop"));
+    macroStopAction->setToolTip(i18n->t("common", "macro.stop.tooltip"));
+    macroReplayAction->setText(i18n->t("common", "macro.replay"));
+    macroReplayAction->setToolTip(i18n->t("common", "macro.replay.tooltip"));
+    macroClearAction->setText(i18n->t("common", "macro.clear"));
+    macroClearAction->setToolTip(i18n->t("common", "macro.clear.tooltip"));
+    m_macroFailedMessage = i18n->t("common", "macro.failed");
 
     quitAction->setText(i18n->t("common", "menu.file.quit"));
     revealInFolderAction->setText(i18n->t("common", "menu.file.revealInFolder"));
@@ -990,7 +1048,7 @@ void ActionManager::registerShortcutActions()
     };
     add("file.new", newAction); add("file.newFromClipboard", newFromClipboardAction); add("file.duplicateDocument", duplicateDocumentAction); add("file.open", openAction); add("file.save", saveAction);
     add("file.saveAs", saveAsAction); add("file.import", importAction); add("file.export", exportAction);
-    add("file.batch", batchAction); add("file.exportPng", exportDocumentPngAction); add("file.exportSocialPackage", exportSocialPackageAction); add("file.revealInFolder", revealInFolderAction); add("file.copyPath", copyPathAction); add("file.quit", quitAction);
+    add("file.batch", batchAction); add("file.dataMerge", dataMergeAction); add("file.exportPng", exportDocumentPngAction); add("file.exportSocialPackage", exportSocialPackageAction); add("file.revealInFolder", revealInFolderAction); add("file.copyPath", copyPathAction); add("file.quit", quitAction);
     add("layer.quickExportPng", quickExportLayerPngAction);
     add("edit.undo", undoAction); add("edit.redo", redoAction);
     add("edit.copy", copyAction); add("edit.cut", cutAction);
@@ -1086,6 +1144,8 @@ void ActionManager::registerShortcutActions()
     add("view.safeNone", safeNoneAction); add("view.safeYouTube", safeYouTubeAction);
     add("view.safeInstagram", safeInstagramAction); add("view.safeTikTok", safeTikTokAction);
     add("window.workspaceLayout", workspaceLayoutAction);
+    add("macro.start", macroStartAction); add("macro.stop", macroStopAction);
+    add("macro.replay", macroReplayAction); add("macro.clear", macroClearAction);
     add("window.newTab", newTabAction); add("window.openInNewTab", openInNewTabAction);
     add("window.closeTab", closeTabAction); add("window.nextTab", nextTabAction); add("window.previousTab", previousTabAction); add("window.closeOtherTabs", closeOtherTabsAction); add("window.closeAllTabs", closeAllTabsAction);
     add("layer.layerComps", layerCompsAction);

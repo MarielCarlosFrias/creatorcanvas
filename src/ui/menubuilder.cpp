@@ -32,6 +32,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     fileMenu->addAction(m_actions->exportDocumentPngAction);
     fileMenu->addAction(m_actions->exportSocialPackageAction);
     fileMenu->addAction(m_actions->batchAction);
+    fileMenu->addAction(m_actions->dataMergeAction);
     fileMenu->addAction(m_actions->webSlicesAction);
     fileMenu->addAction(m_actions->workspaceLayoutAction);
     fileMenu->addSeparator();
@@ -256,6 +257,12 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     createToolsMenu->addAction(m_actions->toolPenAction);
     createToolsMenu->addAction(m_actions->toolVectorNodesAction);
     createToolsMenu->addAction(m_actions->addRectAction);
+
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(m_actions->macroStartAction);
+    toolsMenu->addAction(m_actions->macroStopAction);
+    toolsMenu->addAction(m_actions->macroReplayAction);
+    toolsMenu->addAction(m_actions->macroClearAction);
 
     // --- Janela ---
     windowMenu = m_menuBar->addMenu(QStringLiteral("Window"));
