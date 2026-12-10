@@ -992,6 +992,14 @@ void MainWindow::closeAllTabs()
         newTab();
 }
 
+void MainWindow::syncDisableMaskChecked(const LayerId& id)
+{
+    if (id != m_selectedId || !m_actions || !m_actions->disableMaskAction)
+        return;
+    Layer* layer = m_document ? m_document->findLayer(id) : nullptr;
+    m_actions->disableMaskAction->setChecked(layer ? !layer->maskEnabled : false);
+}
+
 void MainWindow::connectDocumentSignals()
 {
     if (!m_document || !m_canvas)
@@ -1016,6 +1024,8 @@ void MainWindow::connectDocumentSignals()
             });
     connect(m_document, &Document::layerPropertyChanged,
             m_canvas, qOverload<>(&QWidget::update), Qt::UniqueConnection);
+    connect(m_document, &Document::layerPropertyChanged,
+            this, &MainWindow::syncDisableMaskChecked, Qt::UniqueConnection);
     // Canvas Size / Rotate Canvas mudam as dimensões do documento: o canvas
     // guarda o tamanho em cache, por isso precisa de o reler explicitamente.
     connect(m_document, &Document::canvasSizeChanged,
@@ -2073,6 +2083,206 @@ void MainWindow::connectActionSignals()
     connect(m_releaseClippingMaskAction, &QAction::triggered, this,
             [this] { setSelectedLayerClipped(false); });
 
+    // --- Máscara de camada (alphaMask): inverter / aplicar / remover / extrair ---
+    auto selectedImageWithMask = [this]() -> ImageLayer* {
+        if (!m_document || m_selectedId.isNull())
+            return nullptr;
+        Layer* layer = m_document->findLayer(m_selectedId);
+        if (!layer || layer->type() != LayerType::Image)
+            return nullptr;
+        return static_cast<ImageLayer*>(layer);
+    };
+
+    connect(m_actions->invertMaskAction, &QAction::triggered, this, [this, selectedImageWithMask] {
+        ImageLayer* img = selectedImageWithMask();
+        if (!img || img->alphaMask.isNull())
+            return;
+        const QImage inverted = SelectionOperations::inverted(img->alphaMask);
+        const QImage oldMask = img->alphaMask.convertToFormat(QImage::Format_Alpha8);
+        if (m_history) {
+            m_history->execute(std::make_unique<LayerPropertyCommand<QImage>>(
+                *m_document, m_selectedId, QStringLiteral("layer.invertMask"),
+                &Document::setLayerAlphaMask, oldMask, inverted));
+        } else {
+            m_document->invertLayerAlphaMask(m_selectedId);
+        }
+    });
+
+    connect(m_actions->removeMaskAction, &QAction::triggered, this, [this, selectedImageWithMask] {
+        ImageLayer* img = selectedImageWithMask();
+        if (!img || img->alphaMask.isNull())
+            return;
+        const QImage oldMask = img->alphaMask.convertToFormat(QImage::Format_Alpha8);
+        if (m_history) {
+            m_history->execute(std::make_unique<LayerPropertyCommand<QImage>>(
+                *m_document, m_selectedId, QStringLiteral("layer.removeMask"),
+                &Document::setLayerAlphaMask, oldMask, QImage()));
+        } else {
+            m_document->removeLayerAlphaMask(m_selectedId);
+        }
+    });
+
+    connect(m_actions->applyMaskAction, &QAction::triggered, this, [this, selectedImageWithMask] {
+        ImageLayer* img = selectedImageWithMask();
+        if (!img || img->alphaMask.isNull())
+            return;
+        if (!SelectionOperations::canEditPixels(*m_document, m_selectedId))
+            return;
+        const QImage pixels = m_document->assets().decodedImage(img->assetId);
+        if (pixels.isNull())
+            return;
+        const QImage mask = img->alphaMask.convertToFormat(QImage::Format_Alpha8);
+        if (mask.size() != pixels.size())
+            return; // only full-size layer masks can be baked safely
+
+        QImage baked = pixels.convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; y < baked.height(); ++y) {
+            QRgb* line = reinterpret_cast<QRgb*>(baked.scanLine(y));
+            const uchar* maskLine = mask.constScanLine(y);
+            for (int x = 0; x < baked.width(); ++x) {
+                const QRgb px = line[x];
+                const int a = qAlpha(px) * int(maskLine[x]) / 255;
+                line[x] = qRgba(qRed(px), qGreen(px), qBlue(px), a);
+            }
+        }
+
+        QString format = QStringLiteral("png");
+        if (const Asset* asset = m_document->assets().find(img->assetId)) {
+            if (!asset->format.isEmpty())
+                format = asset->format;
+        }
+        const LayerId newAssetId = m_document->assets().addImage(baked, format);
+        if (newAssetId.isNull())
+            return;
+
+        const LayerId oldAssetId = img->assetId;
+        const int oldW = img->naturalWidth;
+        const int oldH = img->naturalHeight;
+        const QImage oldMask = img->alphaMask.convertToFormat(QImage::Format_Alpha8);
+
+        if (m_history) {
+            auto compound = std::make_unique<CompoundCommand>(QStringLiteral("layer.applyMask"));
+            compound->addCommand(std::make_unique<SetLayerImageAssetCommand>(
+                *m_document, m_selectedId, oldAssetId, oldW, oldH,
+                newAssetId, oldW, oldH));
+            compound->addCommand(std::make_unique<LayerPropertyCommand<QImage>>(
+                *m_document, m_selectedId, QStringLiteral("layer.applyMask.mask"),
+                &Document::setLayerAlphaMask, oldMask, QImage()));
+            m_history->execute(std::move(compound));
+        } else {
+            m_document->setImageLayerAsset(m_selectedId, newAssetId, oldW, oldH);
+            m_document->setLayerAlphaMask(m_selectedId, QImage());
+        }
+    });
+
+    connect(m_actions->disableMaskAction, &QAction::triggered, this, [this] {
+        if (!m_document || m_selectedId.isNull())
+            return;
+        Layer* layer = m_document->findLayer(m_selectedId);
+        if (!layer)
+            return;
+        const bool enabled = layer->maskEnabled;
+        if (m_history) {
+            m_history->execute(std::make_unique<LayerPropertyCommand<bool>>(
+                *m_document, m_selectedId, QStringLiteral("layer.disableMask"),
+                &Document::setLayerMaskEnabled, enabled, !enabled));
+        } else {
+            m_document->setLayerMaskEnabled(m_selectedId, !enabled);
+        }
+        // checked mirrors "mask disabled": checked == !maskEnabled
+        m_actions->disableMaskAction->setChecked(enabled /* checked iff disabled */);
+    });
+
+    connect(m_actions->editNotesAction, &QAction::triggered, this, [this] {
+        if (!m_document || m_selectedId.isNull())
+            return;
+        Layer* layer = m_document->findLayer(m_selectedId);
+        if (!layer)
+            return;
+        bool ok = false;
+        const QString notes = QInputDialog::getMultiLineText(
+            this,
+            m_i18n ? m_i18n->t("common", "action.editNotes") : QStringLiteral("Edit Layer Notes"),
+            m_i18n ? m_i18n->t("editor", "layer.notesPrompt") : QStringLiteral("Notes:"),
+            layer->notes, &ok);
+        if (!ok || notes == layer->notes)
+            return;
+        if (m_history) {
+            m_history->execute(std::make_unique<LayerPropertyCommand<QString>>(
+                *m_document, m_selectedId, QStringLiteral("layer.editNotes"),
+                &Document::setLayerNotes, layer->notes, notes));
+        } else {
+            m_document->setLayerNotes(m_selectedId, notes);
+        }
+    });
+
+    connect(m_actions->copyStyleAction, &QAction::triggered, this, [this] {
+        if (!m_document || m_selectedId.isNull())
+            return;
+        Layer* layer = m_document->findLayer(m_selectedId);
+        if (!layer)
+            return;
+        LayerStyleSnapshot snapshot;
+        snapshot.blendMode = layer->blendMode;
+        snapshot.opacity = layer->opacity();
+        snapshot.fillOpacity = layer->fillOpacity();
+        snapshot.blendIf = layer->blendIf;
+        if (layer->type() == LayerType::Image) {
+            const auto* img = static_cast<const ImageLayer*>(layer);
+            snapshot.imageEffects = img->effects;
+            snapshot.hasImageEffects = true;
+        }
+        m_styleClipboard = snapshot;
+        m_actions->pasteStyleAction->setEnabled(true);
+    });
+
+    connect(m_actions->pasteStyleAction, &QAction::triggered, this, [this] {
+        if (!m_document || m_selectedId.isNull() || !m_styleClipboard)
+            return;
+        Layer* layer = m_document->findLayer(m_selectedId);
+        if (!layer)
+            return;
+        const LayerStyleSnapshot style = *m_styleClipboard;
+        auto compound = std::make_unique<CompoundCommand>(QStringLiteral("layer.pasteStyle"));
+        compound->addCommand(std::make_unique<LayerPropertyCommand<BlendMode>>(
+            *m_document, m_selectedId, QStringLiteral("layer.pasteStyle.blendMode"),
+            &Document::setLayerBlendMode, layer->blendMode, style.blendMode));
+        compound->addCommand(std::make_unique<LayerPropertyCommand<float>>(
+            *m_document, m_selectedId, QStringLiteral("layer.pasteStyle.opacity"),
+            &Document::setLayerOpacity, layer->opacity(), style.opacity));
+        compound->addCommand(std::make_unique<LayerPropertyCommand<float>>(
+            *m_document, m_selectedId, QStringLiteral("layer.pasteStyle.fillOpacity"),
+            &Document::setLayerFillOpacity, layer->fillOpacity(), style.fillOpacity));
+        compound->addCommand(std::make_unique<LayerPropertyCommand<BlendIf>>(
+            *m_document, m_selectedId, QStringLiteral("layer.pasteStyle.blendIf"),
+            &Document::setLayerBlendIf, layer->blendIf, style.blendIf));
+        if (style.hasImageEffects && layer->type() == LayerType::Image) {
+            auto* img = static_cast<ImageLayer*>(layer);
+            compound->addCommand(std::make_unique<SetLayerImageEffectsCommand>(
+                *m_document, m_selectedId, img->effects, style.imageEffects));
+        }
+        if (m_history)
+            m_history->execute(std::move(compound));
+    });
+
+    connect(m_actions->maskToSelectionAction, &QAction::triggered, this, [this, selectedImageWithMask] {
+        ImageLayer* img = selectedImageWithMask();
+        if (!img || img->alphaMask.isNull())
+            return;
+        QImage mask = img->alphaMask.convertToFormat(QImage::Format_Alpha8);
+        SelectionSpace space;
+        const QImage bitmap = m_document->assets().decodedImage(img->assetId);
+        if (!bitmap.isNull() && mask.size() == bitmap.size()) {
+            space = SelectionSpace::Layer;
+        } else if (mask.size() == QSize(m_document->width(), m_document->height())) {
+            space = SelectionSpace::Document;
+        } else {
+            return; // mask size doesn't match layer or canvas; can't map reliably
+        }
+        executeSetPixelSelection(*m_document, m_history.get(), mask,
+                                 QStringLiteral("layer.maskToSelection"), space);
+    });
+
     // --- Seleção de Pixels ---
     connect(m_selectAllAction, &QAction::triggered, this, [this] {
         if (m_document) {
@@ -2177,7 +2387,8 @@ void MainWindow::connectActionSignals()
         const QImage current = m_document->pixelSelection();
         const QImage modified = op(current);
         executeSetPixelSelection(*m_document, m_history.get(), modified,
-                                 QStringLiteral("selection.modify"));
+                                 QStringLiteral("selection.modify"),
+                                 m_document->pixelSelectionSpace());
     };
     auto askRadius = [this](const QString& title, double def) -> double {
         bool ok = false;

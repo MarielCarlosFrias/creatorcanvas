@@ -126,6 +126,11 @@ public:
     /// Clipped to layer below (clipping mask). When true, this layer only
     /// shows where the layer beneath is opaque.
     bool clipped = false;
+    /// Anotações livres (não renderizadas); persistidas no projeto.
+    QString notes;
+    /// Quando false, `alphaMask`/`vectorMask` ficam intactas mas não são
+    /// aplicadas na renderização (Photoshop "Disable Layer Mask").
+    bool maskEnabled = true;
 
     /// Layer link group: layers sharing the same link group move together.
     /// None = not linked.

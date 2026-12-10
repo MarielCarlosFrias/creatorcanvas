@@ -458,6 +458,20 @@ bool Document::setLayerName(const LayerId& id, QString name)
     return true;
 }
 
+
+bool Document::setLayerNotes(const LayerId& id, QString notes)
+{
+    Layer* layer = findLayer(id);
+    if (!layer)
+        return false;
+    if (layer->notes == notes)
+        return true;
+    layer->notes = std::move(notes);   // anotações não renderizadas; não exigem lock
+    bumpRevision();
+    emit layerPropertyChanged(id);
+    return true;
+}
+
 bool Document::setLayerVisible(const LayerId& id, bool visible)
 {
     Layer* layer = findLayer(id);
@@ -1289,6 +1303,19 @@ bool Document::setImageLayerAsset(const LayerId& id, const LayerId& newAssetId, 
     return true;
 }
 
+bool Document::setLayerMaskEnabled(const LayerId& id, bool enabled)
+{
+    Layer* layer = findLayer(id);
+    if (!layer)
+        return false;
+    if (layer->maskEnabled == enabled)
+        return true;
+    layer->maskEnabled = enabled;
+    bumpRevision();
+    emit layerPropertyChanged(id);
+    return true;
+}
+
 bool Document::setLayerAlphaMask(const LayerId& id, QImage mask)
 {
     Layer* layer = findLayer(id);
@@ -1316,7 +1343,11 @@ bool Document::invertLayerAlphaMask(const LayerId& id)
         return false;
 
     QImage inverted = img->alphaMask.convertToFormat(QImage::Format_Alpha8);
-    inverted.invertPixels();
+    for (int y = 0; y < inverted.height(); ++y) {
+        uchar* row = inverted.scanLine(y);
+        for (int x = 0; x < inverted.width(); ++x)
+            row[x] = static_cast<uchar>(255 - row[x]);
+    }
     img->alphaMask = std::move(inverted);
     bumpRevision();
     emit layerPropertyChanged(id);
@@ -1400,6 +1431,15 @@ QUuid Document::restoreSavedSelection(const QUuid& id, const QString& name,
 bool Document::removeSavedSelection(const QUuid& id)
 {
     if (!m_selection.removeSavedSelection(id))
+        return false;
+    bumpRevision();
+    emit structureChanged();
+    return true;
+}
+
+bool Document::renameSavedSelection(const QUuid& id, const QString& name)
+{
+    if (!m_selection.renameSavedSelection(id, name))
         return false;
     bumpRevision();
     emit structureChanged();

@@ -7,6 +7,7 @@
 #include <QVector>
 
 #include <memory>
+#include <optional>
 #include <functional>
 
 #include "core/Document.h"
@@ -109,6 +110,9 @@ public:
     /// Selecciona uma camada (como se o utilizador clicasse na lista).
     void selectLayer(const cc::LayerId& id);
 
+    /// Registo de ações (command palette + atalhos + menus).
+    ActionManager* actions() const { return m_actions; }
+
     /// Ferramenta de desenvolvimento (--ui-snapshot): cria um documento demo
     /// para o canvas não ficar vazio nas capturas.
     void createDemoDocumentForSnapshot();
@@ -139,6 +143,7 @@ protected:
 private:
     void createDefaultDocument();
     void connectDocumentSignals();
+    void syncDisableMaskChecked(const LayerId& id);
     void buildCentralWidget();
     void buildLayersDock();
     void buildSidePanels();
@@ -549,6 +554,17 @@ private:
     QAction* m_distortRippleAction = nullptr;
     /// Clipboard interno de camadas e respetivos assets.
     cc::LayerClipboard m_layerClipboard;
+
+    /// Estilo de camada copiado (layer.copyStyle / layer.pasteStyle).
+    struct LayerStyleSnapshot {
+        BlendMode blendMode = BlendMode::Normal;
+        float opacity = 1.0F;
+        float fillOpacity = 1.0F;
+        BlendIf blendIf;
+        ImageEffects imageEffects;
+        bool hasImageEffects = false; // source layer was Image; paste applies
+    };
+    std::optional<LayerStyleSnapshot> m_styleClipboard;
     /// Identifica a imagem que NÓS colocámos no clipboard do sistema; se
     /// outra aplicação a substituir, o snapshot interno deixa de ter prioridade.
     qint64 m_systemClipboardImageKey = 0;

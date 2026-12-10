@@ -189,6 +189,19 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     layerMenu->addAction(m_actions->createClippingMaskAction);
     layerMenu->addAction(m_actions->releaseClippingMaskAction);
     layerMenu->addSeparator();
+    // Máscara de camada (alphaMask): inverter / aplicar / remover / extrair.
+    layerMenu->addAction(m_actions->invertMaskAction);
+    layerMenu->addAction(m_actions->applyMaskAction);
+    layerMenu->addAction(m_actions->removeMaskAction);
+    layerMenu->addAction(m_actions->maskToSelectionAction);
+    layerMenu->addAction(m_actions->disableMaskAction);
+    layerMenu->addSeparator();
+    // Copiar/colar estilo de camada (blend, opacidade, efeitos...)
+    layerMenu->addAction(m_actions->copyStyleAction);
+    layerMenu->addAction(m_actions->pasteStyleAction);
+    layerMenu->addSeparator();
+    layerMenu->addAction(m_actions->editNotesAction);
+    layerMenu->addSeparator();
     layerMenu->addAction(m_actions->duplicateLayerAction);
     layerMenu->addAction(m_actions->rasterizeLayerAction);
     layerMenu->addSeparator();

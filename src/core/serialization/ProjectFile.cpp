@@ -532,6 +532,12 @@ QJsonObject writeLayer(const Layer& layer)
     if (layer.clipped)
         o.insert(QStringLiteral("clipped"), layer.clipped);
 
+    if (!layer.notes.isEmpty())
+        o.insert(QStringLiteral("notes"), layer.notes);
+
+    if (!layer.maskEnabled)
+        o.insert(QStringLiteral("maskEnabled"), false);
+
     if (layer.linkGroup.has_value())
         o.insert(QStringLiteral("linkGroup"), static_cast<double>(*layer.linkGroup));
 
@@ -1995,6 +2001,10 @@ private:
 
         if (o.contains(QStringLiteral("clipped")))
             layer.clipped = o.value(QStringLiteral("clipped")).toBool(false);
+        if (o.contains(QStringLiteral("notes")))
+            layer.notes = o.value(QStringLiteral("notes")).toString();
+        if (o.contains(QStringLiteral("maskEnabled")))
+            layer.maskEnabled = o.value(QStringLiteral("maskEnabled")).toBool(true);
 
         if (o.contains(QStringLiteral("linkGroup")))
             layer.linkGroup =

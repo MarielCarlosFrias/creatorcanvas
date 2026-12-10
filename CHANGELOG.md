@@ -8,6 +8,12 @@ All notable changes to CreatorCanvas are documented here. The format follows
 
 ### Added
 
+- **Selection correctness fixes** — `modifySelection` preserves `SelectionSpace`; Marquee uses full `layerToDocumentMatrix` (incl. transformed groups); Marquee add/subtract converts Document/Layer space + size instead of silently no-op; **Shift+Alt = intersect**; feedback + replace fallback on combination mismatch; `SelectionOperations::maskInDocumentSpace`. P0.
+- **Layer mask lifecycle** — `layer.invertMask`, `layer.applyMask`, `layer.removeMask`, `layer.maskToSelection`, `layer.disableMask`; `maskEnabled` (renderer + serialization); fix `QImage::invertPixels` `InvertRgb`→manual invert in `Document::invertLayerAlphaMask`; `MaskFeather`/painting-into-mask not included. P1.
+- **Saved selections** — per-entry Load/Rename/Remove + existing Delete All; `Document::renameSavedSelection`, `SelectionState::renameSavedSelection`. P1.
+- **Layer styles** — `layer.copyStyle`, `layer.pasteStyle` (blend + opacity + fill + Blend If + ImageEffects, one Undo). P1.
+- **Layer notes** — persisted `Layer::notes`, `Document::setLayerNotes`, `layer.editNotes`. P1.
+
 - **Rendering async core + Scripting + offline OCR + macOS packaging source** — `renderDocumentForExportAsync` snapshot/worker/cancel/`QFuture`; safe JSON `Scripting` + `macro.runScript`; offline integer-cell monospace OCR fallback + optional local Tesseract; `PerspectiveTransform`; `MacroRecorder`; `DataMerge`. macOS `.app`/DMG packaging + workflow + QtSvg/qtimageformats + QtSvg/ONNX; not native-tested; no GPU; no full PSD; no arbitrary Scripting beyond safe JSON; no online service.
 
 - **PerspectiveTransform + MacroRecorder + DataMerge UI + optional OCR/AIEnhance** — `PerspectiveTransform` projective validation/mapping/rendering; ordered macro recording/replay with registered `macro.*`; `DataMergeDialog` + `file.dataMerge`; optional external Tesseract OCR; optional `CC_AI_ENHANCE_COMMAND` AI-enhance backend; tests. Macros capture action ids, not dialog payloads; no arbitrary Scripting; no bundled OCR/AI model; external backends unverified.

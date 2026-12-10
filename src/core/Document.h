@@ -87,6 +87,7 @@ public:
     int purgeUnreferencedAssets(const QSet<LayerId>& extraKeepIds = {});
 
     bool setLayerName(const LayerId& id, QString name);
+    bool setLayerNotes(const LayerId& id, QString notes);
     bool setLayerVisible(const LayerId& id, bool visible);
     bool setLayerLocked(const LayerId& id, bool locked);
     bool setGroupExpanded(const LayerId& id, bool expanded);
@@ -163,6 +164,7 @@ public:
     // Atualiza o asset associado a uma camada de imagem (ImageLayer), com dimensões naturais
     bool setImageLayerAsset(const LayerId& id, const LayerId& newAssetId, int naturalWidth, int naturalHeight);
     bool setLayerAlphaMask(const LayerId& id, QImage mask);
+    bool setLayerMaskEnabled(const LayerId& id, bool enabled);
     bool invertLayerAlphaMask(const LayerId& id);
     bool removeLayerAlphaMask(const LayerId& id);
 
@@ -188,6 +190,7 @@ public:
     QUuid restoreSavedSelection(const QUuid& id, const QString& name, const QImage& mask,
                                 SelectionSpace space);
     bool removeSavedSelection(const QUuid& id);
+    bool renameSavedSelection(const QUuid& id, const QString& name);
     const SavedSelection* findSavedSelection(const QUuid& id) const
     {
         return m_selection.findSavedSelection(id);

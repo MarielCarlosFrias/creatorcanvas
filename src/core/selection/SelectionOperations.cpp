@@ -4,6 +4,8 @@
 #include "core/history/DocumentCommands.h"
 #include "core/layers/Layer.h"
 
+#include <QPainter>
+
 #include <cmath>
 
 namespace cc {
@@ -116,6 +118,48 @@ QImage SelectionOperations::selectionMaskInLayerSpace(
                 dst[x] = source.constScanLine(sy)[sx];
         }
     }
+    return result;
+}
+
+QImage SelectionOperations::maskInDocumentSpace(
+    const Document& document, const ImageLayer& image,
+    const QImage& selection, SelectionSpace space)
+{
+    if (selection.isNull())
+        return {};
+    const QImage source = selection.convertToFormat(QImage::Format_Alpha8);
+    const int docW = document.width();
+    const int docH = document.height();
+    if (docW < 1 || docH < 1)
+        return {};
+    if (space == SelectionSpace::Document) {
+        return source.size() == QSize(docW, docH) ? source : QImage();
+    }
+
+    const QImage bitmap = document.assets().decodedImage(image.assetId);
+    if (bitmap.isNull())
+        return {};
+    if (source.size() != bitmap.size())
+        return {};
+
+    QTransform layerToDocument = image.transform.matrix(image.contentBounds());
+    for (GroupLayer* parent = document.parentOf(image.id());
+         parent && parent != document.rootGroup();
+         parent = document.parentOf(parent->id())) {
+        // QPainter(..., combine=true) e o renderer compõem layer × parent.
+        layerToDocument = layerToDocument
+            * parent->transform.matrix(parent->contentBounds());
+    }
+    if (!layerToDocument.isInvertible())
+        return {};
+
+    QImage result(docW, docH, QImage::Format_Alpha8);
+    result.fill(0);
+    QPainter painter(&result);
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
+    painter.setTransform(layerToDocument);
+    painter.drawImage(QPointF(0, 0), source);
+    painter.end();
     return result;
 }
 

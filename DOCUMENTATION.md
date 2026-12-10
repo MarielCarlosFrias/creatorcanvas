@@ -129,7 +129,7 @@ There is **no** `src/platform/` tree and **no** `core/paint/` module — raster 
 All types derive from `cc::Layer` (`src/core/layers/Layer.h`) — **eight** types in total:
 
 - `GroupLayer` — children in paint order (index 0 = bottom).
-- `ImageLayer` — `assetId` into `AssetStore` plus `naturalWidth` / `naturalHeight`, an optional non-destructive `alphaMask`, `ImageEffects` (outline, drop shadow, inner shadow, color overlay), an optional `adjustmentLayerId` link (non-destructive adjustments), a per-layer `colorSpace`, and transient render caches (never serialized).
+- `ImageLayer` — `assetId` into `AssetStore` plus `naturalWidth` / `naturalHeight`, an optional non-destructive `alphaMask`, `ImageEffects` (outline, drop shadow, inner shadow, color overlay), an optional `adjustmentLayerId` link (non-destructive adjustments), a per-layer `colorSpace`, and transient render caches (never serialized). Layer base fields include `maskEnabled`, `clipped`, locks, `colorTag`, `notes`, blend/fill opacity, `blendIf`; `maskEnabled=false` disables `alphaMask`/`vectorMask` rendering without deleting it; `notes` is persisted free text.
 - `TextLayer` — content, font, box, alignment, `TextEffects` (outline, shadow, gradient).
 - `ShapeLayer` — 18 kinds (rectangle, rounded rect, ellipse, line, polygon/arrow/star/badge/speech bubble/heart/triangle/diamond/pentagon/hexagon/cross/checkmark/cloud/explosion); fill or gradient, stroke, corner radius, dashed stroke, star tuning, `ShapeShadow`.
 - `BackgroundLayer` — solid fill or gradient.
@@ -148,6 +148,15 @@ All types derive from `cc::Layer` (`src/core/layers/Layer.h`) — **eight** type
 - `clipped` — clipping mask: the layer is masked by the alpha of the accumulated content below it (see §6)
 - `linkGroup` — layers sharing a link group move together
 - `vectorMask` — optional mask image applied together with `alphaMask`
+
+### Layer masks & styles (actions)
+- `layer.invertMask` — invert current layer `alphaMask`; `Document::invertLayerAlphaMask`.
+- `layer.applyMask` (menu: Apply Layer Mask) — bake `alphaMask` into pixels (multiplies alpha; clears mask); restores mask + original asset on Undo; `SetLayerImageAssetCommand` + `LayerPropertyCommand<QImage>`; full-size masks only. (Distinct from `SelectionOperations::applyMask`, which *creates* a mask from the selection.)
+- `layer.removeMask` — clear `alphaMask` (Undo restores it).
+- `layer.maskToSelection` — copy `alphaMask` to pixel selection (`SelectionSpace::Layer` when mask matches bitmap, `Document` when matching canvas; otherwise no-op).
+- `layer.disableMask` — checkable; toggles `maskEnabled` for `alphaMask`/`vectorMask`; checkmark synced on trigger/undo/redo; `Document::setLayerMaskEnabled`; render caches keyed on `maskEnabled`; persisted.
+- `layer.copyStyle` / `layer.pasteStyle` — copy/paste `blendMode`, `opacity`, `fillOpacity`, `blendIf`, and `ImageEffects` (image→image; base styles apply to any layer); single Undo restores prior style; `SetLayerImageEffectsCommand`, `LayerPropertyCommand`, `CompoundCommand`.
+- `layer.editNotes` — multiline edit of `notes`; Undoable; persisted; not rendered.
 - `transient` — in-memory only (dialog previews); never serialized
 - `transform` — `AffineTransform`: translation, rotation (deg), scale X/Y, shear X/Y
 

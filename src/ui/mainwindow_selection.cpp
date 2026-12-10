@@ -89,13 +89,46 @@ void MainWindow::rebuildLoadSelectionMenu()
         return;
     }
     for (const auto& s : saved) {
-        QAction* act = m_loadSelectionMenu->addAction(s.name);
+        QMenu* sub = m_loadSelectionMenu->addMenu(s.name);
         const QImage mask = s.mask;
         const SelectionSpace space = s.space;
-        connect(act, &QAction::triggered, this, [this, mask, space]() {
+        const QUuid id = s.id;
+        const QString name = s.name;
+
+        QAction* load = sub->addAction(
+            m_i18n ? m_i18n->t("editor", "selection.loadOne")
+                   : QStringLiteral("Load"));
+        connect(load, &QAction::triggered, this, [this, mask, space]() {
             if (m_document)
                 executeSetPixelSelection(*m_document, m_history.get(), mask,
                                          QStringLiteral("selection.load"), space);
+        });
+
+        QAction* rename = sub->addAction(
+            m_i18n ? m_i18n->t("common", "action.rename")
+                   : QStringLiteral("Rename"));
+        connect(rename, &QAction::triggered, this, [this, id, name]() {
+            if (!m_document)
+                return;
+            bool ok = false;
+            const QString newName = QInputDialog::getText(
+                this,
+                m_i18n ? m_i18n->t("editor", "selection.renameSavedTitle")
+                       : QStringLiteral("Rename Selection"),
+                m_i18n ? m_i18n->t("editor", "selection.renameSavedName")
+                       : QStringLiteral("New name:"),
+                QLineEdit::Normal, name, &ok);
+            if (!ok || newName.trimmed().isEmpty())
+                return;
+            m_document->renameSavedSelection(id, newName);
+        });
+
+        QAction* remove = sub->addAction(
+            m_i18n ? m_i18n->t("editor", "selection.removeSaved")
+                   : QStringLiteral("Remove"));
+        connect(remove, &QAction::triggered, this, [this, id]() {
+            if (m_document)
+                m_document->removeSavedSelection(id);
         });
     }
     m_loadSelectionMenu->addSeparator();

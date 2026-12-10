@@ -1064,7 +1064,8 @@ void drawLayer(QPainter* painter, const Layer& layer, const Document& doc,
                                         childBase, groupSize.toSize());
         if (composed.isNull())
             return;
-        applyVectorMaskToBuffer(composed, layer.vectorMask);
+        if (layer.maskEnabled)
+            applyVectorMaskToBuffer(composed, layer.vectorMask);
         painter->save();
         painter->setOpacity(effectiveOpacity);
         painter->setCompositionMode(compositionMode(layer.blendMode));
@@ -1099,7 +1100,8 @@ void drawLayer(QPainter* painter, const Layer& layer, const Document& doc,
                 bufPainter.translate(-maskBounds.topLeft());
                 drawLayerContent(&bufPainter, layer, doc, canvasRect, options);
                 bufPainter.end();
-                applyVectorMaskToBuffer(layerBuf, layer.vectorMask);
+                if (layer.maskEnabled)
+                    applyVectorMaskToBuffer(layerBuf, layer.vectorMask);
                 painter->drawImage(maskBounds.topLeft(), layerBuf);
                 painter->restore();
                 return;
@@ -1401,7 +1403,7 @@ void drawLayerContent(QPainter* painter, const Layer& layer, const Document& doc
             : doc.assets().decodedImage(image.assetId);
         if (!pixels.isNull()) {
             QImage maskedPixels = pixels;
-            if (!image.alphaMask.isNull()) {
+            if (!image.alphaMask.isNull() && image.maskEnabled) {
                 const qint64 sourceKey = static_cast<qint64>(pixels.cacheKey());
                 const qint64 maskKey = static_cast<qint64>(image.alphaMask.cacheKey());
                 if (image.alphaMask.size() == pixels.size()) {
@@ -2071,6 +2073,7 @@ quint64 documentFingerprint(const Document& doc)
             mix(static_cast<quint64>(child->colorTag));
             mix(child->clipped ? 1 : 0);
             mix(!child->vectorMask.isNull() ? 1 : 0);
+            mix(child->maskEnabled ? 1 : 0);
             if (child->type() == LayerType::Image) {
                 const auto* img = static_cast<const ImageLayer*>(child.get());
                 mix(!img->alphaMask.isNull() ? 1 : 0);
@@ -2082,6 +2085,42 @@ quint64 documentFingerprint(const Document& doc)
                 const auto* vec = static_cast<const VectorLayer*>(child.get());
                 mix(vec->nodes.size());
                 mix(vec->closed ? 1 : 0);
+            }
+            if (child->type() == LayerType::Shape) {
+                const auto* shape = static_cast<const ShapeLayer*>(child.get());
+                auto mixScaled = [&mix](double v, double scale = 1000.0) {
+                    mix(static_cast<quint64>(static_cast<qint64>(v * scale)));
+                };
+                auto mixColor = [&mix](const QColor& c) { mix(c.rgba()); };
+                auto mixGradient = [&mix, &mixScaled, &mixColor](const Gradient& g) {
+                    mix(g.enabled ? 1 : 0);
+                    mix(static_cast<quint64>(g.kind));
+                    mixScaled(g.angleDeg);
+                    mixScaled(g.center.x());
+                    mixScaled(g.center.y());
+                    mixScaled(g.radius);
+                    mix(static_cast<quint64>(g.stops.size()));
+                    for (const GradientStop& stop : g.stops) {
+                        mixScaled(stop.position, 1000.0);
+                        mixColor(stop.color);
+                    }
+                };
+                mix(static_cast<quint64>(shape->kind));
+                mixColor(shape->fill);
+                mixGradient(shape->gradient);
+                mixColor(shape->stroke);
+                mixScaled(shape->strokeWidth);
+                mixScaled(shape->cornerRadius);
+                mixScaled(shape->strokeDashRatio);
+                mix(static_cast<quint64>(shape->starPoints));
+                mixScaled(shape->starInnerRatio);
+                mix(static_cast<quint64>(shape->points.size()));
+                for (const QPointF& pt : shape->points) { mixScaled(pt.x()); mixScaled(pt.y()); }
+                mix(shape->shadow.enabled ? 1 : 0);
+                mixColor(shape->shadow.color);
+                mixScaled(shape->shadow.offsetX);
+                mixScaled(shape->shadow.offsetY);
+                mixScaled(shape->shadow.blur);
             }
             if (child->type() == LayerType::Group)
                 stack.push_back(static_cast<const GroupLayer*>(child.get()));

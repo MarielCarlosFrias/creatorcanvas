@@ -111,6 +111,22 @@ public:
         return false;
     }
 
+    bool renameSavedSelection(const QUuid& id, const QString& name)
+    {
+        const QString trimmed = name.trimmed();
+        if (trimmed.isEmpty())
+            return false;
+        for (SavedSelection& s : m_saved) {
+            if (s.id == id) {
+                if (s.name == trimmed)
+                    return true;
+                s.name = trimmed;
+                return true;
+            }
+        }
+        return false;
+    }
+
     const SavedSelection* findSavedSelection(const QUuid& id) const
     {
         for (const auto& s : m_saved) {

@@ -29,6 +29,7 @@
 #include "core/Document.h"
 #include "core/document/NewDocumentSpec.h"
 #include "core/serialization/ProjectFile.h"
+#include "ui/actionmanager.h"
 #include "ui/imageinspector.h"
 #include "ui/adjustmentsection.h"
 #include "ui/layercompsdialog.h"
@@ -1397,6 +1398,193 @@ private slots:
             window.switchToTab(1);
             QCOMPARE(currentName(window), QStringLiteral("B"));
         }
+    }
+
+
+    void copyPasteLayerStyle()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        Document* doc = window.document();
+        QVERIFY(doc);
+
+        // source image
+        QImage bitmap(32, 32, QImage::Format_ARGB32); bitmap.fill(Qt::red);
+        auto src = std::make_unique<ImageLayer>();
+        src->assetId = doc->assets().addImage(bitmap);
+        src->naturalWidth = 32; src->naturalHeight = 32;
+        src->transform.position = QPointF(16, 16);
+        const LayerId srcId = src->id();
+        QVERIFY(doc->addLayer(std::move(src)));
+
+        // destination image
+        auto dst = std::make_unique<ImageLayer>();
+        dst->assetId = doc->assets().addImage(bitmap);
+        dst->naturalWidth = 32; dst->naturalHeight = 32;
+        dst->transform.position = QPointF(16, 16);
+        const LayerId dstId = dst->id();
+        QVERIFY(doc->addLayer(std::move(dst)));
+
+        // style on source
+        QVERIFY(doc->setLayerBlendMode(srcId, BlendMode::Multiply));
+        QVERIFY(doc->setLayerOpacity(srcId, 0.5F));
+        QVERIFY(doc->setLayerFillOpacity(srcId, 0.75F));
+        auto* srcLayer = doc->findLayer(srcId);
+        QVERIFY(srcLayer);
+        ImageEffects fx; // defaults + tweak
+        // find a simple field on ImageEffects to verify paste
+        // outline enabled flag (exists on ImageEffects as outline.enabled)
+        fx.outline.enabled = true;   // if field name differs, build error
+        QVERIFY(doc->setLayerImageEffects(srcId, fx));
+
+        ActionManager* actions = window.actions();
+        QVERIFY(actions);
+        QAction* copyStyle = actions->shortcutAction(QStringLiteral("layer.copyStyle"));
+        QAction* pasteStyle = actions->shortcutAction(QStringLiteral("layer.pasteStyle"));
+        QVERIFY(copyStyle); QVERIFY(pasteStyle);
+
+        window.selectLayer(srcId);
+        copyStyle->trigger();
+
+        window.selectLayer(dstId);
+        pasteStyle->trigger();
+
+        const Layer* dstLayer = doc->findLayer(dstId);
+        QVERIFY(dstLayer);
+        QCOMPARE(static_cast<int>(dstLayer->blendMode), static_cast<int>(BlendMode::Multiply));
+        QVERIFY(qAbs(dstLayer->opacity() - 0.5F) < 1e-4);
+        QVERIFY(qAbs(dstLayer->fillOpacity() - 0.75F) < 1e-4);
+        const auto* dstImg = static_cast<const ImageLayer*>(dstLayer);
+        QVERIFY(dstImg->effects.outline.enabled);
+
+        // Undo restores previous style in one step.
+        actions->undoAction->trigger();
+        const Layer* afterUndo = doc->findLayer(dstId);
+        QCOMPARE(static_cast<int>(afterUndo->blendMode), static_cast<int>(BlendMode::Normal));
+        QVERIFY(qAbs(afterUndo->opacity() - 1.0F) < 1e-4);
+    }
+
+    void disableMaskTogglesRenderingFlag()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        Document* doc = window.document();
+        QVERIFY(doc);
+
+        QImage bitmap(doc->width(), doc->height(), QImage::Format_ARGB32); bitmap.fill(Qt::red);
+        auto layer = std::make_unique<ImageLayer>();
+        layer->assetId = doc->assets().addImage(bitmap);
+        layer->naturalWidth = doc->width(); layer->naturalHeight = doc->height();
+        const LayerId imageId = layer->id();
+        QVERIFY(doc->addLayer(std::move(layer)));
+        window.selectLayer(imageId);
+        auto* img = static_cast<ImageLayer*>(doc->findLayer(imageId));
+        QVERIFY(img);
+
+        QImage mask(doc->width(), doc->height(), QImage::Format_Alpha8); mask.fill(0);
+        QVERIFY(doc->setLayerAlphaMask(imageId, mask));
+
+        ActionManager* actions = window.actions();
+        QVERIFY(actions);
+        QAction* disableMask = actions->shortcutAction(QStringLiteral("layer.disableMask"));
+        QVERIFY(disableMask);
+        QVERIFY(disableMask->isCheckable());
+
+        QVERIFY(img->maskEnabled);
+        disableMask->trigger();
+        QVERIFY(!img->maskEnabled);
+        QVERIFY(disableMask->isChecked()); // checked == disabled
+        actions->undoAction->trigger();
+        QVERIFY(img->maskEnabled);
+        QVERIFY(!disableMask->isChecked()); // synced on undo
+        actions->redoAction->trigger();
+        QVERIFY(!img->maskEnabled);
+        QVERIFY(disableMask->isChecked()); // synced on redo
+    }
+
+    void layerMaskLifecycle()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        Document* doc = window.document();
+        QVERIFY(doc);
+
+        QImage bitmap(doc->width(), doc->height(), QImage::Format_ARGB32);
+        bitmap.fill(Qt::red);
+        const LayerId assetId = doc->assets().addImage(bitmap);
+        auto layer = std::make_unique<ImageLayer>();
+        layer->assetId = assetId;
+        layer->naturalWidth = doc->width();
+        layer->naturalHeight = doc->height();
+        const LayerId imageId = layer->id();
+        QVERIFY(doc->addLayer(std::move(layer)));
+        window.selectLayer(imageId);
+        auto* img = static_cast<ImageLayer*>(doc->findLayer(imageId));
+        QVERIFY(img);
+
+        QImage mask(doc->width(), doc->height(), QImage::Format_Alpha8);
+        mask.fill(0);
+        for (int y = 0; y < mask.height(); ++y) {
+            uchar* row = mask.scanLine(y);
+            for (int x = 0; x < mask.width() / 2; ++x)
+                row[x] = 255;
+        }
+        QVERIFY(doc->setLayerAlphaMask(imageId, mask));
+
+        ActionManager* actions = window.actions();
+        QVERIFY(actions);
+        QAction* invertMask = actions->shortcutAction(QStringLiteral("layer.invertMask"));
+        QAction* applyMask = actions->shortcutAction(QStringLiteral("layer.applyMask"));
+        QAction* removeMask = actions->shortcutAction(QStringLiteral("layer.removeMask"));
+        QAction* maskToSelection = actions->shortcutAction(QStringLiteral("layer.maskToSelection"));
+        QVERIFY(invertMask); QVERIFY(applyMask); QVERIFY(removeMask); QVERIFY(maskToSelection);
+
+        // --- Invert + undo/redo
+        invertMask->trigger();
+        QVERIFY(!img->alphaMask.isNull());
+        QCOMPARE(img->alphaMask.constScanLine(0)[0], uchar(0));      // was 255
+        QCOMPARE(img->alphaMask.constScanLine(0)[mask.width() - 1], uchar(255));
+        actions->undoAction->trigger();
+        QCOMPARE(img->alphaMask.constScanLine(0)[0], uchar(255));    // restored
+        actions->redoAction->trigger();
+        QCOMPARE(img->alphaMask.constScanLine(0)[0], uchar(0));
+        actions->undoAction->trigger(); // back to original half mask
+
+        // --- Mask to selection (and undo)
+        maskToSelection->trigger();
+        QCOMPARE(static_cast<int>(doc->pixelSelectionSpace()),
+                 static_cast<int>(SelectionSpace::Layer));
+        const QImage sel = doc->pixelSelection();
+        QCOMPARE(sel.constScanLine(0)[0], uchar(255));
+        QCOMPARE(sel.constScanLine(0)[mask.width() - 1], uchar(0));
+        actions->undoAction->trigger();
+
+        // --- Apply (bake into pixels; clears mask)
+        applyMask->trigger();
+        QVERIFY(img->alphaMask.isNull());
+        const QImage baked = doc->assets().decodedImage(img->assetId);
+        QVERIFY(!baked.isNull());
+        QCOMPARE(qAlpha(baked.pixel(1, 1)), 255);                    // inside mask keeps alpha
+        QCOMPARE(qAlpha(baked.pixel(baked.width() - 1, 1)), 0);      // outside mask transparent
+        // undo restores mask + original asset
+        actions->undoAction->trigger();
+        QVERIFY(!img->alphaMask.isNull());
+        QCOMPARE(img->assetId, assetId);
+
+        // --- Remove
+        removeMask->trigger();
+        QVERIFY(img->alphaMask.isNull());
+        actions->undoAction->trigger();
+        QVERIFY(!img->alphaMask.isNull());
     }
 
 };

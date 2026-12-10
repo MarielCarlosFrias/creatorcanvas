@@ -10,6 +10,9 @@
 #include "core/image/ImageProcessing.h"
 #include "core/layers/Layer.h"
 #include "tools/MarqueeTool.h"
+#include "core/selection/SelectionOperations.h"
+#include "core/selection/SelectionState.h"
+#include "core/commands/SelectionCommands.h"
 #include "tools/PaintTool.h"
 #include "tools/PaintExtras.h"
 #include "tools/HealingTool.h"
@@ -759,6 +762,155 @@ private slots:
         QKeyEvent esc = key(Qt::Key_Escape);
         tool.keyPress(&esc, ctx);
         QCOMPARE(history.undoCount(), depth);
+    }
+
+    void maskInDocumentSpaceRoundTripIdentity()
+    {
+        Document doc(40, 30);
+        QImage bitmap(40, 30, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        auto layer = makeImageLayer(doc, 40, 30, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+        auto* img = static_cast<ImageLayer*>(doc.findLayer(layerId));
+        QVERIFY(img);
+
+        QImage local(bitmap.size(), QImage::Format_Alpha8);
+        local.fill(0);
+        for (int y = 5; y < 25; ++y) {
+            uchar* row = local.scanLine(y);
+            for (int x = 4; x < 30; ++x)
+                row[x] = 255;
+        }
+
+        const QImage inDoc = SelectionOperations::maskInDocumentSpace(
+            doc, *img, local, SelectionSpace::Layer);
+        QVERIFY(!inDoc.isNull());
+        QCOMPARE(inDoc.size(), QSize(40, 30));
+        // identity transform + canvas-sized layer: pixels line up
+        QCOMPARE(inDoc.constScanLine(10)[10], local.constScanLine(10)[10]);
+        QCOMPARE(inDoc.constScanLine(10)[10], uchar(255));
+        QCOMPARE(inDoc.constScanLine(10)[35], local.constScanLine(10)[35]);
+        QCOMPARE(inDoc.constScanLine(28)[10], uchar(0));
+
+        const QImage back = SelectionOperations::selectionMaskInLayerSpace(
+            doc, *img, inDoc, SelectionSpace::Document);
+        QVERIFY(!back.isNull());
+        QCOMPARE(back.constScanLine(10)[10], uchar(255));
+        QCOMPARE(back.constScanLine(28)[10], uchar(0));
+    }
+
+    void maskInDocumentSpaceAppliesTransforms()
+    {
+        Document doc(160, 140);
+        QImage bitmap(80, 60, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        auto layer = makeImageLayer(doc, 80, 60, bitmap);
+        layer->transform.position = QPointF(80, 70);
+        layer->transform.scaleX = 2.0;
+        layer->transform.scaleY = 2.0;
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+        auto* img = static_cast<ImageLayer*>(doc.findLayer(layerId));
+        QVERIFY(img);
+
+        QImage local(bitmap.size(), QImage::Format_Alpha8);
+        local.fill(255); // full layer mask
+        const QImage inDoc = SelectionOperations::maskInDocumentSpace(
+            doc, *img, local, SelectionSpace::Layer);
+        QVERIFY(!inDoc.isNull());
+        QCOMPARE(inDoc.size(), QSize(160, 140));
+        // A full layer mask scaled 2x covers a 160x120 doc-space rect centred
+        // on (80,70); points outside it remain unselected.
+        QVERIFY(inDoc.constScanLine(70)[80] == 255);
+        QVERIFY(inDoc.constScanLine(5)[5] == 0);
+        QVERIFY(inDoc.constScanLine(135)[80] == 0);
+    }
+
+    void marqueeShiftAltIntersects()
+    {
+        Document doc(40, 20);
+        QImage bitmap(40, 20, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        auto layer = makeImageLayer(doc, 40, 20, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        // Start with a wide left selection.
+        QImage current(40, 20, QImage::Format_Alpha8);
+        current.fill(0);
+        for (int y = 0; y < current.height(); ++y) {
+            uchar* row = current.scanLine(y);
+            for (int x = 0; x < 25; ++x)
+                row[x] = 255;
+        }
+        executeSetPixelSelection(doc, nullptr, current,
+                                 QStringLiteral("selection.test"),
+                                 SelectionSpace::Document);
+
+        MarqueeTool tool;
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+
+        // Drag a rect covering right side; Shift+Alt = intersect.
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(20, 0),
+                               Qt::ShiftModifier | Qt::AltModifier);
+        auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(39, 19),
+                                 Qt::ShiftModifier | Qt::AltModifier);
+        tool.mousePress(&press, QPointF(20, 0), ctx);
+        tool.mouseRelease(&release, QPointF(39, 19), ctx);
+
+        const QImage sel = doc.pixelSelection();
+        QVERIFY(!sel.isNull());
+        // Inside both: selected. Inside incoming only / current only: not.
+        QVERIFY(sel.constScanLine(10)[5] == 0);   // current only (left)
+        QVERIFY(sel.constScanLine(10)[22] == 255); // overlap 20..24
+        QVERIFY(sel.constScanLine(10)[30] == 0);   // incoming only (right)
+    }
+
+    void marqueeAddConvertsDocumentAndLayerSpace()
+    {
+        Document doc(160, 140);
+        QImage bitmap(80, 60, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        auto layer = makeImageLayer(doc, 80, 60, bitmap);
+        layer->transform.position = QPointF(80, 70);
+        layer->transform.scaleX = 2.0;
+        layer->transform.scaleY = 2.0;
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        // Existing document-space selection in top-left corner.
+        QImage current(160, 140, QImage::Format_Alpha8);
+        current.fill(0);
+        for (int y = 0; y < 20; ++y) {
+            uchar* row = current.scanLine(y);
+            for (int x = 0; x < 20; ++x)
+                row[x] = 255;
+        }
+        executeSetPixelSelection(doc, nullptr, current,
+                                 QStringLiteral("selection.test"),
+                                 SelectionSpace::Document);
+
+        MarqueeTool tool;
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+
+        // Shift-drag anywhere; combination converts spaces instead of no-op.
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(80, 70),
+                               Qt::ShiftModifier);
+        auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(95, 80),
+                                 Qt::ShiftModifier);
+        tool.mousePress(&press, QPointF(80, 70), ctx);
+        tool.mouseRelease(&release, QPointF(95, 80), ctx);
+
+        const QImage sel = doc.pixelSelection();
+        QVERIFY(!sel.isNull());
+        QCOMPARE(sel.size(), QSize(160, 140));
+        QVERIFY(sel.constScanLine(10)[10] == 255); // old area kept
+        QVERIFY(sel.constScanLine(75)[87] > 0);    // new area added
     }
 };
 

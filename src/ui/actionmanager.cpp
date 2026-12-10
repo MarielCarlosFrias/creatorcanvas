@@ -397,6 +397,21 @@ void ActionManager::createActions(I18nService* i18n)
     releaseClippingMaskAction->setShortcut(
         QKeySequence(QStringLiteral("Ctrl+Shift+Alt+G")));
 
+    invertMaskAction = new QAction(this);
+    invertMaskAction->setIcon(ThemeIcons::actionMask());
+    applyMaskAction = new QAction(this);
+    applyMaskAction->setIcon(ThemeIcons::actionMask());
+    removeMaskAction = new QAction(this);
+    removeMaskAction->setIcon(ThemeIcons::actionMask());
+    maskToSelectionAction = new QAction(this);
+    maskToSelectionAction->setIcon(ThemeIcons::actionMask());
+    disableMaskAction = new QAction(this);
+    disableMaskAction->setIcon(ThemeIcons::actionMask());
+    disableMaskAction->setCheckable(true);
+    copyStyleAction = new QAction(this);
+    pasteStyleAction = new QAction(this);
+    editNotesAction = new QAction(this);
+
     // --- Seleção ---
     selectAllAction = new QAction(this);
     selectAllAction->setIcon(ThemeIcons::actionSelectAll());
@@ -860,6 +875,16 @@ void ActionManager::retranslate(I18nService* i18n)
     createClippingMaskAction->setToolTip(createClippingMaskAction->text()
                                          + QStringLiteral(" (Ctrl+Alt+G)"));
     releaseClippingMaskAction->setText(i18n->t("common", "action.releaseClippingMask"));
+    invertMaskAction->setText(i18n->t("common", "action.invertMask"));
+    invertMaskAction->setToolTip(i18n->t("common", "action.invertMaskTooltip"));
+    applyMaskAction->setText(i18n->t("common", "action.applyMask"));
+    applyMaskAction->setToolTip(i18n->t("common", "action.applyMaskTooltip"));
+    removeMaskAction->setText(i18n->t("common", "action.removeMask"));
+    maskToSelectionAction->setText(i18n->t("common", "action.maskToSelection"));
+    disableMaskAction->setText(i18n->t("common", "action.disableMask"));
+    copyStyleAction->setText(i18n->t("common", "action.copyStyle"));
+    pasteStyleAction->setText(i18n->t("common", "action.pasteStyle"));
+    editNotesAction->setText(i18n->t("common", "action.editNotes"));
     releaseClippingMaskAction->setToolTip(releaseClippingMaskAction->text()
                                          + QStringLiteral(" (Ctrl+Shift+Alt+G)"));
 
@@ -1117,6 +1142,11 @@ void ActionManager::registerShortcutActions()
     add("image.rotateCanvasCcw", rotateCanvasCcwAction); add("image.rotateCanvas180", rotateCanvas180Action);
     add("layer.delete", deleteAction); add("layer.lock", lockLayerAction);
     add("layer.createClippingMask", createClippingMaskAction); add("layer.releaseClippingMask", releaseClippingMaskAction);
+    add("layer.invertMask", invertMaskAction); add("layer.applyMask", applyMaskAction);
+    add("layer.removeMask", removeMaskAction); add("layer.maskToSelection", maskToSelectionAction);
+    add("layer.disableMask", disableMaskAction);
+    add("layer.copyStyle", copyStyleAction); add("layer.pasteStyle", pasteStyleAction);
+    add("layer.editNotes", editNotesAction);
     add("select.all", selectAllAction); add("select.none", deselectAction); add("select.invert", invertSelectionAction);
     add("select.reselect", reselectAction); add("select.transform", transformSelectionAction);
     add("select.saveSelection", saveSelectionAction);

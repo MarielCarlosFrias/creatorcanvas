@@ -142,6 +142,14 @@ public:
     QAction* lockLayerAction = nullptr;
     QAction* createClippingMaskAction = nullptr;
     QAction* releaseClippingMaskAction = nullptr;
+    QAction* invertMaskAction = nullptr;
+    QAction* applyMaskAction = nullptr;
+    QAction* removeMaskAction = nullptr;
+    QAction* maskToSelectionAction = nullptr;
+    QAction* disableMaskAction = nullptr;
+    QAction* copyStyleAction = nullptr;
+    QAction* pasteStyleAction = nullptr;
+    QAction* editNotesAction = nullptr;
     QAction* selectAllAction = nullptr;
     QAction* deselectAction = nullptr;
     QAction* invertSelectionAction = nullptr;
@@ -235,6 +243,10 @@ public:
     /// Id estável de uma acção no registo de atalhos (vazio se não constar).
     QString actionId(const QAction* action) const;
     QString actionText(const QString& actionId) const;
+
+    /// Look up a registered action by its ActionManager id (command palette
+    /// key, e.g. "layer.invertMask"). Returns nullptr when unknown.
+    QAction* shortcutAction(const QString& id) const { return m_shortcutActions.value(id); }
 
     QMap<QString, QKeySequence> getAllShortcuts() const;
     bool setShortcut(const QString& actionName, const QKeySequence& key);

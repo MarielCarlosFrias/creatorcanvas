@@ -26,6 +26,17 @@ public:
                                             const QImage& selection,
                                             SelectionSpace space);
 
+    /// Inverso de `selectionMaskInLayerSpace` para origem Layer: converte uma
+    /// máscara no espaço local da camada para uma máscara Document-space do
+    /// tamanho do canvas, aplicando a transformação completa da camada
+    /// (incluindo grupos ancestrais, na ordem usada pelo renderer).
+    /// `space==Document` verifica apenas o tamanho e devolve uma cópia.
+    /// Devolve vazio quando a conversão não é possível.
+    static QImage maskInDocumentSpace(const Document& document,
+                                     const ImageLayer& image,
+                                     const QImage& selection,
+                                     SelectionSpace space);
+
     static bool extract(const QImage& source, const QImage& selection,
                         QImage* image, QRect* bounds);
     static bool extractToLayer(Document& document, CommandStack* history,

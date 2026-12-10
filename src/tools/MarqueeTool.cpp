@@ -4,8 +4,11 @@
 #include <QMouseEvent>
 #include <QPainter>
 
+#include "core/geometry/LayerTransform.h"
 #include "core/history/DocumentCommands.h"
 #include "core/image/ImageProcessing.h"
+#include "core/selection/SelectionEngine.h"
+#include "core/selection/SelectionOperations.h"
 #include "localization/i18nservice.h"
 
 namespace cc {
@@ -99,7 +102,7 @@ void MarqueeTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const 
         if (bitmap.isNull() || bounds.isEmpty())
             return;
         selection = ImageProcessing::makeTransformedShapeSelection(
-            bitmap.size(), img->transform.matrix(bounds), rect,
+            bitmap.size(), layerToDocumentMatrix(*ctx.document, *img), rect,
             m_ellipse, m_feather);
     } else {
         selection = ImageProcessing::makeShapeSelection(
@@ -114,13 +117,74 @@ void MarqueeTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const 
     }
 
     const QImage current = ctx.document->pixelSelection();
-    if ((m_adding || m_subtracting) && !current.isNull()
-        && current.size() == selection.size()) {
-        selection = ImageProcessing::combineSelections(current, selection, m_subtracting);
-    }
+    if ((m_adding || m_subtracting) && !current.isNull()) {
+        // Add/subtract (+ Shift+Alt = intersect): convert both to Document
+        // space instead of silently dropping combination on
+        // Document/Layer space or size mismatch.
+        QImage incoming = selection;
+        const int docW = ctx.document->width();
+        const int docH = ctx.document->height();
+        const QSize docSize(docW, docH);
+        ImageLayer* imgLayer = nullptr;
+        if (selected && selected->type() == LayerType::Image)
+            imgLayer = static_cast<ImageLayer*>(selected);
 
-    executeSetPixelSelection(*ctx.document, ctx.history, selection,
-                             QStringLiteral("selection.marquee"));
+        // `selection` was rendered in imgLayer space when imgLayer is set,
+        // otherwise in Document space.
+        QImage incomingDoc;
+        if (imgLayer) {
+            incomingDoc = SelectionOperations::maskInDocumentSpace(
+                *ctx.document, *imgLayer, incoming, SelectionSpace::Layer);
+        } else {
+            incomingDoc = incoming;
+        }
+
+        QImage currentDoc;
+        if (ctx.document->pixelSelectionSpace() == SelectionSpace::Document) {
+            currentDoc = current;
+        } else if (imgLayer) {
+            currentDoc = SelectionOperations::maskInDocumentSpace(
+                *ctx.document, *imgLayer, current, SelectionSpace::Layer);
+        }
+
+        if (!currentDoc.isNull() && currentDoc.size() == docSize
+            && !incomingDoc.isNull() && incomingDoc.size() == docSize) {
+            QImage combinedSel;
+            if (m_adding && m_subtracting) { // Intersect
+                combinedSel = SelectionEngine::combine(
+                    currentDoc, incomingDoc,
+                    QRect(0, 0, docW, docH), SelectionMode::Intersect);
+            } else if (m_subtracting) {
+                combinedSel = ImageProcessing::combineSelections(currentDoc, incomingDoc, true);
+            } else {
+                combinedSel = ImageProcessing::combineSelections(currentDoc, incomingDoc, false);
+            }
+            executeSetPixelSelection(*ctx.document, ctx.history, combinedSel,
+                                     QStringLiteral("selection.marquee"),
+                                     SelectionSpace::Document);
+        } else if (current.size() == incoming.size()) {
+            // Same space + size (e.g. layer-space selection on this layer).
+            const QImage combinedSel = ImageProcessing::combineSelections(
+                current, incoming, m_subtracting);
+            executeSetPixelSelection(*ctx.document, ctx.history, combinedSel,
+                                     QStringLiteral("selection.marquee")); // space inferred
+        } else if (ctx.requestStatusMessage) {
+            // Not silently ignored: tell the user why nothing was combined.
+            ctx.requestStatusMessage(
+                ctx.i18n
+                    ? ctx.i18n->t("editor", "canvas.status.marqueeCombineMismatch")
+                    : QStringLiteral("Can't combine: selection size/space mismatch."));
+            // Fall back to replace so a drag still produces a selection.
+            executeSetPixelSelection(*ctx.document, ctx.history, selection,
+                                     QStringLiteral("selection.marquee"));
+        } else {
+            executeSetPixelSelection(*ctx.document, ctx.history, selection,
+                                     QStringLiteral("selection.marquee")); // replace
+        }
+    } else {
+        executeSetPixelSelection(*ctx.document, ctx.history, selection,
+                                 QStringLiteral("selection.marquee")); // replace
+    }
 
     if (ctx.requestStatusMessage) {
         const QString msg = ctx.i18n
