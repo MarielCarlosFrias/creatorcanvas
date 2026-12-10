@@ -36,6 +36,9 @@ enum class CanvasTool {
     VectorNodes // edição de nós do caminho (avançado)
 };
 
+/// Individual color-channel painting target (Channels panel).
+enum class PaintChannel { None, Red, Green, Blue, Alpha };
+
 using CanvasToolType = CanvasTool;
 
 /// Context provided to tools on each event or draw cycle
@@ -54,6 +57,7 @@ struct ToolContext {
     bool showGrid = false;
     bool snapToGrid = false;
     bool paintIntoMask = false; // brush paints into selected layer's alphaMask
+    PaintChannel paintIntoChannel = PaintChannel::None; // paint one color channel
     int gridSpacing = 20;
     int safeZoneMode = 0;
 

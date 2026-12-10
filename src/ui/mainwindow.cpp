@@ -2362,15 +2362,46 @@ void MainWindow::connectActionSignals()
         if (m_actions->editMaskAction) m_actions->editMaskAction->setChecked(paint);
         if (m_actions->viewMaskAction) m_actions->viewMaskAction->setChecked(view);
         if (m_actions->quickMaskAction) m_actions->quickMaskAction->setChecked(paint && view);
+        if (m_actions->editChannelAction)
+            m_actions->editChannelAction->setChecked(m_canvas->paintChannel() != PaintChannel::None);
         if (m_channelsPanel) m_channelsPanel->setCurrentChannel(m_canvas->channelView());
     };
 
     connect(m_actions->editMaskAction, &QAction::triggered, this, [this, syncMaskModes](bool checked) {
         if (!m_canvas) return;
         m_canvas->setPaintIntoMask(checked);
+        if (checked) m_canvas->setPaintChannel(PaintChannel::None); // mask painting wins
         m_canvas->setTool(checked ? CanvasTool::Paint : CanvasTool::Select);
         syncMaskModes();
     });
+    auto paintChannelForView = [](ChannelView view) -> PaintChannel {
+        switch (view) {
+        case ChannelView::Red:   return PaintChannel::Red;
+        case ChannelView::Green: return PaintChannel::Green;
+        case ChannelView::Blue:  return PaintChannel::Blue;
+        case ChannelView::Alpha: return PaintChannel::Alpha;
+        default: return PaintChannel::None;   // Mask handled by editMask; Composite has no channel
+        }
+    };
+
+    connect(m_actions->editChannelAction, &QAction::triggered, this,
+            [this, syncMaskModes, paintChannelForView](bool checked) {
+        if (!m_canvas) return;
+        PaintChannel ch = PaintChannel::None;
+        if (checked) {
+            ch = paintChannelForView(m_canvas->channelView());
+            if (ch == PaintChannel::None) {
+                // no individual channel selected; pick Red + view Red
+                ch = PaintChannel::Red;
+                m_canvas->setChannelView(ChannelView::Red);
+            }
+            m_canvas->setPaintIntoMask(false);   // color-channel painting
+        }
+        m_canvas->setPaintChannel(ch);
+        m_canvas->setTool(checked ? CanvasTool::Paint : CanvasTool::Select);
+        syncMaskModes();
+    });
+
     connect(m_actions->viewMaskAction, &QAction::triggered, this, [this, syncMaskModes](bool checked) {
         if (!m_canvas) return;
         m_canvas->setMaskView(checked);
@@ -2380,6 +2411,7 @@ void MainWindow::connectActionSignals()
         if (!m_canvas) return;
         // Photoshop Quick Mask: paint on a viewed mask with the brush;
         // toggling returns to normal editing.
+        if (checked) m_canvas->setPaintChannel(PaintChannel::None);
         Layer* quickLayer = m_document && !m_selectedId.isNull()
             ? m_document->findLayer(m_selectedId) : nullptr;
         auto* quickImg = quickLayer && quickLayer->type() == LayerType::Image

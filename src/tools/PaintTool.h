@@ -60,6 +60,13 @@ private:
     void paintMaskSegment(const QPointF& prevLocal, const QPointF& curLocal);
     QImage m_originalMask; // alphaMask before stroke (undo snapshot)
 
+    // Paint-into-channel (single color channel of layer pixels)
+    void mousePressChannel(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx);
+    void mouseMoveChannel(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx);
+    void mouseReleaseChannel(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx);
+    void paintChannelSegment(const QPointF& prevLocal, const QPointF& curLocal, PaintChannel channel);
+    PaintChannel m_channel = PaintChannel::None;
+
     LayerId m_activeLayerId;
     LayerId m_origAssetId;
     int m_origWidth = 0;

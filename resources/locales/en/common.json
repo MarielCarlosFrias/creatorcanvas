@@ -361,6 +361,7 @@
   "action.maskFeather": "Feather Mask…",
   "action.maskDensity": "Mask Density…",
   "action.maskFromLayerAlpha": "Mask From Layer Alpha",
+  "action.editChannel": "Edit Channel",
   "action.editMask": "Edit Layer Mask",
   "action.viewMask": "View Mask",
   "action.quickMask": "Quick Mask",

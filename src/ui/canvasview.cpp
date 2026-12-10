@@ -139,6 +139,7 @@ ToolContext CanvasView::makeToolContext() const
     ctx.snapToGrid = m_snapToGrid;
     ctx.gridSpacing = m_gridSpacing;
     ctx.paintIntoMask = m_paintIntoMask;
+    ctx.paintIntoChannel = m_paintChannel;
     ctx.safeZoneMode = m_safeZoneMode;
     ctx.selectedLayerId = m_selectedId;
     ctx.selectedLayerIds = m_multiSelection;
@@ -226,6 +227,13 @@ void CanvasView::pruneSelection()
     }
     if (changed)
         update();
+}
+
+void CanvasView::setPaintChannel(PaintChannel channel)
+{
+    if (m_paintChannel == channel) return;
+    m_paintChannel = channel;
+    update();
 }
 
 void CanvasView::setPaintIntoMask(bool enabled)

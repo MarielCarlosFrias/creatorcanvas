@@ -156,6 +156,7 @@ public:
     QAction* editMaskAction = nullptr;
     QAction* viewMaskAction = nullptr;
     QAction* quickMaskAction = nullptr;
+    QAction* editChannelAction = nullptr;
     QAction* selectAllAction = nullptr;
     QAction* deselectAction = nullptr;
     QAction* invertSelectionAction = nullptr;

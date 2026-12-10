@@ -66,6 +66,11 @@ public:
     void setPaintIntoMask(bool enabled);
     bool paintIntoMask() const { return m_paintIntoMask; }
 
+    /// Paint one individual color channel (Channels panel); mask painting
+    /// takes precedence when both are enabled. `PaintChannel::None` = off.
+    void setPaintChannel(PaintChannel channel);
+    PaintChannel paintChannel() const { return m_paintChannel; }
+
     /// View Mask shortcut: render only the selected layer's `alphaMask`
     /// channel (fully-visible white when no mask).
     void setMaskView(bool enabled);
@@ -287,6 +292,7 @@ private:
     bool m_showGrid = false;
     bool m_snapToGrid = false;
     bool m_paintIntoMask = false; // Paint-into-mask mode (brush edits alphaMask)
+    PaintChannel m_paintChannel = PaintChannel::None; // paint one color channel
     ChannelView m_channelView = ChannelView::Composite; // channel rendering
     LayerId m_previewLayerId;
     QImage m_previewImage;

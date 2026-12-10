@@ -959,6 +959,70 @@ private slots:
         QVERIFY(img->alphaMask.isNull());
     }
 
+    void paintIntoRedChannelOnlyAndUndoes()
+    {
+        Document doc(40, 30);
+        QImage bitmap(40, 30, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        auto layer = makeImageLayer(doc, 40, 30, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+        auto* img = static_cast<ImageLayer*>(doc.findLayer(layerId));
+        QVERIFY(img);
+        const LayerId origAsset = img->assetId;
+
+        CommandStack history;
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.history = &history;
+        ctx.selectedLayerId = layerId;
+        ctx.paintIntoChannel = PaintChannel::Red;
+
+        PaintTool tool;
+        tool.setSize(8);
+        tool.setOpacity(1.0);
+        tool.setColor(Qt::black);   // pen RED component = 0 in painted area
+        QPointF a(10,10), b(12,10);
+        auto press = makeMouse(QEvent::MouseButtonPress, a);
+        auto move = makeMouse(QEvent::MouseMove, b);
+        auto release = makeMouse(QEvent::MouseButtonRelease, b);
+        tool.mousePress(&press, a, ctx);
+        tool.mouseMove(&move, b, ctx);
+        tool.mouseRelease(&release, b, ctx);
+
+        const QImage pixels = doc.assets().decodedImage(img->assetId);
+        QCOMPARE(img->assetId == origAsset, false);   // new asset committed
+        const QRgb inside = pixels.pixel(10, 10);
+        const QRgb outside = pixels.pixel(30, 25);
+        QVERIFY(qRed(inside) < 250);        // Red reduced in painted area
+        QCOMPARE(qGreen(inside), 255);      // Green untouched
+        QCOMPARE(qBlue(inside), 255);       // Blue untouched
+        QCOMPARE(qAlpha(inside), 255);      // Alpha untouched
+        QCOMPARE(outside, qRgba(255,255,255,255)); // outside unchanged
+
+        history.undo();
+        QCOMPARE(img->assetId, origAsset);  // undo restores original asset
+        const QImage restored = doc.assets().decodedImage(img->assetId);
+        QCOMPARE(restored.pixel(10,10), qRgba(255,255,255,255));
+    }
+
+    void paintIntoAlphaChannelOnlyAndUndoes()
+    {
+        Document doc(40, 30);
+        QImage bitmap(40, 30, QImage::Format_ARGB32); bitmap.fill(Qt::white);
+        auto layer=makeImageLayer(doc,40,30,bitmap); const LayerId id=layer->id(); QVERIFY(doc.addLayer(std::move(layer)));
+        CommandStack history; ToolContext ctx; ctx.document=&doc; ctx.history=&history; ctx.selectedLayerId=id; ctx.paintIntoChannel=PaintChannel::Alpha;
+        PaintTool tool; tool.setSize(8); tool.setOpacity(1.0); tool.setColor(Qt::black); // pen ALPHA=255; black still has A=255! set transparent
+        tool.setColor(QColor(0,0,0,0));   // pen alpha component = 0 in painted area
+        QPointF a(10,10), b(12,10);
+        auto p=makeMouse(QEvent::MouseButtonPress,a); auto m=makeMouse(QEvent::MouseMove,b); auto r=makeMouse(QEvent::MouseButtonRelease,b);
+        tool.mousePress(&p,a,ctx); tool.mouseMove(&m,b,ctx); tool.mouseRelease(&r,b,ctx);
+        const QImage px = doc.assets().decodedImage(static_cast<ImageLayer*>(doc.findLayer(id))->assetId);
+        const QRgb inside = px.pixel(10,10); const QRgb outside=px.pixel(30,25);
+        QVERIFY(qAlpha(inside) < 250); QCOMPARE(qRed(inside),255); QCOMPARE(qGreen(inside),255); QCOMPARE(qBlue(inside),255);
+        QCOMPARE(outside, qRgba(255,255,255,255));
+    }
+
 };
 
 QTEST_MAIN(TestToolsExtras)

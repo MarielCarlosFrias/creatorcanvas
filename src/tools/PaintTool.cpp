@@ -65,6 +65,215 @@ void PaintTool::paintMaskSegment(const QPointF& prevLocal, const QPointF& curLoc
     m_workingImage = extracted;
 }
 
+namespace {
+int channelValue(QRgb px, PaintChannel ch)
+{
+    switch (ch) {
+    case PaintChannel::Red:   return qRed(px);
+    case PaintChannel::Green: return qGreen(px);
+    case PaintChannel::Blue:  return qBlue(px);
+    case PaintChannel::Alpha: return qAlpha(px);
+    default: return 0;
+    }
+}
+
+QRgb withChannelValue(QRgb px, PaintChannel ch, int v)
+{
+    const int r = qRed(px), g = qGreen(px), b = qBlue(px), a = qAlpha(px);
+    switch (ch) {
+    case PaintChannel::Red:   return qRgba(v, g, b, a);
+    case PaintChannel::Green: return qRgba(r, v, b, a);
+    case PaintChannel::Blue:  return qRgba(r, g, v, a);
+    case PaintChannel::Alpha: return qRgba(r, g, b, v);
+    default: return px;
+    }
+}
+} // namespace
+
+void PaintTool::paintChannelSegment(const QPointF& prevLocal, const QPointF& curLocal, PaintChannel channel)
+{
+    if (m_workingImage.isNull() || channel == PaintChannel::None)
+        return;
+    const QImage current = m_workingImage.convertToFormat(QImage::Format_ARGB32);
+
+    // Render the stroke into an OPAQUE-GRAY base carrying ONLY this
+    // channel's current value, then merge extracted luminance back into
+    // `channel`, leaving the other channels untouched. Pen source-over
+    // blending happens on the channel value, as in Photoshop channel
+    // painting; black conceals, white reveals for alpha/mask-like channels.
+    QImage paintBase(current.size(), QImage::Format_ARGB32);
+    paintBase.fill(Qt::white);
+    for (int y = 0; y < current.height(); ++y) {
+        QRgb* dstLine = reinterpret_cast<QRgb*>(paintBase.scanLine(y));
+        const QRgb* srcLine = reinterpret_cast<const QRgb*>(current.constScanLine(y));
+        for (int x = 0; x < current.width(); ++x) {
+            const int v = channelValue(srcLine[x], channel);
+            dstLine[x] = qRgba(v, v, v, 255);
+        }
+    }
+
+    ImageProcessing::BrushParams chParams = m_params;
+    const QColor penColor = m_params.color;
+    int penValue = 0;
+    switch (channel) {
+    case PaintChannel::Red:   penValue = penColor.red(); break;
+    case PaintChannel::Green: penValue = penColor.green(); break;
+    case PaintChannel::Blue:  penValue = penColor.blue(); break;
+    case PaintChannel::Alpha: penValue = penColor.alpha(); break;
+    default: break;
+    }
+    if (chParams.type == ImageProcessing::BrushType::Eraser) {
+        // eraser reveals/restores toward white for this channel
+        chParams.type = ImageProcessing::BrushType::Brush;
+        penValue = 255;
+    }
+    chParams.color = QColor(penValue, penValue, penValue, penColor.alpha());
+
+    ImageProcessing::paintStrokeInPlace(paintBase, prevLocal, curLocal, chParams);
+
+    const QImage painted = paintBase.convertToFormat(QImage::Format_ARGB32);
+    QImage out = current;
+    for (int y = 0; y < out.height(); ++y) {
+        QRgb* dstLine = reinterpret_cast<QRgb*>(out.scanLine(y));
+        const QRgb* srcLine = reinterpret_cast<const QRgb*>(painted.constScanLine(y));
+        for (int x = 0; x < out.width(); ++x) {
+            const int nv = qGray(srcLine[x]);
+            dstLine[x] = withChannelValue(dstLine[x], channel, nv);
+        }
+    }
+    m_workingImage = out;
+}
+
+void PaintTool::mousePressChannel(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
+{
+    Q_UNUSED(event);
+    if (!ctx.document || ctx.selectedLayerId.isNull())
+        return;
+    Layer* layer = ctx.document->findLayer(ctx.selectedLayerId);
+    if (!layer || layer->type() != LayerType::Image)
+        return;
+    if (!SelectionOperations::canEditPixels(*ctx.document, layer->id())) {
+        reportPixelsLocked(ctx);
+        return;
+    }
+    auto* img = static_cast<ImageLayer*>(layer);
+    const QImage pixels = ctx.document->assets().decodedImage(img->assetId);
+    if (pixels.isNull())
+        return;
+
+    m_activeLayerId = layer->id();
+    m_origAssetId = img->assetId;
+    m_origWidth = img->naturalWidth;
+    m_origHeight = img->naturalHeight;
+    m_origTransform = layer->transform;
+    m_channel = ctx.paintIntoChannel;
+
+    m_workingImage = pixels.copy().convertToFormat(QImage::Format_ARGB32);
+    m_originalImage = pixels.copy();
+
+    m_prevPointLocal = documentToLayerPoint(*ctx.document, *layer, docPos);
+    paintChannelSegment(m_prevPointLocal, m_prevPointLocal, m_channel);
+    m_isPainting = true;
+
+    if (ctx.setLayerPreview) ctx.setLayerPreview(m_activeLayerId, m_workingImage);
+    if (ctx.requestUpdate) ctx.requestUpdate();
+    event->accept();
+}
+
+void PaintTool::mouseMoveChannel(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
+{
+    Q_UNUSED(event);
+    if (!m_isPainting || !ctx.document || m_activeLayerId.isNull())
+        return;
+    Layer* layer = ctx.document->findLayer(m_activeLayerId);
+    if (!layer || layer->type() != LayerType::Image)
+        return;
+    const QPointF localPos = documentToLayerPoint(*ctx.document, *layer, docPos);
+    paintChannelSegment(m_prevPointLocal, localPos, m_channel);
+    m_prevPointLocal = localPos;
+    if (ctx.setLayerPreview) ctx.setLayerPreview(m_activeLayerId, m_workingImage);
+    if (ctx.requestUpdate) ctx.requestUpdate();
+    event->accept();
+}
+
+void PaintTool::mouseReleaseChannel(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
+{
+    Q_UNUSED(event); Q_UNUSED(docPos);
+    if (!m_isPainting || !ctx.document || m_activeLayerId.isNull()) {
+        m_isPainting = false;
+        return;
+    }
+    m_isPainting = false;
+    Layer* layer = ctx.document->findLayer(m_activeLayerId);
+    if (!layer || layer->type() != LayerType::Image) { m_workingImage = QImage(); return; }
+    auto* img = static_cast<ImageLayer*>(layer);
+
+    // selection restriction: per-pixel lerp original->painted inside current
+    // pixel selection (mask value s=255 keeps painted, s=0 keeps original)
+    QImage originalForRestrict = m_originalImage.convertToFormat(QImage::Format_ARGB32);
+    QImage finalImage = m_workingImage.convertToFormat(QImage::Format_ARGB32);
+    QImage selection;
+    if (!ctx.document->pixelSelection().isNull())
+        selection = ctx.document->pixelSelection().convertToFormat(QImage::Format_Alpha8);
+    // NOTE: selection space conversion matches PaintTool pixel painting
+    // (applySelectionMask checks size + passes through when space differs);
+    // when in Document space and size matches canvas, restrict applies per
+    // pixel only if mask size == image size (document-space images); layer-
+    // space marquee selections require layer-space conversion already done.
+    if (!selection.isNull() && selection.size() == originalForRestrict.size()
+        && finalImage.size() == originalForRestrict.size()) {
+        QImage restricted(originalForRestrict.size(), QImage::Format_ARGB32);
+        for (int y = 0; y < restricted.height(); ++y) {
+            const QRgb* origLine = reinterpret_cast<const QRgb*>(originalForRestrict.constScanLine(y));
+            const QRgb* paintedLine = reinterpret_cast<const QRgb*>(finalImage.constScanLine(y));
+            const uchar* selLine = selection.constScanLine(y);
+            QRgb* dstLine = reinterpret_cast<QRgb*>(restricted.scanLine(y));
+            for (int x = 0; x < restricted.width(); ++x) {
+                const int s = selLine[x];
+                const QRgb a = origLine[x], b = paintedLine[x];
+                const int r = (qRed(a) * (255 - s) + qRed(b) * s + 127) / 255;
+                const int g = (qGreen(a) * (255 - s) + qGreen(b) * s + 127) / 255;
+                const int bl = (qBlue(a) * (255 - s) + qBlue(b) * s + 127) / 255;
+                const int al = (qAlpha(a) * (255 - s) + qAlpha(b) * s + 127) / 255;
+                dstLine[x] = qRgba(r, g, bl, al);
+            }
+        }
+        finalImage = restricted;
+    } else {
+        // honest minimal: reuse SelectionOperations::applySelectionMask which
+        // handles size + space checks itself (returns modified if unmapped)
+        finalImage = SelectionOperations::applySelectionMask(
+                         originalForRestrict, finalImage, ctx.document->pixelSelection())
+                         .convertToFormat(QImage::Format_ARGB32);
+    }
+
+    if (ctx.clearLayerPreview) ctx.clearLayerPreview();
+
+    const QImage originalAsStored = m_originalImage.convertToFormat(QImage::Format_ARGB32);
+    if (finalImage != originalAsStored) {
+        const LayerId finalAssetId = ctx.document->assets().addImage(finalImage);
+        if (!finalAssetId.isNull()) {
+            const QString cmdName = ctx.i18n ? ctx.i18n->t("editor", "canvas.layer.paint")
+                                             : QStringLiteral("Paint Channel");
+            if (ctx.history) {
+                ctx.history->execute(std::make_unique<ModifyImageLayerCommand>(
+                    *ctx.document, img->id(),
+                    m_origAssetId, m_origWidth, m_origHeight, m_origTransform,
+                    finalAssetId, img->naturalWidth, img->naturalHeight, layer->transform,
+                    cmdName));
+            } else {
+                ctx.document->setImageLayerAsset(img->id(), finalAssetId,
+                                                 img->naturalWidth, img->naturalHeight);
+            }
+        }
+    }
+    m_workingImage = QImage();
+    m_originalImage = QImage();
+    m_channel = PaintChannel::None;
+    if (ctx.requestUpdate) ctx.requestUpdate();
+    event->accept();
+}
+
 void PaintTool::mousePressMask(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
     Q_UNUSED(event);
@@ -214,6 +423,7 @@ void PaintTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
     if (event->button() != Qt::LeftButton || !ctx.document)
         return;
     if (ctx.paintIntoMask) { mousePressMask(event, docPos, ctx); return; }
+    if (ctx.paintIntoChannel != PaintChannel::None) { mousePressChannel(event, docPos, ctx); return; }
 
     m_currentDocPos = docPos;
 
@@ -303,6 +513,7 @@ void PaintTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolC
     m_currentDocPos = docPos;
     m_hoverValid = true;
     if (ctx.paintIntoMask) { mouseMoveMask(event, docPos, ctx); return; }
+    if (ctx.paintIntoChannel != PaintChannel::None) { mouseMoveChannel(event, docPos, ctx); return; }
 
     if (m_isPainting && ctx.document && !m_activeLayerId.isNull()) {
         Layer* layer = ctx.document->findLayer(m_activeLayerId);
@@ -332,6 +543,7 @@ void PaintTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const To
 {
     Q_UNUSED(event); Q_UNUSED(docPos);
     if (ctx.paintIntoMask) { mouseReleaseMask(event, docPos, ctx); return; }
+    if (ctx.paintIntoChannel != PaintChannel::None) { mouseReleaseChannel(event, docPos, ctx); return; }
     if (m_isPainting && ctx.document && !m_activeLayerId.isNull() && !m_workingImage.isNull()) {
         m_isPainting = false;
         Layer* layer = ctx.document->findLayer(m_activeLayerId);

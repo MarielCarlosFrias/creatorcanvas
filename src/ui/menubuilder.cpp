@@ -197,6 +197,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     layerMenu->addAction(m_actions->disableMaskAction);
     layerMenu->addAction(m_actions->editMaskAction);
     layerMenu->addAction(m_actions->viewMaskAction);
+    layerMenu->addAction(m_actions->editChannelAction);
     layerMenu->addAction(m_actions->maskFeatherAction);
     layerMenu->addAction(m_actions->maskDensityAction);
     layerMenu->addAction(m_actions->maskFromLayerAlphaAction);

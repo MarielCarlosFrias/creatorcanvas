@@ -357,6 +357,7 @@
   "action.maskFeather": "Mjuka mask…",
   "action.maskDensity": "Masktäthet…",
   "action.maskFromLayerAlpha": "Mask från lagrets alfa",
+  "action.editChannel": "Redigera kanal",
   "action.editMask": "Redigera lagermask",
   "action.viewMask": "Visa mask",
   "action.quickMask": "Snabbmask",

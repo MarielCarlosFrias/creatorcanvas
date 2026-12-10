@@ -357,6 +357,7 @@
   "action.maskFeather": "Suavizar Máscara…",
   "action.maskDensity": "Densidade da Máscara…",
   "action.maskFromLayerAlpha": "Máscara do Alfa da Camada",
+  "action.editChannel": "Editar Canal",
   "action.editMask": "Editar Máscara da Camada",
   "action.viewMask": "Ver Máscara",
   "action.quickMask": "Máscara Rápida",
