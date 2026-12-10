@@ -912,6 +912,53 @@ private slots:
         QVERIFY(sel.constScanLine(10)[10] == 255); // old area kept
         QVERIFY(sel.constScanLine(75)[87] > 0);    // new area added
     }
+    void paintIntoMaskPaintsAlphaMaskAndUndoes()
+    {
+        Document doc(40, 30);
+        QImage bitmap(40, 30, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        auto layer = makeImageLayer(doc, 40, 30, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+        auto* img = static_cast<ImageLayer*>(doc.findLayer(layerId));
+        QVERIFY(img);
+        QVERIFY(img->alphaMask.isNull());
+
+        CommandStack history;
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.history = &history;
+        ctx.selectedLayerId = layerId;
+        ctx.paintIntoMask = true;
+
+        // PaintTool + mask painting; we exercise PaintTool mask branch.
+        PaintTool tool;
+        tool.setSize(8);
+        tool.setOpacity(1.0);
+        tool.setColor(Qt::black);   // conceal
+        QPointF a(10, 10), b(12, 10);
+        auto press = makeMouse(QEvent::MouseButtonPress, a);
+        auto move = makeMouse(QEvent::MouseMove, b);
+        auto release = makeMouse(QEvent::MouseButtonRelease, b);
+        tool.mousePress(&press, a, ctx);
+        tool.mouseMove(&move, b, ctx);
+        tool.mouseRelease(&release, b, ctx);
+
+        QVERIFY(!img->alphaMask.isNull());
+        QCOMPARE(img->alphaMask.format(), QImage::Format_Alpha8);
+        QCOMPARE(img->alphaMask.size(), bitmap.size());
+        QVERIFY(img->alphaMask.constScanLine(10)[10] < 255);   // painted conceal
+        QCOMPARE(img->alphaMask.constScanLine(0)[0], uchar(255)); // untouched visible
+        QVERIFY(!img->alphaMask.isNull());
+
+        // Pixels untouched; only mask changed.
+        const QImage pixels = doc.assets().decodedImage(img->assetId);
+        QCOMPARE(qAlpha(pixels.pixel(10, 10)), 255);
+
+        history.undo();
+        QVERIFY(img->alphaMask.isNull());
+    }
+
 };
 
 QTEST_MAIN(TestToolsExtras)

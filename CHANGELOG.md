@@ -8,11 +8,17 @@ All notable changes to CreatorCanvas are documented here. The format follows
 
 ### Added
 
+- **Paint into mask + View Mask + Quick Mask**
+  - `PaintTool` mask-painting mode (`ToolContext::paintIntoMask`, `CanvasView::setPaintIntoMask`): brush paints `alphaMask` (not pixels); **black conceals / white reveals / gray shades**; **eraser reveals**; per-stroke live preview; **one Undo** per stroke restoring previous mask (or no-mask); respects pixel locks + active pixel selection (per-pixel lerp original->painted); `Format_Alpha8` intensity vs Qt alpha + opaque-gray reconstruction handled; `m_originalMask` snapshot + `m_workingImage`.
+  - `layer.editMask` checkable + `layer.viewMask` checkable + `view.quickMask` checkable; menu Layer/View; i18n ×3; `syncMaskModes`.
+  - `CanvasView::setMaskView` renders only selected layer `alphaMask` (fully-visible white when no mask; opaque-gray conversion; layer->document->device transform + source rect; replaces composited render).
+  - Creates full-size mask when absent / reuses matching; renderer only applies matching-size masks.
+
 - **MagicWand** — use `SelectionEngine::magicWand` (antialias + contiguous + per-channel tolerance incl. alpha); add/subtract/intersect (Shift/Alt/Shift+Alt); Document/Layer space conversion; explicit `SelectionSpace::Layer`. P1.
 - **Mask extras** — `layer.maskFeather`, `layer.maskDensity`, `layer.maskFromLayerAlpha`; Undoable. P1.
 - **Rename** `SelectionOperations::applyMask`→`createMaskFromSelection` + compatibility alias `applyMask`; clarifies clash with `layer.applyMask`. P2.
 - **Selection correctness fixes** — `modifySelection` preserves `SelectionSpace`; Marquee uses full `layerToDocumentMatrix` (incl. transformed groups); Marquee add/subtract converts Document/Layer space + size instead of silently no-op; **Shift+Alt = intersect**; feedback + replace fallback on combination mismatch; `SelectionOperations::maskInDocumentSpace`. P0.
-- **Layer mask lifecycle** — `layer.invertMask`, `layer.applyMask`, `layer.removeMask`, `layer.maskToSelection`, `layer.disableMask`; `maskEnabled` (renderer + serialization); fix `QImage::invertPixels` `InvertRgb`→manual invert in `Document::invertLayerAlphaMask`; `MaskFeather`/painting-into-mask not included. P1.
+- **Layer mask lifecycle** — `layer.invertMask`, `layer.applyMask`, `layer.removeMask`, `layer.maskToSelection`, `layer.disableMask`; `maskEnabled` (renderer + serialization); fix `QImage::invertPixels` `InvertRgb`→manual invert in `Document::invertLayerAlphaMask`. P1.
 - **Saved selections** — per-entry Load/Rename/Remove + existing Delete All; **Load Add/Subtract/Intersect** (Document-space + matching size; Load replace always); `Document::renameSavedSelection`, `SelectionState::renameSavedSelection`. P1.
 - **Fix pre-existing `m_loadSelectionMenu` registration order**: `aboutToShow` was registered in `connectActionSignals()` before `buildMenus()` created the menu; it would never fire. Registered in `buildMenus`. **Load Selection menu was never rebuilt in production.** Fix.
 - **Layer styles** — `layer.copyStyle`, `layer.pasteStyle` (blend + opacity + fill + Blend If + ImageEffects, one Undo). P1.

@@ -195,6 +195,8 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     layerMenu->addAction(m_actions->removeMaskAction);
     layerMenu->addAction(m_actions->maskToSelectionAction);
     layerMenu->addAction(m_actions->disableMaskAction);
+    layerMenu->addAction(m_actions->editMaskAction);
+    layerMenu->addAction(m_actions->viewMaskAction);
     layerMenu->addAction(m_actions->maskFeatherAction);
     layerMenu->addAction(m_actions->maskDensityAction);
     layerMenu->addAction(m_actions->maskFromLayerAlphaAction);
@@ -219,6 +221,8 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     viewMenu->addAction(m_actions->zoomOutAction);
     viewMenu->addAction(m_actions->zoomFitAction);
     viewMenu->addAction(m_actions->zoomToSelectionAction);
+    viewMenu->addSeparator();
+    viewMenu->addAction(m_actions->quickMaskAction);
     viewMenu->addSeparator();
     viewMenu->addAction(m_actions->toggleGridAction);
     viewMenu->addAction(m_actions->toggleSnapAction);

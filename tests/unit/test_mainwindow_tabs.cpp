@@ -1587,6 +1587,71 @@ loadMenu->popup(QPoint(0, 0));
         QVERIFY(img->alphaMask.isNull());
     }
 
+    void paintIntoMaskViewMaskAndQuickMaskActions()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        window.show(); QTest::qWaitForWindowExposed(&window);
+        Document* doc = window.document();
+        QVERIFY(doc);
+
+        QImage bitmap(doc->width(), doc->height(), QImage::Format_ARGB32); bitmap.fill(Qt::white);
+        auto layer = std::make_unique<ImageLayer>();
+        layer->assetId = doc->assets().addImage(bitmap);
+        layer->naturalWidth = doc->width(); layer->naturalHeight = doc->height();
+        layer->transform.position = QPointF(doc->width()/2.0, doc->height()/2.0);
+        const LayerId imageId = layer->id();
+        QVERIFY(doc->addLayer(std::move(layer)));
+        window.selectLayer(imageId);
+        auto* img = static_cast<ImageLayer*>(doc->findLayer(imageId));
+        QVERIFY(img);
+
+        ActionManager* actions = window.actions();
+        QVERIFY(actions);
+        QAction* editMask = actions->shortcutAction(QStringLiteral("layer.editMask"));
+        QAction* viewMask = actions->shortcutAction(QStringLiteral("layer.viewMask"));
+        QAction* quickMask = actions->shortcutAction(QStringLiteral("view.quickMask"));
+        QVERIFY(editMask); QVERIFY(viewMask); QVERIFY(quickMask);
+        QVERIFY(editMask->isCheckable()); QVERIFY(viewMask->isCheckable()); QVERIFY(quickMask->isCheckable());
+
+        CanvasView* canvas = window.findChild<CanvasView*>();
+        QVERIFY(canvas);
+
+        editMask->trigger();
+        QVERIFY(canvas->paintIntoMask());
+        QVERIFY(!canvas->maskView());
+        QVERIFY(!quickMask->isChecked());
+
+        viewMask->trigger();
+        QVERIFY(canvas->maskView());
+        QVERIFY(quickMask->isChecked());   // editMask + viewMask => quickMask
+        editMask->trigger(); // turn off edit
+        QVERIFY(!canvas->paintIntoMask());
+        QVERIFY(!quickMask->isChecked());
+        QVERIFY(canvas->maskView());       // view still on
+
+        viewMask->trigger(); // turn view off
+        QVERIFY(!canvas->maskView());
+
+        quickMask->trigger(); // on
+        QVERIFY(quickMask->isChecked());
+        QVERIFY(canvas->paintIntoMask() && canvas->maskView());
+        QVERIFY(editMask->isChecked() && viewMask->isChecked());
+        quickMask->trigger(); // off
+        QVERIFY(!canvas->paintIntoMask() && !canvas->maskView());
+
+        // view-mask rendering path with fully-hidden mask; render ok.
+        QImage mask(img->naturalWidth, img->naturalHeight, QImage::Format_Alpha8); mask.fill(0);
+        QVERIFY(doc->setLayerAlphaMask(imageId, mask));
+        viewMask->trigger();
+        QTest::qWait(50);
+        const QImage shot = window.grab().toImage();
+        QVERIFY(!shot.isNull());
+    }
+
     void copyPasteShapeAndTextStyle()
     {
         QTemporaryDir tmpDir;

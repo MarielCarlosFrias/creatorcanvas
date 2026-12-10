@@ -53,6 +53,7 @@ struct ToolContext {
 
     bool showGrid = false;
     bool snapToGrid = false;
+    bool paintIntoMask = false; // brush paints into selected layer's alphaMask
     int gridSpacing = 20;
     int safeZoneMode = 0;
 

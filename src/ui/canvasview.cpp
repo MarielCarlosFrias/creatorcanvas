@@ -138,6 +138,7 @@ ToolContext CanvasView::makeToolContext() const
     ctx.showGrid = m_showGrid;
     ctx.snapToGrid = m_snapToGrid;
     ctx.gridSpacing = m_gridSpacing;
+    ctx.paintIntoMask = m_paintIntoMask;
     ctx.safeZoneMode = m_safeZoneMode;
     ctx.selectedLayerId = m_selectedId;
     ctx.selectedLayerIds = m_multiSelection;
@@ -225,6 +226,20 @@ void CanvasView::pruneSelection()
     }
     if (changed)
         update();
+}
+
+void CanvasView::setPaintIntoMask(bool enabled)
+{
+    if (m_paintIntoMask == enabled) return;
+    m_paintIntoMask = enabled;
+    update();
+}
+
+void CanvasView::setMaskView(bool enabled)
+{
+    if (m_maskView == enabled) return;
+    m_maskView = enabled;
+    update();
 }
 
 void CanvasView::setSelectedLayer(const LayerId& id)
@@ -703,7 +718,46 @@ void CanvasView::paintEvent(QPaintEvent*)
     options.checkerLight = dark ? QColor(0x38, 0x3b, 0x44) : QColor(0xe5, 0xe9, 0xef);
     options.checkerDark = dark ? QColor(0x24, 0x26, 0x2c) : QColor(0xff, 0xff, 0xff);
     options.canvasBorder = dark ? Design::DBorder() : Design::LBorder();
-    renderDocument(*m_document, &painter, docToDevice(), options);
+    // View Mask: render ONLY the selected layer's mask channel (fully-visible
+    // white when no mask), not the composited document.
+    bool renderedMaskView = false;
+    if (m_maskView && !m_selectedId.isNull()) {
+        Layer* maskLayer = m_document->findLayer(m_selectedId);
+        if (maskLayer && maskLayer->type() == LayerType::Image) {
+            auto* maskImg = static_cast<ImageLayer*>(maskLayer);
+            QSize maskSize(qMax(1, maskImg->naturalWidth), qMax(1, maskImg->naturalHeight));
+            const QImage pixels = m_document->assets().decodedImage(maskImg->assetId);
+            if (!pixels.isNull() && pixels.size().isValid())
+                maskSize = pixels.size();
+            QImage displayMask(maskSize, QImage::Format_ARGB32);
+            displayMask.fill(Qt::white);
+            if (!maskImg->alphaMask.isNull()) {
+                const QImage mask = maskImg->alphaMask.convertToFormat(QImage::Format_Alpha8);
+                if (mask.size() == maskSize) {
+                    for (int y = 0; y < mask.height(); ++y) {
+                        QRgb* dstLine = reinterpret_cast<QRgb*>(displayMask.scanLine(y));
+                        const uchar* srcLine = mask.constScanLine(y);
+                        for (int x = 0; x < mask.width(); ++x) {
+                            const int v = srcLine[x];
+                            dstLine[x] = qRgba(v, v, v, 255); // opaque gray, not alpha
+                        }
+                    }
+                }
+            }
+            painter.save();
+            painter.resetTransform();
+            // draw mask in layer-local space scaled to bitmap pixels, under
+            // the full layer->document->device transform.
+            const QTransform layerToDoc = layerToDocumentMatrix(*m_document, *maskImg);
+            painter.setTransform(docToDevice() * layerToDoc);
+            painter.drawImage(QRectF(QPointF(0, 0), QSizeF(maskSize)), displayMask,
+                              QRectF(QPointF(0, 0), QSizeF(maskSize)));
+            painter.restore();
+            renderedMaskView = true;
+        }
+    }
+    if (!renderedMaskView)
+        renderDocument(*m_document, &painter, docToDevice(), options);
 
     // Mostra a seleção de pixels criada pela Varinha/Tesoura sem alterar a
     // camada original. A sobreposição vermelha permite confirmar a área antes

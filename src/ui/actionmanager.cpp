@@ -417,6 +417,12 @@ void ActionManager::createActions(I18nService* i18n)
     copyStyleAction = new QAction(this);
     pasteStyleAction = new QAction(this);
     editNotesAction = new QAction(this);
+    editMaskAction = new QAction(this);
+    editMaskAction->setCheckable(true);
+    viewMaskAction = new QAction(this);
+    viewMaskAction->setCheckable(true);
+    quickMaskAction = new QAction(this);
+    quickMaskAction->setCheckable(true);
 
     // --- Seleção ---
     selectAllAction = new QAction(this);
@@ -894,6 +900,9 @@ void ActionManager::retranslate(I18nService* i18n)
     copyStyleAction->setText(i18n->t("common", "action.copyStyle"));
     pasteStyleAction->setText(i18n->t("common", "action.pasteStyle"));
     editNotesAction->setText(i18n->t("common", "action.editNotes"));
+    editMaskAction->setText(i18n->t("common", "action.editMask"));
+    viewMaskAction->setText(i18n->t("common", "action.viewMask"));
+    quickMaskAction->setText(i18n->t("common", "action.quickMask"));
     releaseClippingMaskAction->setToolTip(releaseClippingMaskAction->text()
                                          + QStringLiteral(" (Ctrl+Shift+Alt+G)"));
 
@@ -1158,6 +1167,8 @@ void ActionManager::registerShortcutActions()
     add("layer.maskFromLayerAlpha", maskFromLayerAlphaAction);
     add("layer.copyStyle", copyStyleAction); add("layer.pasteStyle", pasteStyleAction);
     add("layer.editNotes", editNotesAction);
+    add("layer.editMask", editMaskAction); add("layer.viewMask", viewMaskAction);
+    add("view.quickMask", quickMaskAction);
     add("select.all", selectAllAction); add("select.none", deselectAction); add("select.invert", invertSelectionAction);
     add("select.reselect", reselectAction); add("select.transform", transformSelectionAction);
     add("select.saveSelection", saveSelectionAction);

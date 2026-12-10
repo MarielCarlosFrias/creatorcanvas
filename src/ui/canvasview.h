@@ -58,6 +58,17 @@ public:
     /// crashar o delete/ações de camada no MainWindow.
     void pruneSelection();
     void setSelectedLayer(const LayerId& id);
+
+    /// Paint-into-mask mode: brush paints into selected layer's `alphaMask`
+    /// (black conceals, white reveals, gray shades; eraser reveals) instead
+    /// of layer pixels. Undoable per stroke.
+    void setPaintIntoMask(bool enabled);
+    bool paintIntoMask() const { return m_paintIntoMask; }
+
+    /// View Mask: render only the selected layer's `alphaMask` channel
+    /// (fully-visible white when no mask) instead of the composited document.
+    void setMaskView(bool enabled);
+    bool maskView() const { return m_maskView; }
     LayerId selectedLayerId() const { return m_selectedId; }
     QList<LayerId> selectedLayers() const;
     void setMultiSelection(const QList<LayerId>& ids);
@@ -268,6 +279,8 @@ private:
     // Grid & Safe Zones
     bool m_showGrid = false;
     bool m_snapToGrid = false;
+    bool m_paintIntoMask = false; // Paint-into-mask mode (brush edits alphaMask)
+    bool m_maskView = false;      // View current layer mask channel
     LayerId m_previewLayerId;
     QImage m_previewImage;
     int m_gridSpacing = 50;

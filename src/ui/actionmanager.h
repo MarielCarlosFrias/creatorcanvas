@@ -153,6 +153,9 @@ public:
     QAction* copyStyleAction = nullptr;
     QAction* pasteStyleAction = nullptr;
     QAction* editNotesAction = nullptr;
+    QAction* editMaskAction = nullptr;
+    QAction* viewMaskAction = nullptr;
+    QAction* quickMaskAction = nullptr;
     QAction* selectAllAction = nullptr;
     QAction* deselectAction = nullptr;
     QAction* invertSelectionAction = nullptr;

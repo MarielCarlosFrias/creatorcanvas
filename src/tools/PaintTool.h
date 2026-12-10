@@ -53,6 +53,13 @@ private:
     QImage m_workingImage;
     QImage m_originalImage;
 
+    // Paint-into-mask (layer alphaMask) mode
+    void mousePressMask(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx);
+    void mouseMoveMask(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx);
+    void mouseReleaseMask(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx);
+    void paintMaskSegment(const QPointF& prevLocal, const QPointF& curLocal);
+    QImage m_originalMask; // alphaMask before stroke (undo snapshot)
+
     LayerId m_activeLayerId;
     LayerId m_origAssetId;
     int m_origWidth = 0;

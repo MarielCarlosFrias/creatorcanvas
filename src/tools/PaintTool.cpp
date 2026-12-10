@@ -26,10 +26,194 @@ void PaintTool::deactivate(const ToolContext& ctx)
     cancel(ctx);
 }
 
+void PaintTool::paintMaskSegment(const QPointF& prevLocal, const QPointF& curLocal)
+{
+    if (m_workingImage.isNull())
+        return;
+    // A Qt Format_Alpha8 mask value is OPACITY, not grayscale. Painting uses
+    // the RGB source-over pipeline, so rebuild an OPAQUE GRAY base
+    // (RGB=G=B=mask value, A=255); then extract LUMINANCE back to mask
+    // intensity (black conceals, white reveals).
+    const QImage maskIn = m_workingImage.convertToFormat(QImage::Format_Alpha8);
+    QImage paintBase(maskIn.size(), QImage::Format_ARGB32);
+    paintBase.fill(Qt::white);
+    for (int y = 0; y < maskIn.height(); ++y) {
+        QRgb* dstLine = reinterpret_cast<QRgb*>(paintBase.scanLine(y));
+        const uchar* srcLine = maskIn.constScanLine(y);
+        for (int x = 0; x < maskIn.width(); ++x) {
+            const int v = srcLine[x];
+            dstLine[x] = qRgba(v, v, v, 255);
+        }
+    }
+    ImageProcessing::BrushParams maskParams = m_params;
+    if (maskParams.type == ImageProcessing::BrushType::Eraser) {
+        // On a mask, the eraser REVEALS (paint white), it does not punch
+        // transparent holes in an opaque-gray base.
+        maskParams.type = ImageProcessing::BrushType::Brush;
+        maskParams.color = Qt::white;
+    }
+    ImageProcessing::paintStrokeInPlace(paintBase, prevLocal, curLocal, maskParams);
+    const QImage painted = paintBase.convertToFormat(QImage::Format_ARGB32);
+    QImage extracted(painted.size(), QImage::Format_Alpha8);
+    extracted.fill(255);
+    for (int y = 0; y < painted.height(); ++y) {
+        uchar* dst = extracted.scanLine(y);
+        const QRgb* srcLine = reinterpret_cast<const QRgb*>(painted.constScanLine(y));
+        for (int x = 0; x < painted.width(); ++x)
+            dst[x] = static_cast<uchar>(qGray(srcLine[x]));
+    }
+    m_workingImage = extracted;
+}
+
+void PaintTool::mousePressMask(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
+{
+    Q_UNUSED(event);
+    if (!ctx.document || ctx.selectedLayerId.isNull())
+        return; // mask painting targets the selected image layer (no auto-create)
+    Layer* layer = ctx.document->findLayer(ctx.selectedLayerId);
+    if (!layer || layer->type() != LayerType::Image)
+        return;
+    if (!SelectionOperations::canEditPixels(*ctx.document, layer->id())) {
+        reportPixelsLocked(ctx);
+        return;
+    }
+    auto* img = static_cast<ImageLayer*>(layer);
+
+    // Mask size must match bitmap for rendering; reuse existing full-size
+    // mask, else start from fully-visible (255) and create it.
+    QSize maskSize(img->naturalWidth, img->naturalHeight);
+    const QImage pixels = ctx.document->assets().decodedImage(img->assetId);
+    if (!pixels.isNull() && pixels.size().isValid())
+        maskSize = pixels.size();
+    if (maskSize.isEmpty())
+        maskSize = QSize(ctx.document->width(), ctx.document->height());
+
+    // `m_originalMask` = real snapshot for Undo (may be empty = no mask).
+    // `m_workingImage` starts from existing mask or fully-visible (255).
+    QImage prior = img->alphaMask.isNull()
+        ? QImage() : img->alphaMask.convertToFormat(QImage::Format_Alpha8);
+    m_originalMask = prior;
+    QImage workingBase = prior;
+    if (workingBase.isNull() || workingBase.size() != maskSize) {
+        workingBase = QImage(maskSize, QImage::Format_Alpha8);
+        workingBase.fill(255); // no mask (or mismatched) = fully visible
+    }
+    m_workingImage = workingBase;
+    m_activeLayerId = layer->id();
+
+    m_prevPointLocal = documentToLayerPoint(*ctx.document, *layer, docPos);
+    paintMaskSegment(m_prevPointLocal, m_prevPointLocal);
+    m_isPainting = true;
+
+    // Live preview: render in-progress mask; committed once at release.
+    img->alphaMask = m_workingImage;
+    img->maskedRenderCache = QImage();
+    img->maskedRenderSourceKey = 0;
+    img->maskedRenderMaskKey = 0;
+    ctx.document->touchLayer(img->id());
+    if (ctx.requestUpdate) ctx.requestUpdate();
+    event->accept();
+}
+
+void PaintTool::mouseMoveMask(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
+{
+    Q_UNUSED(event);
+    if (!m_isPainting || !ctx.document || m_activeLayerId.isNull())
+        return;
+    Layer* layer = ctx.document->findLayer(m_activeLayerId);
+    if (!layer || layer->type() != LayerType::Image)
+        return;
+    const QPointF localPos = documentToLayerPoint(*ctx.document, *layer, docPos);
+    paintMaskSegment(m_prevPointLocal, localPos);
+    m_prevPointLocal = localPos;
+
+    auto* img = static_cast<ImageLayer*>(layer);
+    img->alphaMask = m_workingImage;
+    img->maskedRenderCache = QImage();
+    img->maskedRenderSourceKey = 0;
+    img->maskedRenderMaskKey = 0;
+    ctx.document->touchLayer(img->id());
+    if (ctx.requestUpdate) ctx.requestUpdate();
+    event->accept();
+}
+
+void PaintTool::mouseReleaseMask(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
+{
+    Q_UNUSED(event); Q_UNUSED(docPos);
+    if (!m_isPainting || !ctx.document || m_activeLayerId.isNull()) {
+        m_isPainting = false;
+        return;
+    }
+    m_isPainting = false;
+    Layer* layer = ctx.document->findLayer(m_activeLayerId);
+    if (!layer || layer->type() != LayerType::Image) { m_workingImage = QImage(); return; }
+
+    // Final pixel-selection restriction (mask can only be painted inside the
+    // current selection when one exists), matching pixel painting semantics:
+    // per-pixel lerp original->painted by selection coverage (255 keeps
+    // painted, 0 keeps original, in between blends).
+    QImage finalMask = m_workingImage.convertToFormat(QImage::Format_Alpha8);
+    QImage selection;
+    if (ctx.document && !ctx.document->pixelSelection().isNull())
+        selection = ctx.document->pixelSelection().convertToFormat(QImage::Format_Alpha8);
+    // Baseline for selection restriction: existing mask or fully-visible.
+    QImage originalBase = m_originalMask;
+    if (originalBase.isNull() || originalBase.size() != finalMask.size()) {
+        originalBase = QImage(finalMask.size(), QImage::Format_Alpha8);
+        originalBase.fill(255);
+    }
+    if (!selection.isNull() && selection.size() == originalBase.size()
+        && finalMask.size() == originalBase.size()) {
+        QImage restricted(originalBase.size(), QImage::Format_Alpha8);
+        for (int y = 0; y < restricted.height(); ++y) {
+            const uchar* orig = originalBase.constScanLine(y);
+            const uchar* painted = finalMask.constScanLine(y);
+            const uchar* sel = selection.constScanLine(y);
+            uchar* dst = restricted.scanLine(y);
+            for (int x = 0; x < restricted.width(); ++x) {
+                const int s = sel[x];
+                dst[x] = static_cast<uchar>((orig[x] * (255 - s) + painted[x] * s + 127) / 255);
+            }
+        }
+        finalMask = restricted;
+    }
+
+    // Undo preview; then commit as ONE history step (old -> new mask).
+    auto* img = static_cast<ImageLayer*>(layer);
+    img->alphaMask = m_originalMask; // restore; command will apply new
+    img->maskedRenderCache = QImage();
+    img->maskedRenderSourceKey = 0;
+    img->maskedRenderMaskKey = 0;
+
+    bool identical = finalMask.size() == m_originalMask.size();
+    if (identical) {
+        for (int y = 0; y < finalMask.height() && identical; ++y) {
+            if (std::memcmp(finalMask.constScanLine(y), m_originalMask.constScanLine(y),
+                            static_cast<std::size_t>(finalMask.width())) != 0)
+                identical = false;
+        }
+    }
+    if (!identical) {
+        if (ctx.history) {
+            ctx.history->execute(std::make_unique<LayerPropertyCommand<QImage>>(
+                *ctx.document, m_activeLayerId, QStringLiteral("layer.editMask"),
+                &Document::setLayerAlphaMask, m_originalMask, finalMask));
+        } else {
+            ctx.document->setLayerAlphaMask(m_activeLayerId, finalMask);
+        }
+    } else {
+        ctx.document->touchLayer(m_activeLayerId);
+    }
+    m_workingImage = QImage();
+    if (ctx.requestUpdate) ctx.requestUpdate();
+    event->accept();
+}
+
 void PaintTool::mousePress(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
     if (event->button() != Qt::LeftButton || !ctx.document)
         return;
+    if (ctx.paintIntoMask) { mousePressMask(event, docPos, ctx); return; }
 
     m_currentDocPos = docPos;
 
@@ -118,6 +302,7 @@ void PaintTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolC
     Q_UNUSED(event);
     m_currentDocPos = docPos;
     m_hoverValid = true;
+    if (ctx.paintIntoMask) { mouseMoveMask(event, docPos, ctx); return; }
 
     if (m_isPainting && ctx.document && !m_activeLayerId.isNull()) {
         Layer* layer = ctx.document->findLayer(m_activeLayerId);
@@ -146,6 +331,7 @@ void PaintTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolC
 void PaintTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
     Q_UNUSED(event); Q_UNUSED(docPos);
+    if (ctx.paintIntoMask) { mouseReleaseMask(event, docPos, ctx); return; }
     if (m_isPainting && ctx.document && !m_activeLayerId.isNull() && !m_workingImage.isNull()) {
         m_isPainting = false;
         Layer* layer = ctx.document->findLayer(m_activeLayerId);

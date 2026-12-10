@@ -2297,6 +2297,37 @@ void MainWindow::connectActionSignals()
         }
     });
 
+    // ---- Paint into mask / view mask / quick mask ----
+    auto syncMaskModes = [this]() {
+        if (!m_actions || !m_canvas) return;
+        const bool paint = m_canvas->paintIntoMask();
+        const bool view = m_canvas->maskView();
+        if (m_actions->editMaskAction) m_actions->editMaskAction->setChecked(paint);
+        if (m_actions->viewMaskAction) m_actions->viewMaskAction->setChecked(view);
+        if (m_actions->quickMaskAction) m_actions->quickMaskAction->setChecked(paint && view);
+    };
+
+    connect(m_actions->editMaskAction, &QAction::triggered, this, [this, syncMaskModes](bool checked) {
+        if (!m_canvas) return;
+        m_canvas->setPaintIntoMask(checked);
+        m_canvas->setTool(checked ? CanvasTool::Paint : CanvasTool::Select);
+        syncMaskModes();
+    });
+    connect(m_actions->viewMaskAction, &QAction::triggered, this, [this, syncMaskModes](bool checked) {
+        if (!m_canvas) return;
+        m_canvas->setMaskView(checked);
+        syncMaskModes();
+    });
+    connect(m_actions->quickMaskAction, &QAction::triggered, this, [this, syncMaskModes](bool checked) {
+        if (!m_canvas) return;
+        // Photoshop Quick Mask: paint on a viewed mask with the brush;
+        // toggling returns to normal editing.
+        m_canvas->setPaintIntoMask(checked);
+        m_canvas->setMaskView(checked);
+        m_canvas->setTool(checked ? CanvasTool::Paint : CanvasTool::Select);
+        syncMaskModes();
+    });
+
     connect(m_actions->copyStyleAction, &QAction::triggered, this, [this] {
         if (!m_document || m_selectedId.isNull())
             return;
