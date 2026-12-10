@@ -8,6 +8,7 @@
 #include "ToolCommit.h"
 #include "localization/i18nservice.h"
 #include "core/selection/SelectionOperations.h"
+#include "core/selection/SelectionEngine.h"
 
 namespace cc {
 
@@ -44,25 +45,65 @@ void MagicWandTool::mousePress(QMouseEvent* event, const QPointF& docPos, const 
         if (!oldImg.isNull()) {
             const QPoint imgPos = documentToLayerPoint(*ctx.document, *imgLayer, docPos).toPoint();
             if (imgPos.x() >= 0 && imgPos.x() < oldImg.width() && imgPos.y() >= 0 && imgPos.y() < oldImg.height()) {
-                QImage clearedImg = ImageProcessing::removeBackground(oldImg, imgPos, m_tolerance, m_contiguous);
-                // Qt 6 does not expose alphaChannel(); copy the alpha plane
-                // explicitly. removeBackground returns alpha=0 for pixels
-                // matching the clicked colour, so invert it to store the
-                // actual selected region (as PhotoCraft does).
-                const QImage rgba = clearedImg.convertToFormat(QImage::Format_RGBA8888);
-                QImage newMask(rgba.size(), QImage::Format_Alpha8);
-                for (int y = 0; y < rgba.height(); ++y) {
-                    const uchar* src = rgba.constScanLine(y);
-                    uchar* dst = newMask.scanLine(y);
-                    for (int x = 0; x < rgba.width(); ++x)
-                        dst[x] = 255 - src[x * 4 + 3];
+                // Engine-based wand: per-channel tolerance incl. alpha,
+                // contiguous/global scan, anti-aliased edge softening.
+                QImage incomingLayer = SelectionEngine::magicWand(
+                    oldImg, oldImg.rect(), imgPos.x(), imgPos.y(),
+                    static_cast<float>(m_tolerance), m_contiguous,
+                    /*antiAlias=*/true)
+                    .convertToFormat(QImage::Format_Alpha8);
+
+                const bool adding = event->modifiers().testFlag(Qt::ShiftModifier);
+                const bool subtracting = event->modifiers().testFlag(Qt::AltModifier);
+                Document& doc = *ctx.document;
+
+                if (adding || subtracting) {
+                    // Combine in Document space, converting current + incoming
+                    // instead of silently no-op on space/size mismatch.
+                    const int docW = doc.width();
+                    const int docH = doc.height();
+                    const QSize docSize(docW, docH);
+                    QImage incomingDoc = SelectionOperations::maskInDocumentSpace(
+                        doc, *imgLayer, incomingLayer, SelectionSpace::Layer);
+                    const QImage current = doc.pixelSelection();
+                    QImage currentDoc;
+                    if (!current.isNull()) {
+                        if (doc.pixelSelectionSpace() == SelectionSpace::Document) {
+                            currentDoc = current;
+                        } else {
+                            currentDoc = SelectionOperations::maskInDocumentSpace(
+                                doc, *imgLayer, current, SelectionSpace::Layer);
+                        }
+                    }
+                    QImage combined;
+                    if (current.isNull()) {
+                        combined = incomingDoc;
+                    } else if (!incomingDoc.isNull() && incomingDoc.size() == docSize
+                               && !currentDoc.isNull() && currentDoc.size() == docSize) {
+                        if (adding && subtracting) {
+                            combined = SelectionEngine::combine(
+                                currentDoc, incomingDoc, QRect(0, 0, docW, docH),
+                                SelectionMode::Intersect);
+                        } else if (subtracting) {
+                            combined = ImageProcessing::combineSelections(
+                                currentDoc, incomingDoc, true);
+                        } else {
+                            combined = ImageProcessing::combineSelections(
+                                currentDoc, incomingDoc, false);
+                        }
+                    } else {
+                        combined = incomingDoc.isNull() ? currentDoc : incomingDoc;
+                    }
+                    executeSetPixelSelection(doc, ctx.history, combined,
+                                             QStringLiteral("selection.magicWand"),
+                                             SelectionSpace::Document);
+                } else {
+                    // Keep result as active selection (undoable); applying a
+                    // mask, deleting, copying or cutting stay explicit actions.
+                    executeSetPixelSelection(doc, ctx.history, incomingLayer,
+                                             QStringLiteral("selection.magicWand"),
+                                             SelectionSpace::Layer);
                 }
-                // Keep the result as an active selection (undoable —
-                // Photocraft: seleção é passo de histórico). Applying a
-                // mask, deleting, copying or cutting stays an explicit
-                // layer action.
-                executeSetPixelSelection(*ctx.document, ctx.history, newMask,
-                                         QStringLiteral("selection.magicWand"));
 
                 if (ctx.requestStatusMessage) {
                     const QString msg = ctx.i18n ? ctx.i18n->t("editor", "canvas.status.wandSuccess").arg(m_tolerance)

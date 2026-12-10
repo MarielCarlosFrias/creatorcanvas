@@ -8,9 +8,13 @@ All notable changes to CreatorCanvas are documented here. The format follows
 
 ### Added
 
+- **MagicWand** — use `SelectionEngine::magicWand` (antialias + contiguous + per-channel tolerance incl. alpha); add/subtract/intersect (Shift/Alt/Shift+Alt); Document/Layer space conversion; explicit `SelectionSpace::Layer`. P1.
+- **Mask extras** — `layer.maskFeather`, `layer.maskDensity`, `layer.maskFromLayerAlpha`; Undoable. P1.
+- **Rename** `SelectionOperations::applyMask`→`createMaskFromSelection` + compatibility alias `applyMask`; clarifies clash with `layer.applyMask`. P2.
 - **Selection correctness fixes** — `modifySelection` preserves `SelectionSpace`; Marquee uses full `layerToDocumentMatrix` (incl. transformed groups); Marquee add/subtract converts Document/Layer space + size instead of silently no-op; **Shift+Alt = intersect**; feedback + replace fallback on combination mismatch; `SelectionOperations::maskInDocumentSpace`. P0.
 - **Layer mask lifecycle** — `layer.invertMask`, `layer.applyMask`, `layer.removeMask`, `layer.maskToSelection`, `layer.disableMask`; `maskEnabled` (renderer + serialization); fix `QImage::invertPixels` `InvertRgb`→manual invert in `Document::invertLayerAlphaMask`; `MaskFeather`/painting-into-mask not included. P1.
-- **Saved selections** — per-entry Load/Rename/Remove + existing Delete All; `Document::renameSavedSelection`, `SelectionState::renameSavedSelection`. P1.
+- **Saved selections** — per-entry Load/Rename/Remove + existing Delete All; **Load Add/Subtract/Intersect** (Document-space + matching size; Load replace always); `Document::renameSavedSelection`, `SelectionState::renameSavedSelection`. P1.
+- **Fix pre-existing `m_loadSelectionMenu` registration order**: `aboutToShow` was registered in `connectActionSignals()` before `buildMenus()` created the menu; it would never fire. Registered in `buildMenus`. **Load Selection menu was never rebuilt in production.** Fix.
 - **Layer styles** — `layer.copyStyle`, `layer.pasteStyle` (blend + opacity + fill + Blend If + ImageEffects, one Undo). P1.
 - **Layer notes** — persisted `Layer::notes`, `Document::setLayerNotes`, `layer.editNotes`. P1.
 

@@ -147,6 +147,9 @@ public:
     QAction* removeMaskAction = nullptr;
     QAction* maskToSelectionAction = nullptr;
     QAction* disableMaskAction = nullptr;
+    QAction* maskFeatherAction = nullptr;
+    QAction* maskDensityAction = nullptr;
+    QAction* maskFromLayerAlphaAction = nullptr;
     QAction* copyStyleAction = nullptr;
     QAction* pasteStyleAction = nullptr;
     QAction* editNotesAction = nullptr;

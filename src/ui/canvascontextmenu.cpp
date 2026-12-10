@@ -170,7 +170,7 @@ bool show(QWidget* parent,
             if (canvas) canvas->update();
         }
     } else if (chosen == a.maskInsideAction || chosen == a.maskOutsideAction) {
-        if (SelectionOperations::applyMask(
+        if (SelectionOperations::createMaskFromSelection(
                 document, history, id, chosen == a.maskInsideAction)) {
             if (canvas) canvas->update();
         }

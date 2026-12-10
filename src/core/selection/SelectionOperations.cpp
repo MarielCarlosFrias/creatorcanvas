@@ -283,8 +283,8 @@ bool SelectionOperations::extractToLayer(Document& document, CommandStack* histo
     return true;
 }
 
-bool SelectionOperations::applyMask(Document& document, CommandStack* history,
-                                    const LayerId& layerId, bool keepInside)
+bool SelectionOperations::createMaskFromSelection(Document& document, CommandStack* history,
+                                                  const LayerId& layerId, bool keepInside)
 {
     Layer* layer = document.findLayer(layerId);
     if (!layer || layer->type() != LayerType::Image || document.pixelSelection().isNull())

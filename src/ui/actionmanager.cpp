@@ -408,6 +408,12 @@ void ActionManager::createActions(I18nService* i18n)
     disableMaskAction = new QAction(this);
     disableMaskAction->setIcon(ThemeIcons::actionMask());
     disableMaskAction->setCheckable(true);
+    maskFeatherAction = new QAction(this);
+    maskFeatherAction->setIcon(ThemeIcons::actionMask());
+    maskDensityAction = new QAction(this);
+    maskDensityAction->setIcon(ThemeIcons::actionMask());
+    maskFromLayerAlphaAction = new QAction(this);
+    maskFromLayerAlphaAction->setIcon(ThemeIcons::actionMask());
     copyStyleAction = new QAction(this);
     pasteStyleAction = new QAction(this);
     editNotesAction = new QAction(this);
@@ -882,6 +888,9 @@ void ActionManager::retranslate(I18nService* i18n)
     removeMaskAction->setText(i18n->t("common", "action.removeMask"));
     maskToSelectionAction->setText(i18n->t("common", "action.maskToSelection"));
     disableMaskAction->setText(i18n->t("common", "action.disableMask"));
+    maskFeatherAction->setText(i18n->t("common", "action.maskFeather"));
+    maskDensityAction->setText(i18n->t("common", "action.maskDensity"));
+    maskFromLayerAlphaAction->setText(i18n->t("common", "action.maskFromLayerAlpha"));
     copyStyleAction->setText(i18n->t("common", "action.copyStyle"));
     pasteStyleAction->setText(i18n->t("common", "action.pasteStyle"));
     editNotesAction->setText(i18n->t("common", "action.editNotes"));
@@ -1145,6 +1154,8 @@ void ActionManager::registerShortcutActions()
     add("layer.invertMask", invertMaskAction); add("layer.applyMask", applyMaskAction);
     add("layer.removeMask", removeMaskAction); add("layer.maskToSelection", maskToSelectionAction);
     add("layer.disableMask", disableMaskAction);
+    add("layer.maskFeather", maskFeatherAction); add("layer.maskDensity", maskDensityAction);
+    add("layer.maskFromLayerAlpha", maskFromLayerAlphaAction);
     add("layer.copyStyle", copyStyleAction); add("layer.pasteStyle", pasteStyleAction);
     add("layer.editNotes", editNotesAction);
     add("select.all", selectAllAction); add("select.none", deselectAction); add("select.invert", invertSelectionAction);

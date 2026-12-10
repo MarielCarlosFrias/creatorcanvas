@@ -195,6 +195,9 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     layerMenu->addAction(m_actions->removeMaskAction);
     layerMenu->addAction(m_actions->maskToSelectionAction);
     layerMenu->addAction(m_actions->disableMaskAction);
+    layerMenu->addAction(m_actions->maskFeatherAction);
+    layerMenu->addAction(m_actions->maskDensityAction);
+    layerMenu->addAction(m_actions->maskFromLayerAlphaAction);
     layerMenu->addSeparator();
     // Copiar/colar estilo de camada (blend, opacidade, efeitos...)
     layerMenu->addAction(m_actions->copyStyleAction);

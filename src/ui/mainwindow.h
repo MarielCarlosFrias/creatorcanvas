@@ -563,6 +563,29 @@ private:
         BlendIf blendIf;
         ImageEffects imageEffects;
         bool hasImageEffects = false; // source layer was Image; paste applies
+        // Shape styles (source/paste on Shape layers)
+        bool hasShape = false;
+        QColor shapeFill{Qt::white};
+        Gradient shapeGradient;
+        QColor shapeStroke{Qt::transparent};
+        double shapeStrokeWidth = 0.0;
+        double shapeCornerRadius = 0.0;
+        ShapeShadow shapeShadow;
+        ShapeKind shapeKind = ShapeKind::Rectangle;
+        int shapeStarPoints = 5;
+        double shapeStarInnerRatio = 0.42;
+        // Text styles (source/paste on Text layers)
+        bool hasText = false;
+        QColor textColor{17, 17, 17};
+        bool textBold = false;
+        bool textItalic = false;
+        bool textUnderline = false;
+        QString textFontFamily = QStringLiteral("Sans Serif");
+        double textSizePt = 48.0;
+        double textLetterSpacingPx = 0.0;
+        double textLineHeightMult = 1.0;
+        TextAlignment textAlign = TextAlignment::Center;
+        TextEffects textEffects;
     };
     std::optional<LayerStyleSnapshot> m_styleClipboard;
     /// Identifica a imagem que NÓS colocámos no clipboard do sistema; se

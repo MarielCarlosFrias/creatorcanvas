@@ -2122,6 +2122,87 @@ void MainWindow::connectActionSignals()
         }
     });
 
+    connect(m_actions->maskFeatherAction, &QAction::triggered, this, [this, selectedImageWithMask] {
+        ImageLayer* img = selectedImageWithMask();
+        if (!img || img->alphaMask.isNull())
+            return;
+        bool ok = false;
+        const double r = QInputDialog::getDouble(
+            this,
+            m_i18n ? m_i18n->t("common", "action.maskFeather") : QStringLiteral("Feather Mask"),
+            m_i18n ? m_i18n->t("editor", "selection.modify.radius") : QStringLiteral("Radius (px):"),
+            4.0, 0.0, 200.0, 1, &ok);
+        if (!ok || r <= 0.0)
+            return;
+        const QImage oldMask = img->alphaMask.convertToFormat(QImage::Format_Alpha8);
+        const QImage feathered = SelectionEngine::feather(oldMask, static_cast<float>(r));
+        if (m_history) {
+            m_history->execute(std::make_unique<LayerPropertyCommand<QImage>>(
+                *m_document, m_selectedId, QStringLiteral("layer.maskFeather"),
+                &Document::setLayerAlphaMask, oldMask, feathered));
+        } else {
+            m_document->setLayerAlphaMask(m_selectedId, feathered);
+        }
+    });
+
+    connect(m_actions->maskDensityAction, &QAction::triggered, this, [this, selectedImageWithMask] {
+        ImageLayer* img = selectedImageWithMask();
+        if (!img || img->alphaMask.isNull())
+            return;
+        bool ok = false;
+        const double percent = QInputDialog::getDouble(
+            this,
+            m_i18n ? m_i18n->t("common", "action.maskDensity") : QStringLiteral("Mask Density"),
+            m_i18n ? m_i18n->t("editor", "layer.maskDensityPercent") : QStringLiteral("Density (%):"),
+            100.0, 0.0, 100.0, 1, &ok);
+        if (!ok)
+            return;
+        QImage density = img->alphaMask.convertToFormat(QImage::Format_Alpha8);
+        const QImage oldMask = density;
+        const int numerator = static_cast<int>(percent + 0.5);
+        for (int y = 0; y < density.height(); ++y) {
+            uchar* row = density.scanLine(y);
+            for (int x = 0; x < density.width(); ++x)
+                row[x] = static_cast<uchar>(int(row[x]) * numerator / 100);
+        }
+        if (m_history) {
+            m_history->execute(std::make_unique<LayerPropertyCommand<QImage>>(
+                *m_document, m_selectedId, QStringLiteral("layer.maskDensity"),
+                &Document::setLayerAlphaMask, oldMask, density));
+        } else {
+            m_document->setLayerAlphaMask(m_selectedId, density);
+        }
+    });
+
+    connect(m_actions->maskFromLayerAlphaAction, &QAction::triggered, this, [this, selectedImageWithMask] {
+        ImageLayer* img = selectedImageWithMask();
+        if (!img)
+            return;
+        if (!SelectionOperations::canEditPixels(*m_document, m_selectedId))
+            return;
+        const QImage pixels = m_document->assets().decodedImage(img->assetId);
+        if (pixels.isNull())
+            return;
+        const QImage source = pixels.convertToFormat(QImage::Format_ARGB32);
+        QImage mask(source.size(), QImage::Format_Alpha8);
+        mask.fill(0);
+        for (int y = 0; y < source.height(); ++y) {
+            const QRgb* srcLine = reinterpret_cast<const QRgb*>(source.constScanLine(y));
+            uchar* dstLine = mask.scanLine(y);
+            for (int x = 0; x < source.width(); ++x)
+                dstLine[x] = static_cast<uchar>(qAlpha(srcLine[x]));
+        }
+        const QImage oldMask = img->alphaMask.isNull()
+            ? QImage() : img->alphaMask.convertToFormat(QImage::Format_Alpha8);
+        if (m_history) {
+            m_history->execute(std::make_unique<LayerPropertyCommand<QImage>>(
+                *m_document, m_selectedId, QStringLiteral("layer.maskFromLayerAlpha"),
+                &Document::setLayerAlphaMask, oldMask, mask));
+        } else {
+            m_document->setLayerAlphaMask(m_selectedId, mask);
+        }
+    });
+
     connect(m_actions->applyMaskAction, &QAction::triggered, this, [this, selectedImageWithMask] {
         ImageLayer* img = selectedImageWithMask();
         if (!img || img->alphaMask.isNull())
@@ -2232,6 +2313,33 @@ void MainWindow::connectActionSignals()
             snapshot.imageEffects = img->effects;
             snapshot.hasImageEffects = true;
         }
+        if (layer->type() == LayerType::Shape) {
+            const auto* shape = static_cast<const ShapeLayer*>(layer);
+            snapshot.hasShape = true;
+            snapshot.shapeFill = shape->fill;
+            snapshot.shapeGradient = shape->gradient;
+            snapshot.shapeStroke = shape->stroke;
+            snapshot.shapeStrokeWidth = shape->strokeWidth;
+            snapshot.shapeCornerRadius = shape->cornerRadius;
+            snapshot.shapeShadow = shape->shadow;
+            snapshot.shapeKind = shape->kind;
+            snapshot.shapeStarPoints = shape->starPoints;
+            snapshot.shapeStarInnerRatio = shape->starInnerRatio;
+        }
+        if (layer->type() == LayerType::Text) {
+            const auto* text = static_cast<const TextLayer*>(layer);
+            snapshot.hasText = true;
+            snapshot.textColor = text->color;
+            snapshot.textBold = text->bold;
+            snapshot.textItalic = text->italic;
+            snapshot.textUnderline = text->underline;
+            snapshot.textFontFamily = text->fontFamily;
+            snapshot.textSizePt = text->sizePt;
+            snapshot.textLetterSpacingPx = text->letterSpacingPx;
+            snapshot.textLineHeightMult = text->lineHeightMult;
+            snapshot.textAlign = text->align;
+            snapshot.textEffects = text->effects;
+        }
         m_styleClipboard = snapshot;
         m_actions->pasteStyleAction->setEnabled(true);
     });
@@ -2260,6 +2368,42 @@ void MainWindow::connectActionSignals()
             auto* img = static_cast<ImageLayer*>(layer);
             compound->addCommand(std::make_unique<SetLayerImageEffectsCommand>(
                 *m_document, m_selectedId, img->effects, style.imageEffects));
+        }
+        if (style.hasShape && layer->type() == LayerType::Shape) {
+            auto* shape = static_cast<ShapeLayer*>(layer);
+            auto prop = [&](QString name, auto applyFn, auto oldValue, auto newValue) {
+                using T = std::decay_t<decltype(oldValue)>;
+                compound->addCommand(std::make_unique<LayerPropertyCommand<T>>(
+                    *m_document, m_selectedId, name, applyFn, oldValue, newValue));
+            };
+            prop(QStringLiteral("layer.pasteStyle.shapeFill"), &Document::setShapeFill, shape->fill, style.shapeFill);
+            prop(QStringLiteral("layer.pasteStyle.shapeGradient"), &Document::setShapeGradient, shape->gradient, style.shapeGradient);
+            prop(QStringLiteral("layer.pasteStyle.shapeStroke"), &Document::setShapeStroke, shape->stroke, style.shapeStroke);
+            prop(QStringLiteral("layer.pasteStyle.shapeStrokeWidth"), &Document::setShapeStrokeWidth, shape->strokeWidth, style.shapeStrokeWidth);
+            prop(QStringLiteral("layer.pasteStyle.shapeCornerRadius"), &Document::setShapeCornerRadius, shape->cornerRadius, style.shapeCornerRadius);
+            prop(QStringLiteral("layer.pasteStyle.shapeShadow"), &Document::setShapeShadow, shape->shadow, style.shapeShadow);
+            prop(QStringLiteral("layer.pasteStyle.shapeKind"), &Document::setShapeKind, shape->kind, style.shapeKind);
+            prop(QStringLiteral("layer.pasteStyle.shapeStarPoints"), &Document::setShapeStarPoints, shape->starPoints, style.shapeStarPoints);
+            prop(QStringLiteral("layer.pasteStyle.shapeStarInnerRatio"), &Document::setShapeStarInnerRatio, shape->starInnerRatio, style.shapeStarInnerRatio);
+        }
+        if (style.hasText && layer->type() == LayerType::Text) {
+            auto* text = static_cast<TextLayer*>(layer);
+            auto prop = [&](QString name, auto applyFn, auto oldValue, auto newValue) {
+                using T = std::decay_t<decltype(oldValue)>;
+                compound->addCommand(std::make_unique<LayerPropertyCommand<T>>(
+                    *m_document, m_selectedId, name, applyFn, oldValue, newValue));
+            };
+            prop(QStringLiteral("layer.pasteStyle.textColor"), &Document::setLayerTextColor, text->color, style.textColor);
+            prop(QStringLiteral("layer.pasteStyle.textBold"), &Document::setLayerTextBold, text->bold, style.textBold);
+            prop(QStringLiteral("layer.pasteStyle.textItalic"), &Document::setLayerTextItalic, text->italic, style.textItalic);
+            prop(QStringLiteral("layer.pasteStyle.textUnderline"), &Document::setLayerTextUnderline, text->underline, style.textUnderline);
+            prop(QStringLiteral("layer.pasteStyle.textFontFamily"), &Document::setLayerFontFamily, text->fontFamily, style.textFontFamily);
+            prop(QStringLiteral("layer.pasteStyle.textSize"), &Document::setLayerTextSize, text->sizePt, style.textSizePt);
+            prop(QStringLiteral("layer.pasteStyle.textLetterSpacing"), &Document::setLayerLetterSpacing, text->letterSpacingPx, style.textLetterSpacingPx);
+            prop(QStringLiteral("layer.pasteStyle.textLineHeight"), &Document::setLayerLineHeight, text->lineHeightMult, style.textLineHeightMult);
+            prop(QStringLiteral("layer.pasteStyle.textAlign"), &Document::setLayerTextAlign, text->align, style.textAlign);
+            compound->addCommand(std::make_unique<SetLayerTextEffectsCommand>(
+                *m_document, m_selectedId, text->effects, style.textEffects));
         }
         if (m_history)
             m_history->execute(std::move(compound));
@@ -2311,10 +2455,9 @@ void MainWindow::connectActionSignals()
     connect(m_actions->transformSelectionAction, &QAction::triggered,
             this, &MainWindow::openTransformSelectionDialog);
     connect(m_saveSelectionAction, &QAction::triggered, this, &MainWindow::saveCurrentSelection);
-    if (m_loadSelectionMenu) {
-        connect(m_loadSelectionMenu, &QMenu::aboutToShow,
-                this, &MainWindow::rebuildLoadSelectionMenu);
-    }
+    // NOTE: m_loadSelectionMenu is created later in buildMenus(); its
+    // aboutToShow registration lives there (connecting here would silently
+    // see nullptr).
     connect(m_fillSelectionAction, &QAction::triggered, this, [this] {
         const QColor color = m_toolOptionsBarWidget
                                  ? m_toolOptionsBarWidget->currentPaintColor()
@@ -2762,6 +2905,12 @@ void MainWindow::buildMenus()
     m_selectMenu = m_menuBuilder->selectMenu;
     m_modifyMenu = m_menuBuilder->modifyMenu;
     m_loadSelectionMenu = m_menuBuilder->loadSelectionMenu;
+    if (m_loadSelectionMenu) {
+        // Rebuild saved-selection list on open (menu exists only after
+        // buildMenus; connecting in connectActionSignals would see nullptr).
+        connect(m_loadSelectionMenu, &QMenu::aboutToShow,
+                this, &MainWindow::rebuildLoadSelectionMenu, Qt::UniqueConnection);
+    }
     m_rotateCanvasMenu = m_menuBuilder->rotateCanvasMenu;
     m_layerMenu = m_menuBuilder->layerMenu;
     m_addShapeMenu = m_menuBuilder->addShapeMenu;

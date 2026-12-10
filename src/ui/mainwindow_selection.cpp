@@ -104,6 +104,60 @@ void MainWindow::rebuildLoadSelectionMenu()
                                          QStringLiteral("selection.load"), space);
         });
 
+        // Combine into current selection (Document-space + matching size only;
+        // other spaces/sizes can't be mapped reliably - Load replace still
+        // works). Replace/Add/Subtract/Intersect like SelectionEngine modes.
+        const bool canCombine = space == SelectionSpace::Document
+            && mask.size() == QSize(m_document ? m_document->width() : 0,
+                                    m_document ? m_document->height() : 0);
+        if (canCombine) {
+            auto currentForCombine = [this, mask]() -> QImage {
+                if (!m_document || m_document->pixelSelection().isNull())
+                    return QImage();
+                const QImage current = m_document->pixelSelection();
+                if (current.size() != mask.size()
+                    || m_document->pixelSelectionSpace() != SelectionSpace::Document)
+                    return QImage(); // can't map; treat as "nothing usable"
+                return current;
+            };
+            auto emitCombined = [this](const QImage& combined, const QString& name) {
+                if (!m_document) return;
+                if (combined.isNull())
+                    executeSetPixelSelection(*m_document, m_history.get(), QImage(), name);
+                else
+                    executeSetPixelSelection(*m_document, m_history.get(), combined,
+                                             name, SelectionSpace::Document);
+            };
+
+            QAction* addAct = sub->addAction(
+                m_i18n ? m_i18n->t("editor", "selection.loadAdd") : QStringLiteral("Add"));
+            connect(addAct, &QAction::triggered, this, [this, mask, currentForCombine, emitCombined]() {
+                const QImage current = currentForCombine();
+                emitCombined(current.isNull() ? mask
+                                      : ImageProcessing::combineSelections(current, mask, false),
+                     QStringLiteral("selection.load.add"));
+            });
+            QAction* subAct = sub->addAction(
+                m_i18n ? m_i18n->t("editor", "selection.loadSubtract") : QStringLiteral("Subtract"));
+            connect(subAct, &QAction::triggered, this, [this, mask, currentForCombine, emitCombined]() {
+                const QImage current = currentForCombine();
+                emitCombined(current.isNull() ? QImage() // nothing to subtract from -> empty
+                                      : ImageProcessing::combineSelections(current, mask, true),
+                     QStringLiteral("selection.load.subtract"));
+            });
+            QAction* interAct = sub->addAction(
+                m_i18n ? m_i18n->t("editor", "selection.loadIntersect") : QStringLiteral("Intersect"));
+            connect(interAct, &QAction::triggered, this, [this, mask, currentForCombine, emitCombined]() {
+                const QImage current = currentForCombine();
+                emitCombined(current.isNull() ? QImage() // nothing common -> empty
+                                      : SelectionEngine::combine(
+                                            current, mask,
+                                            QRect(0, 0, mask.width(), mask.height()),
+                                            SelectionMode::Intersect),
+                     QStringLiteral("selection.load.intersect"));
+            });
+        }
+
         QAction* rename = sub->addAction(
             m_i18n ? m_i18n->t("common", "action.rename")
                    : QStringLiteral("Rename"));

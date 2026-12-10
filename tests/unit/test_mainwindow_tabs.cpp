@@ -25,8 +25,10 @@
 #include <QToolBar>
 #include <QComboBox>
 #include <QListWidget>
+#include <QMenu>
 
 #include "core/Document.h"
+#include "core/commands/SelectionCommands.h"
 #include "core/document/NewDocumentSpec.h"
 #include "core/serialization/ProjectFile.h"
 #include "ui/actionmanager.h"
@@ -1465,6 +1467,187 @@ private slots:
         const Layer* afterUndo = doc->findLayer(dstId);
         QCOMPARE(static_cast<int>(afterUndo->blendMode), static_cast<int>(BlendMode::Normal));
         QVERIFY(qAbs(afterUndo->opacity() - 1.0F) < 1e-4);
+    }
+
+    void savedSelectionAddSubtractIntersect()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        Document* doc = window.document();
+        QVERIFY(doc);
+        const int W = doc->width(), H = doc->height();
+
+        auto maskRange = [W, H](int x0, int x1) {
+            QImage m(W, H, QImage::Format_Alpha8); m.fill(0);
+            for (int y = 0; y < H; ++y) { uchar* r = m.scanLine(y); for (int x = x0; x < x1; ++x) r[x] = 255; }
+            return m;
+        };
+
+        // saved: left half. current active: right half (replace first).
+        const QImage saved = maskRange(0, W / 2);
+        const QImage current = maskRange(W / 2, W);
+        QVERIFY(!doc->addSavedSelection(QStringLiteral("halves"), saved, SelectionSpace::Document).isNull());
+
+        executeSetPixelSelection(*doc, nullptr, current, QStringLiteral("selection.test"), SelectionSpace::Document);
+        // restore undo stack clean for simple checks; we test pixels not undo
+        executeSetPixelSelection(*doc, nullptr, current, QStringLiteral("selection.test"), SelectionSpace::Document);
+
+        // Find Load Selection menu + its per-entry submenu + actions.
+        QMenu* loadMenu = nullptr;
+        const QList<QMenu*> menus = window.findChildren<QMenu*>();
+        for (QMenu* m : menus) {
+            const QString t = m->title();
+            if (t.contains(QStringLiteral("Load"), Qt::CaseInsensitive)) { loadMenu = m; break; }
+        }
+        QVERIFY(loadMenu);
+loadMenu->popup(QPoint(0, 0));
+        QTest::qWait(50);
+        loadMenu->hide();
+        QTest::qWait(50);
+
+        QMenu* halvesSub = nullptr;
+        for (QAction* a : loadMenu->actions()) {
+            QMenu* sub = a->menu();
+            if (sub && a->text() == QStringLiteral("halves")) { halvesSub = sub; break; }
+        }
+        QVERIFY(halvesSub);
+        QAction* addAct = nullptr; QAction* subAct = nullptr; QAction* interAct = nullptr;
+        for (QAction* a : halvesSub->actions()) {
+            if (a->text().contains(QStringLiteral("Add"), Qt::CaseInsensitive)) addAct = a;
+            if (a->text().contains(QStringLiteral("Subtract"), Qt::CaseInsensitive)) subAct = a;
+            if (a->text().contains(QStringLiteral("Intersect"), Qt::CaseInsensitive)) interAct = a;
+        }
+        QVERIFY(addAct); QVERIFY(subAct); QVERIFY(interAct);
+
+        // current=right half; add saved(left half); expect full.
+        // reset active current
+        executeSetPixelSelection(*doc, nullptr, current, QStringLiteral("selection.test"), SelectionSpace::Document);
+        addAct->trigger();
+        QImage sel = doc->pixelSelection();
+        QCOMPARE(sel.constScanLine(0)[0], uchar(255));
+        QCOMPARE(sel.constScanLine(0)[W - 1], uchar(255));
+
+        // reset current=left half; subtract saved(left half); expect empty(right half absent).
+        QImage left = maskRange(0, W / 2);
+        executeSetPixelSelection(*doc, nullptr, left, QStringLiteral("selection.test"), SelectionSpace::Document);
+        subAct->trigger();
+        sel = doc->pixelSelection();
+        QVERIFY(sel.isNull() || sel.constScanLine(0)[0] == 0);
+
+        // reset current=full; intersect saved(left half); expect left half.
+        QImage full = maskRange(0, W); full.fill(255);
+        executeSetPixelSelection(*doc, nullptr, full, QStringLiteral("selection.test"), SelectionSpace::Document);
+        interAct->trigger();
+        sel = doc->pixelSelection();
+        QVERIFY(!sel.isNull());
+        QCOMPARE(sel.constScanLine(0)[0], uchar(255));
+        QCOMPARE(sel.constScanLine(0)[W - 1], uchar(0));
+    }
+
+    void maskFromLayerAlphaCreatesMask()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        Document* doc = window.document();
+        QVERIFY(doc);
+
+        // half-transparent red layer
+        QImage bitmap(doc->width(), doc->height(), QImage::Format_ARGB32);
+        bitmap.fill(QColor(255, 0, 0, 128));
+        auto layer = std::make_unique<ImageLayer>();
+        layer->assetId = doc->assets().addImage(bitmap);
+        layer->naturalWidth = doc->width(); layer->naturalHeight = doc->height();
+        layer->transform.position = QPointF(doc->width() / 2.0, doc->height() / 2.0);
+        const LayerId imageId = layer->id();
+        QVERIFY(doc->addLayer(std::move(layer)));
+        window.selectLayer(imageId);
+        auto* img = static_cast<ImageLayer*>(doc->findLayer(imageId));
+        QVERIFY(img);
+        QVERIFY(img->alphaMask.isNull());
+
+        ActionManager* actions = window.actions();
+        QVERIFY(actions);
+        QVERIFY(actions->shortcutAction(QStringLiteral("layer.maskFeather")));
+        QVERIFY(actions->shortcutAction(QStringLiteral("layer.maskDensity")));
+        QAction* maskFromAlpha = actions->shortcutAction(QStringLiteral("layer.maskFromLayerAlpha"));
+        QVERIFY(maskFromAlpha);
+
+        maskFromAlpha->trigger();
+        QVERIFY(!img->alphaMask.isNull());
+        QCOMPARE(img->alphaMask.size(), bitmap.size());
+        QCOMPARE(img->alphaMask.constScanLine(0)[0], uchar(128));
+
+        actions->undoAction->trigger();
+        QVERIFY(img->alphaMask.isNull());
+    }
+
+    void copyPasteShapeAndTextStyle()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        Document* doc = window.document();
+        QVERIFY(doc);
+
+        auto srcShape = std::make_unique<ShapeLayer>();
+        const LayerId srcShapeId = srcShape->id();
+        QVERIFY(doc->addLayer(std::move(srcShape)));
+        auto dstShape = std::make_unique<ShapeLayer>();
+        const LayerId dstShapeId = dstShape->id();
+        QVERIFY(doc->addLayer(std::move(dstShape)));
+
+        auto srcText = std::make_unique<TextLayer>();
+        const LayerId srcTextId = srcText->id();
+        QVERIFY(doc->addLayer(std::move(srcText)));
+        auto dstText = std::make_unique<TextLayer>();
+        const LayerId dstTextId = dstText->id();
+        QVERIFY(doc->addLayer(std::move(dstText)));
+
+        QVERIFY(doc->setShapeFill(srcShapeId, QColor(200, 10, 30)));
+        QVERIFY(doc->setShapeStrokeWidth(srcShapeId, 5.0));
+        QVERIFY(doc->setShapeCornerRadius(srcShapeId, 9.0));
+        QVERIFY(doc->setShapeKind(srcShapeId, ShapeKind::Star));
+        QVERIFY(doc->setLayerTextColor(srcTextId, QColor(1, 2, 3)));
+        QVERIFY(doc->setLayerTextBold(srcTextId, true));
+        QVERIFY(doc->setLayerTextSize(srcTextId, 72.0));
+        QVERIFY(doc->setLayerFontFamily(srcTextId, QStringLiteral("DejaVu Sans")));
+
+        ActionManager* actions = window.actions();
+        QVERIFY(actions);
+        QAction* copyStyle = actions->shortcutAction(QStringLiteral("layer.copyStyle"));
+        QAction* pasteStyle = actions->shortcutAction(QStringLiteral("layer.pasteStyle"));
+        QVERIFY(copyStyle); QVERIFY(pasteStyle);
+
+        window.selectLayer(srcShapeId);
+        copyStyle->trigger();
+        window.selectLayer(dstShapeId);
+        pasteStyle->trigger();
+
+        const auto* dstS = static_cast<const ShapeLayer*>(doc->findLayer(dstShapeId));
+        QVERIFY(dstS);
+        QCOMPARE(dstS->fill, QColor(200, 10, 30));
+        QVERIFY(qAbs(dstS->strokeWidth - 5.0) < 1e-4);
+        QVERIFY(qAbs(dstS->cornerRadius - 9.0) < 1e-4);
+        QCOMPARE(static_cast<int>(dstS->kind), static_cast<int>(ShapeKind::Star));
+
+        window.selectLayer(srcTextId);
+        copyStyle->trigger();
+        window.selectLayer(dstTextId);
+        pasteStyle->trigger();
+        const auto* dstT = static_cast<const TextLayer*>(doc->findLayer(dstTextId));
+        QVERIFY(dstT);
+        QCOMPARE(dstT->color, QColor(1, 2, 3));
+        QVERIFY(dstT->bold);
+        QVERIFY(qAbs(dstT->sizePt - 72.0) < 1e-4);
+        QCOMPARE(dstT->fontFamily, QStringLiteral("DejaVu Sans"));
     }
 
     void disableMaskTogglesRenderingFlag()

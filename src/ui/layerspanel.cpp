@@ -565,7 +565,7 @@ void LayersPanel::buildUi()
             m_applyMaskBtn->showMenu();
     });
     auto applySelectionMask = [this](bool invert) {
-        if (m_document && SelectionOperations::applyMask(
+        if (m_document && SelectionOperations::createMaskFromSelection(
                 *m_document, m_history, m_selectedId, !invert))
             rebuild();
     };
@@ -1613,7 +1613,7 @@ void LayersPanel::showContextMenu(const QPoint& pos)
     } else if (chosen == maskAction) {
         if (layer->type() != LayerType::Image || m_document->pixelSelection().isNull())
             return;
-        if (SelectionOperations::applyMask(*m_document, m_history, id, true))
+        if (SelectionOperations::createMaskFromSelection(*m_document, m_history, id, true))
             rebuild();
     } else if (chosen == renameAction) {
         bool accepted = false;

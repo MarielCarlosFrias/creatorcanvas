@@ -42,8 +42,16 @@ public:
     static bool extractToLayer(Document& document, CommandStack* history,
                                const LayerId& sourceId, bool cut,
                                LayerId* createdId = nullptr);
+    static bool createMaskFromSelection(Document& document, CommandStack* history,
+                                        const LayerId& layerId, bool keepInside);
+
+    /// Compatibility alias (historical name; misleading - this CREATES a mask
+    /// from the current selection rather than applying an existing mask).
     static bool applyMask(Document& document, CommandStack* history,
-                          const LayerId& layerId, bool keepInside);
+                          const LayerId& layerId, bool keepInside)
+    {
+        return createMaskFromSelection(document, history, layerId, keepInside);
+    }
 
     /// Photocraft/Photoshop core behavior: can this layer's pixels be
     /// edited right now? Checks effective locks (union with ancestors)
