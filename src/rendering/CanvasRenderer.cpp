@@ -1,4 +1,5 @@
 #include "CanvasRenderer.h"
+#include "BlendModes.h"
 #include "IRenderer.h"
 #include <QRectF>
 
@@ -86,6 +87,20 @@ QPainter::CompositionMode compositionMode(BlendMode mode)
     case BlendMode::SoftLight:  return QPainter::CompositionMode_SoftLight;
     case BlendMode::Difference: return QPainter::CompositionMode_Difference;
     case BlendMode::Exclusion:  return QPainter::CompositionMode_Exclusion;
+    // Extended custom blends: per-pixel against accumulated backdrop in
+    // composeLayers; never reached through Qt QPainter composition modes.
+    case BlendMode::Hue:
+    case BlendMode::Saturation:
+    case BlendMode::Color:
+    case BlendMode::Luminosity:
+    case BlendMode::LinearBurn:
+    case BlendMode::LinearDodge:
+    case BlendMode::VividLight:
+    case BlendMode::PinLight:
+    case BlendMode::HardMix:
+    case BlendMode::DarkerColor:
+    case BlendMode::LighterColor:
+        return QPainter::CompositionMode_SourceOver;
     }
     return QPainter::CompositionMode_SourceOver;
 }
@@ -1592,6 +1607,8 @@ bool subtreeNeedsCompositing(const GroupLayer* group)
             continue;
         if (child->clipped)
             return true;
+        if (blendmodes::isCustomBlend(child->blendMode))
+            return true; // custom per-pixel blend needs accumulated backdrop
         if (child->type() == LayerType::Adjustment) {
             // Ajuste LINKADO a uma imagem (sourceLayerId) é aplicado no nível
             // da própria imagem (drawLayer) — não precisa do buffer acumulado
@@ -1762,7 +1779,24 @@ QImage composeLayers(const std::vector<std::unique_ptr<Layer>>& layers,
                     QPainter::CompositionMode_DestinationIn);
                 masker.drawImage(0, 0, baseAlpha);
                 masker.end();
-                accPainter.drawImage(0, 0, temp);
+                // Clipped layers still honor their blend mode against the
+                // accumulated backdrop (rendered onto transparent + clipped
+                // to base alpha); previously clipped output was always
+                // source-over.
+                if (blendmodes::isCustomBlend(child->blendMode)) {
+                    const QImage accBefore = acc.copy();
+                    QImage outPm = blendmodes::blendCustomCanvas(
+                        accBefore, temp, child->blendMode);
+                    accPainter.save();
+                    accPainter.resetTransform();
+                    accPainter.setCompositionMode(QPainter::CompositionMode_Source);
+                    accPainter.drawImage(0, 0, outPm);
+                    accPainter.restore();
+                } else {
+                    accPainter.setCompositionMode(compositionMode(child->blendMode));
+                    accPainter.drawImage(0, 0, temp);
+                    accPainter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+                }
                 continue;
             }
 
@@ -1785,7 +1819,21 @@ QImage composeLayers(const std::vector<std::unique_ptr<Layer>>& layers,
                 baseAlpha = rendered;
             }
             lastNonClippedIndex = index;
-            drawLayer(&accPainter, *child, doc, localRect, 1.0f, options);
+            if (blendmodes::isCustomBlend(child->blendMode) && !rendered.isNull()) {
+                // Custom per-pixel blend against accumulated backdrop
+                // (Qt QPainter has no Hue/Saturation/Color/Luminosity/
+                // Linear*/Vivid/Pin/HardMix/Darker/Lighter modes).
+                const QImage accBefore = acc.copy();
+                QImage outPm = blendmodes::blendCustomCanvas(
+                    accBefore, rendered, child->blendMode);
+                accPainter.save();
+                accPainter.resetTransform();
+                accPainter.setCompositionMode(QPainter::CompositionMode_Source);
+                accPainter.drawImage(0, 0, outPm);
+                accPainter.restore();
+            } else {
+                drawLayer(&accPainter, *child, doc, localRect, 1.0f, options);
+            }
         }
         Q_UNUSED(lastNonClippedIndex);
     }

@@ -118,6 +118,17 @@ QString blendModeToString(BlendMode mode)
     case BlendMode::SoftLight:  return QStringLiteral("softLight");
     case BlendMode::Difference: return QStringLiteral("difference");
     case BlendMode::Exclusion:  return QStringLiteral("exclusion");
+    case BlendMode::Hue:        return QStringLiteral("hue");
+    case BlendMode::Saturation: return QStringLiteral("saturation");
+    case BlendMode::Color:      return QStringLiteral("color");
+    case BlendMode::Luminosity: return QStringLiteral("luminosity");
+    case BlendMode::LinearBurn: return QStringLiteral("linearBurn");
+    case BlendMode::LinearDodge:return QStringLiteral("linearDodge");
+    case BlendMode::VividLight: return QStringLiteral("vividLight");
+    case BlendMode::PinLight:   return QStringLiteral("pinLight");
+    case BlendMode::HardMix:    return QStringLiteral("hardMix");
+    case BlendMode::DarkerColor:return QStringLiteral("darkerColor");
+    case BlendMode::LighterColor:return QStringLiteral("lighterColor");
     }
     return QStringLiteral("normal");
 }
@@ -137,6 +148,17 @@ std::optional<BlendMode> blendModeFromString(const QString& value)
     if (value == QLatin1String("softLight"))  return BlendMode::SoftLight;
     if (value == QLatin1String("difference")) return BlendMode::Difference;
     if (value == QLatin1String("exclusion"))  return BlendMode::Exclusion;
+    if (value == QLatin1String("hue"))        return BlendMode::Hue;
+    if (value == QLatin1String("saturation")) return BlendMode::Saturation;
+    if (value == QLatin1String("color"))      return BlendMode::Color;
+    if (value == QLatin1String("luminosity")) return BlendMode::Luminosity;
+    if (value == QLatin1String("linearBurn")) return BlendMode::LinearBurn;
+    if (value == QLatin1String("linearDodge"))return BlendMode::LinearDodge;
+    if (value == QLatin1String("vividLight")) return BlendMode::VividLight;
+    if (value == QLatin1String("pinLight"))   return BlendMode::PinLight;
+    if (value == QLatin1String("hardMix"))    return BlendMode::HardMix;
+    if (value == QLatin1String("darkerColor"))return BlendMode::DarkerColor;
+    if (value == QLatin1String("lighterColor"))return BlendMode::LighterColor;
     return std::nullopt;
 }
 

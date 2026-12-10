@@ -1706,6 +1706,19 @@ void LayersPanel::retranslateUi()
     m_blendCombo->addItem(m_i18n->t("common", "blend.softLight"));
     m_blendCombo->addItem(m_i18n->t("common", "blend.difference"));
     m_blendCombo->addItem(m_i18n->t("common", "blend.exclusion"));
+    // Extended custom per-pixel blends (renderer compositing; Qt QPainter
+    // has no native modes; rendered against accumulated backdrop).
+    m_blendCombo->addItem(m_i18n->t("common", "blend.hue"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.saturation"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.color"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.luminosity"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.linearBurn"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.linearDodge"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.vividLight"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.pinLight"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.hardMix"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.darkerColor"));
+    m_blendCombo->addItem(m_i18n->t("common", "blend.lighterColor"));
     if (currentIdx >= 0 && currentIdx < m_blendCombo->count())
         m_blendCombo->setCurrentIndex(currentIdx);
     m_updating = prevUpdating;

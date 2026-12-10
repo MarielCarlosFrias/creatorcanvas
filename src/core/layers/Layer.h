@@ -42,7 +42,20 @@ enum class BlendMode {
     HardLight,
     SoftLight,
     Difference,
-    Exclusion
+    Exclusion,
+    // Extended custom blends (renderer compositing; Qt QPainter has no
+    // native mode; rendered per-pixel against accumulated backdrop).
+    Hue,
+    Saturation,
+    Color,
+    Luminosity,
+    LinearBurn,
+    LinearDodge,
+    VividLight,
+    PinLight,
+    HardMix,
+    DarkerColor,
+    LighterColor
 };
 enum class TextAlignment { Left, Center, Right };
 enum class ShapeKind { Rectangle, RoundedRect, Ellipse, Line, Polygon, ArrowRight,

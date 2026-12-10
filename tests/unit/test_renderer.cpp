@@ -1,6 +1,7 @@
 #include "core/Document.h"
 #include "core/layers/Layer.h"
 #include "rendering/CanvasRenderer.h"
+#include "rendering/BlendModes.h"
 #include "rendering/IRenderer.h"
 #include "core/layers/Gradient.h"
 #include "core/serialization/ProjectFile.h"
@@ -1147,6 +1148,92 @@ private slots:
 
         clearRendererCaches();
     }
+    void clippedLayersHonorBlendMode()
+    {
+        auto run = [](BlendMode mode, QRgb srcColor) {
+            Document doc(4,4);
+            QImage bgI(4,4,QImage::Format_ARGB32); bgI.fill(QColor(180,180,180));
+            auto bgL=std::make_unique<ImageLayer>(); bgL->assetId=doc.assets().addImage(bgI); bgL->naturalWidth=4;bgL->naturalHeight=4;bgL->transform.position=QPointF(2,2); doc.addLayer(std::move(bgL));
+            QImage src(4,4,QImage::Format_ARGB32); src.fill(QColor::fromRgb(srcColor));
+            auto top=std::make_unique<ImageLayer>(); top->assetId=doc.assets().addImage(src); top->naturalWidth=4;top->naturalHeight=4;top->transform.position=QPointF(2,2); top->blendMode=mode; top->clipped=true; doc.addLayer(std::move(top));
+            QImage out(4,4,QImage::Format_ARGB32); out.fill(Qt::transparent);
+            RenderOptions opts; opts.drawCheckerboard=false;
+            { QPainter p(&out); renderDocument(doc,&p,QTransform(),opts); }
+            return qRed(out.pixel(2,2));
+        };
+        // Multiply onto backdrop ~0.7 with source ~0.7 -> ~0.49 not source-over ~1.0
+        const int mult = run(BlendMode::Multiply, qRgba(180,180,180,255));
+        QVERIFY2(mult > 100 && mult < 150, qPrintable(QString::number(mult)));
+        // custom Luminosity onto backdrop ~0.7 with source black -> ~0
+        const int lum = run(BlendMode::Luminosity, qRgba(0,0,0,255));
+        QVERIFY2(lum < 30, qPrintable(QString::number(lum)));
+    }
+
+    void customBlendModesRender()
+    {
+        // unit checks on formulas
+        using namespace cc::blendmodes;
+        const QRgb white = qRgba(255,255,255,255);
+        const QRgb black = qRgba(0,0,0,255);
+        const QRgb transparent = qRgba(0,0,0,0);
+        // transparent source no-op
+        QCOMPARE(blendPixelCustom(white, transparent, BlendMode::Hue), white);
+        // Luminosity: set backdrop luminance to source luminance
+        QCOMPARE(blendPixelCustom(white, black, BlendMode::Luminosity), black);
+        QCOMPARE(blendPixelCustom(black, white, BlendMode::Luminosity), white);
+        // LinearBurn separable sanity
+        const QRgb a = qRgba(179,179,179,255);   // ~0.7
+        const QRgb b = qRgba(128,128,128,255);   // ~0.5
+        const QRgb lb = blendPixelCustom(a, b, BlendMode::LinearBurn);
+        QVERIFY(qRed(lb) < qRed(a) && qRed(lb) > 0);   // 0.7+0.5-1=0.2
+        // VividLight/PinLight/HardMix run
+        QVERIFY(blendPixelCustom(a, b, BlendMode::VividLight)!= qRgba(0,0,0,0));
+        QVERIFY(blendPixelCustom(a, b, BlendMode::PinLight)!= qRgba(0,0,0,0));
+        QVERIFY(blendPixelCustom(a, b, BlendMode::HardMix)!= qRgba(0,0,0,0));
+        // Darker/Lighter picks per-pixel
+        const QRgb red = qRgba(255,0,0,255);
+        const QRgb green = qRgba(0,255,0,255);
+        // equal-ish luminance; just verify output is one of inputs region
+        const QRgb darker = blendPixelCustom(white, black, BlendMode::DarkerColor);
+        QCOMPARE(darker, black);
+        const QRgb lighter = blendPixelCustom(white, black, BlendMode::LighterColor);
+        QCOMPARE(lighter, white);
+        Q_UNUSED(red); Q_UNUSED(green);
+
+        // Renderer: backdrop + source + custom blend produces custom output.
+        Document doc(4, 4);
+        QImage bg(4,4,QImage::Format_ARGB32); bg.fill(QColor(180,180,180));
+        auto bgLayer = std::make_unique<ImageLayer>();
+        bgLayer->assetId = doc.assets().addImage(bg); bgLayer->naturalWidth=4; bgLayer->naturalHeight=4;
+        bgLayer->transform.position=QPointF(2,2); bgLayer->name=QStringLiteral("bg");
+        QVERIFY(doc.addLayer(std::move(bgLayer)));
+        QImage src(4,4,QImage::Format_ARGB32); src.fill(QColor(128,128,128));
+        auto top = std::make_unique<ImageLayer>();
+        top->assetId=doc.assets().addImage(src); top->naturalWidth=4; top->naturalHeight=4;
+        top->transform.position=QPointF(2,2); top->blendMode=BlendMode::LinearBurn;
+        QVERIFY(doc.addLayer(std::move(top)));
+
+        QImage out(4,4,QImage::Format_ARGB32); out.fill(Qt::transparent);
+        RenderOptions opts; opts.drawCheckerboard=false;
+        renderTo(out, doc, opts);
+        // LinearBurn(cb~0.7, cs~0.5)=clamp(0.2); verify output ~51 inside.
+        const int v = qRed(out.pixel(2,2));
+        QVERIFY2(v > 30 && v < 80, qPrintable(QString::number(v)));   // LinearBurn(0.7,0.5)=0.2 ~ 51
+    }
+
+    void customBlendModesSerialization()
+    {
+        Document doc(4,4);
+        auto layer=std::make_unique<BackgroundLayer>(); const LayerId id=layer->id(); QVERIFY(doc.addLayer(std::move(layer)));
+        QVERIFY(doc.setLayerBlendMode(id, BlendMode::Luminosity));
+        QTemporaryDir dir; QString err;
+        const QString p=dir.filePath(QStringLiteral("b.creatorcanvas"));
+        QVERIFY(saveDocument(doc,p,&err));
+        auto loaded=loadDocument(p,&err); QVERIFY(loaded);
+        auto* re=loaded->findLayer(id); QVERIFY(re);
+        QCOMPARE(static_cast<int>(re->blendMode), static_cast<int>(BlendMode::Luminosity));
+    }
+
 };
 
 
