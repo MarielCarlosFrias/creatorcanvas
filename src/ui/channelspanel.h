@@ -1,0 +1,45 @@
+#pragma once
+
+#include <QWidget>
+#include <QUuid>
+
+#include "rendering/ChannelView.h"
+
+class QListWidget;
+class QListWidgetItem;
+
+namespace cc {
+
+class Document;
+class I18nService;
+
+/// Channels panel: choose a channel to render (Composite / Red / Green /
+/// Blue / Alpha / Mask) and load saved selections. Mask painting for the
+/// selected image mask lives in layer.editMask + quick mask.
+class ChannelsPanel final : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit ChannelsPanel(I18nService* i18n = nullptr, QWidget* parent = nullptr);
+
+    void setDocument(Document* document);
+    void refresh();
+    void setCurrentChannel(ChannelView view);
+
+signals:
+    void channelSelected(cc::ChannelView view);
+    void savedSelectionRequested(const QUuid& id);
+
+public slots:
+    void retranslateUi();
+
+private:
+    void rebuild();
+    void onItemActivated(QListWidgetItem* item);
+
+    I18nService* m_i18n = nullptr;
+    Document* m_document = nullptr;
+    QListWidget* m_list = nullptr;
+};
+
+} // namespace cc

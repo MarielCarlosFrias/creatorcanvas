@@ -232,6 +232,7 @@ public:
     QAction* toggleToolsBarAction = nullptr;
     QAction* toggleRightPanelAction = nullptr;
     QAction* toggleLayersDockAction = nullptr;
+    QAction* toggleChannelsDockAction = nullptr;
     QAction* toggleTextDockAction = nullptr;
     QAction* toggleShapeDockAction = nullptr;
     QAction* toggleImageDockAction = nullptr;

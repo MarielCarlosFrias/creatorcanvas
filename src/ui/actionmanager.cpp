@@ -214,8 +214,10 @@ void ActionManager::createActions(I18nService* i18n)
     toggleRightPanelAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+J")));
 
     toggleLayersDockAction = new QAction(this);
+    toggleChannelsDockAction = new QAction(this);
     toggleLayersDockAction->setCheckable(true);
     toggleLayersDockAction->setChecked(true);
+    toggleChannelsDockAction->setCheckable(true);
     toggleLayersDockAction->setIcon(ThemeIcons::actionLayers());
 
     toggleTextDockAction = new QAction(this);
@@ -809,6 +811,8 @@ void ActionManager::retranslate(I18nService* i18n)
     toggleRightPanelAction->setToolTip(toggleRightPanelAction->text() + QStringLiteral(" (Ctrl+J)"));
 
     toggleLayersDockAction->setText(i18n->t("common", "panel.layers"));
+    if (toggleChannelsDockAction)
+        toggleChannelsDockAction->setText(i18n->t("common", "panel.channels"));
     toggleTextDockAction->setText(i18n->t("editor", "text.title"));
     toggleShapeDockAction->setText(i18n->t("editor", "shape.title"));
     toggleImageDockAction->setText(i18n->t("common", "panel.image"));
@@ -1138,6 +1142,7 @@ void ActionManager::registerShortcutActions()
     add("panel.navigator", toggleNavigatorAction); add("panel.swatches", toggleSwatchesAction);
     add("view.toolsBar", toggleToolsBarAction); add("view.rightPanel", toggleRightPanelAction);
     add("panel.layers", toggleLayersDockAction); add("panel.text", toggleTextDockAction);
+    add("panel.channels", toggleChannelsDockAction);
     add("panel.shape", toggleShapeDockAction); add("panel.image", toggleImageDockAction);
     add("layer.addText", addTextAction); add("layer.addFill", addFillLayerAction);
     add("layer.addAdjustment", addAdjustmentLayerAction); add("shape.rectangle", addRectAction);

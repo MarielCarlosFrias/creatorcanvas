@@ -183,6 +183,15 @@ target_link_libraries(cc_datamerge_dialog PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets
 target_include_directories(cc_datamerge_dialog PUBLIC ${PROJECT_SOURCE_DIR}/src)
 cc_enable_warnings(cc_datamerge_dialog)
 
+# Channels panel (Q_OBJECT) isolated in its own static lib to avoid
+# duplicate MOC symbols in window tests (same pattern as cc_datamerge_dialog).
+add_library(cc_channelspanel STATIC
+    ui/channelspanel.h
+    ui/channelspanel.cpp)
+target_link_libraries(cc_channelspanel PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets cc_core cc_localization)
+target_include_directories(cc_channelspanel PUBLIC ${PROJECT_SOURCE_DIR}/src)
+cc_enable_warnings(cc_channelspanel)
+
 # Coordinators usados pelo MainWindow e pelos testes de janela: uma única
 # compilação em vez de recompilar os mesmos ficheiros em cada executable de teste.
 add_library(cc_ui_coordinators STATIC
@@ -358,7 +367,7 @@ add_executable(creatorcanvas
 target_link_libraries(creatorcanvas
     PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets
             cc_core cc_tools cc_rendering cc_services cc_ui_services cc_ui_coordinators cc_localization
-            cc_datamerge_dialog)
+            cc_datamerge_dialog cc_channelspanel)
 target_include_directories(creatorcanvas PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_compile_definitions(creatorcanvas PRIVATE APP_VERSION="${PROJECT_VERSION}")
 if(APPLE)

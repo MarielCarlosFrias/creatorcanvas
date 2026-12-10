@@ -91,6 +91,13 @@
   "startup": {
     "placeholderBody": "Application skeleton (Milestone M0).\nThe editing workspace arrives in the next milestones."
   },
+  "panel.channels": "Channels",
+  "channels.composite": "Composite",
+  "channels.red": "Red",
+  "channels.green": "Green",
+  "channels.blue": "Blue",
+  "channels.alpha": "Alpha",
+  "channels.mask": "Mask",
   "panel.layers": "Layers",
   "panel.opacity": "Opacity",
   "panel.blendMode": "Blend",

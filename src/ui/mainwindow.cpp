@@ -44,6 +44,7 @@
 #include "ui/exportcoordinator.h"
 #include "ui/mainwindowutil.h"
 #include "ui/batchcoordinator.h"
+#include "ui/channelspanel.h"
 #include "ui/layerspanel.h"
 #include "ui/newdocumentdialog.h"
 #include "ui/settingsdialog.h"
@@ -1030,6 +1031,11 @@ void MainWindow::connectDocumentSignals()
     // guarda o tamanho em cache, por isso precisa de o reler explicitamente.
     connect(m_document, &Document::canvasSizeChanged,
             m_canvas, &CanvasView::refreshDocumentGeometry, Qt::UniqueConnection);
+    if (m_channelsPanel) {
+        m_channelsPanel->setDocument(m_document);
+        connect(m_document, &Document::structureChanged,
+                m_channelsPanel, &ChannelsPanel::refresh, Qt::UniqueConnection);
+    }
     if (m_layersPanel) {
         connect(m_document, &Document::structureChanged,
                 m_layersPanel, &LayersPanel::refresh, Qt::UniqueConnection);
@@ -1435,6 +1441,42 @@ void MainWindow::buildLayersDock()
     addDockWidget(Qt::RightDockWidgetArea, m_layersDock);
     m_layersDock->hide();
 
+    // --- Channels panel (composite/RGB/A/Mask + saved selections) ---
+    m_channelsPanel = new ChannelsPanel(m_i18n, this);
+    m_channelsDock = new QDockWidget(QString(), this);
+    m_channelsDock->setObjectName(QStringLiteral("ChannelsDock"));
+    m_channelsDock->setMinimumWidth(Design::dockWidth(width()) / 2);
+    m_channelsDock->setWidget(m_channelsPanel);
+    m_channelsDock->setFeatures(QDockWidget::DockWidgetMovable
+                                | QDockWidget::DockWidgetFloatable);
+    addDockWidget(Qt::RightDockWidgetArea, m_channelsDock);
+    m_channelsDock->hide();
+
+    connect(m_channelsPanel, &ChannelsPanel::channelSelected, this,
+            [this](ChannelView view) {
+        if (!m_canvas) return;
+        m_canvas->setChannelView(view);
+        if (m_actions) {
+            if (m_actions->viewMaskAction)
+                m_actions->viewMaskAction->setChecked(view == ChannelView::Mask);
+            if (m_actions->quickMaskAction)
+                m_actions->quickMaskAction->setChecked(
+                    view == ChannelView::Mask && m_canvas->paintIntoMask());
+        }
+    });
+    connect(m_channelsPanel, &ChannelsPanel::savedSelectionRequested, this,
+            [this](const QUuid& id) {
+        if (!m_document) return;
+        // restore saved selection (replace); reuse saved space + mask
+        const SavedSelection* saved = nullptr;
+        for (const auto& s : m_document->savedSelections()) {
+            if (s.id == id) { saved = &s; break; }
+        }
+        if (!saved) return;
+        executeSetPixelSelection(*m_document, m_history.get(), saved->mask,
+                                 QStringLiteral("selection.load"), saved->space);
+    });
+
     connect(m_layersPanel, &LayersPanel::selectionRequested, this,
             [this](const LayerId& id) {
                 m_selectedId = id;
@@ -1579,6 +1621,12 @@ void MainWindow::buildLayersDock()
         if (m_toggleLayersDockAction && m_toggleLayersDockAction->isChecked() != visible)
             m_toggleLayersDockAction->setChecked(visible);
     });
+    if (m_channelsDock) {
+        connect(m_channelsDock, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+            if (m_toggleChannelsDockAction && m_toggleChannelsDockAction->isChecked() != visible)
+                m_toggleChannelsDockAction->setChecked(visible);
+        });
+    }
     connect(m_textDock, &QDockWidget::visibilityChanged, this, [this](bool visible) {
         if (m_toggleTextDockAction && m_toggleTextDockAction->isChecked() != visible)
             m_toggleTextDockAction->setChecked(visible);
@@ -1696,6 +1744,7 @@ void MainWindow::buildActions()
     m_toggleToolsBarAction = m_actions->toggleToolsBarAction;
     m_toggleRightPanelAction = m_actions->toggleRightPanelAction;
     m_toggleLayersDockAction = m_actions->toggleLayersDockAction;
+    m_toggleChannelsDockAction = m_actions->toggleChannelsDockAction;
     m_toggleTextDockAction = m_actions->toggleTextDockAction;
     m_toggleShapeDockAction = m_actions->toggleShapeDockAction;
     m_toggleImageDockAction = m_actions->toggleImageDockAction;
@@ -1947,6 +1996,14 @@ void MainWindow::connectActionSignals()
             if (checked) m_layersDock->raise();
         }
     });
+    if (m_toggleChannelsDockAction) {
+        connect(m_toggleChannelsDockAction, &QAction::triggered, this, [this](bool checked) {
+            if (m_channelsDock) {
+                m_channelsDock->setVisible(checked);
+                if (checked) { m_channelsDock->raise(); if (m_channelsPanel) m_channelsPanel->refresh(); }
+            }
+        });
+    }
     connect(m_toggleTextDockAction, &QAction::triggered, this, [this](bool checked) {
         if (m_textDock) {
             m_textDock->setVisible(checked);
@@ -2305,6 +2362,7 @@ void MainWindow::connectActionSignals()
         if (m_actions->editMaskAction) m_actions->editMaskAction->setChecked(paint);
         if (m_actions->viewMaskAction) m_actions->viewMaskAction->setChecked(view);
         if (m_actions->quickMaskAction) m_actions->quickMaskAction->setChecked(paint && view);
+        if (m_channelsPanel) m_channelsPanel->setCurrentChannel(m_canvas->channelView());
     };
 
     connect(m_actions->editMaskAction, &QAction::triggered, this, [this, syncMaskModes](bool checked) {
@@ -2322,6 +2380,44 @@ void MainWindow::connectActionSignals()
         if (!m_canvas) return;
         // Photoshop Quick Mask: paint on a viewed mask with the brush;
         // toggling returns to normal editing.
+        Layer* quickLayer = m_document && !m_selectedId.isNull()
+            ? m_document->findLayer(m_selectedId) : nullptr;
+        auto* quickImg = quickLayer && quickLayer->type() == LayerType::Image
+            ? static_cast<ImageLayer*>(quickLayer) : nullptr;
+
+        if (checked && quickImg) {
+            // SEED: with no existing mask and an active selection, convert
+            // current selection -> mask (selected=revealed, rest concealed).
+            if (quickImg->alphaMask.isNull() && m_document
+                && !m_document->pixelSelection().isNull()) {
+                QImage seededMask = SelectionOperations::selectionMaskInLayerSpace(
+                    *m_document, *quickImg, m_document->pixelSelection(),
+                    m_document->pixelSelectionSpace());
+                if (!seededMask.isNull()) {
+                    QSize maskSize(quickImg->naturalWidth, quickImg->naturalHeight);
+                    const QImage pixels = m_document->assets().decodedImage(quickImg->assetId);
+                    if (!pixels.isNull() && pixels.size().isValid())
+                        maskSize = pixels.size();
+                    if (seededMask.size() == maskSize) {
+                        if (m_history) {
+                            m_history->execute(std::make_unique<LayerPropertyCommand<QImage>>(
+                                *m_document, m_selectedId, QStringLiteral("layer.editMask"),
+                                &Document::setLayerAlphaMask, QImage(), seededMask));
+                        } else {
+                            m_document->setLayerAlphaMask(m_selectedId, seededMask);
+                        }
+                    }
+                }
+            }
+        } else if (!checked && quickImg && !quickImg->alphaMask.isNull() && m_actions
+                   && m_actions->maskToSelectionAction) {
+            // CONVERT: on exit, convert current mask back to a pixel selection
+            // (mask itself stays; mask-to-selection is separate from
+            // removing it; Photoshop restores prior selection in pure
+            // temporary mode - we keep this honest minimal variant).
+            m_actions->maskToSelectionAction->trigger();
+        }
+
         m_canvas->setPaintIntoMask(checked);
         m_canvas->setMaskView(checked);
         m_canvas->setTool(checked ? CanvasTool::Paint : CanvasTool::Select);

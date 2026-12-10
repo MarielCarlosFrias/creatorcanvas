@@ -535,7 +535,7 @@ add_executable(generate_pack_samples ${PROJECT_SOURCE_DIR}/tools/generate_pack_s
 target_link_libraries(generate_pack_samples PRIVATE Qt6::Widgets cc_core cc_rendering miniz)
 target_include_directories(generate_pack_samples PRIVATE ${PROJECT_SOURCE_DIR}/src)
 
-target_link_libraries(test_mainwindow_tabs PRIVATE cc_ui_services cc_ui_coordinators)
-target_link_libraries(test_shortcuts_window PRIVATE cc_ui_services cc_ui_coordinators)
-target_link_libraries(test_undo_toast PRIVATE cc_ui_services cc_ui_coordinators)
-target_link_libraries(test_stress PRIVATE cc_ui_services cc_ui_coordinators)
+target_link_libraries(test_mainwindow_tabs PRIVATE cc_ui_services cc_channelspanel cc_ui_coordinators)
+target_link_libraries(test_shortcuts_window PRIVATE cc_ui_services cc_channelspanel cc_ui_coordinators)
+target_link_libraries(test_undo_toast PRIVATE cc_ui_services cc_channelspanel cc_ui_coordinators)
+target_link_libraries(test_stress PRIVATE cc_ui_services cc_channelspanel cc_ui_coordinators)

@@ -8,6 +8,12 @@ All notable changes to CreatorCanvas are documented here. The format follows
 
 ### Added
 
+- **Channels panel** (`ui::ChannelsPanel`, `panel.channels`, `ChannelsDock`, own `cc_channelspanel` lib - avoids duplicate MOC in window tests):
+  - lists Composite / Red / Green / Blue / Alpha / Mask + **saved selections**; per-entry saved-selection restore (replace); `setCurrentChannel` sync; rebuild on document changes; retranslate.
+  - `CanvasView::ChannelView` (`rendering/ChannelView.h`, replaces bool mask view internally; `setMaskView` still maps to `Mask/Composite`; `setChannelView`; `maskView`==`channelView==Mask`); render `Red/Green/Blue/Alpha` per-pixel extraction from composited render into opaque-gray; `Mask` render selected layer mask; `Composite` normal. Checked sync with `viewMask`, `view.quickMask`, `panel.channels`.
+- **Quick Mask temporary seed + convert**
+  - `view.quickMask` checked + selected image + no `alphaMask` + active pixel selection: **seed mask from selection** (`SelectionOperations::selectionMaskInLayerSpace`; selected=revealed, rest concealed); full-size match; one Undo seed; `maskToSelection` restriction not part of this.
+  - `view.quickMask` unchecked + `alphaMask`: **convert mask back to pixel selection** (`maskToSelection`); mask itself is kept (honest minimal variant - no automatic restore of pre-quickmask mask/selection).
 - **Paint into mask + View Mask + Quick Mask**
   - `PaintTool` mask-painting mode (`ToolContext::paintIntoMask`, `CanvasView::setPaintIntoMask`): brush paints `alphaMask` (not pixels); **black conceals / white reveals / gray shades**; **eraser reveals**; per-stroke live preview; **one Undo** per stroke restoring previous mask (or no-mask); respects pixel locks + active pixel selection (per-pixel lerp original->painted); `Format_Alpha8` intensity vs Qt alpha + opaque-gray reconstruction handled; `m_originalMask` snapshot + `m_workingImage`.
   - `layer.editMask` checkable + `layer.viewMask` checkable + `view.quickMask` checkable; menu Layer/View; i18n ×3; `syncMaskModes`.

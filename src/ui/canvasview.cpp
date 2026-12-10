@@ -237,8 +237,13 @@ void CanvasView::setPaintIntoMask(bool enabled)
 
 void CanvasView::setMaskView(bool enabled)
 {
-    if (m_maskView == enabled) return;
-    m_maskView = enabled;
+    setChannelView(enabled ? ChannelView::Mask : ChannelView::Composite);
+}
+
+void CanvasView::setChannelView(ChannelView view)
+{
+    if (m_channelView == view) return;
+    m_channelView = view;
     update();
 }
 
@@ -721,7 +726,7 @@ void CanvasView::paintEvent(QPaintEvent*)
     // View Mask: render ONLY the selected layer's mask channel (fully-visible
     // white when no mask), not the composited document.
     bool renderedMaskView = false;
-    if (m_maskView && !m_selectedId.isNull()) {
+    if (m_channelView == ChannelView::Mask && !m_selectedId.isNull()) {
         Layer* maskLayer = m_document->findLayer(m_selectedId);
         if (maskLayer && maskLayer->type() == LayerType::Image) {
             auto* maskImg = static_cast<ImageLayer*>(maskLayer);
@@ -756,8 +761,49 @@ void CanvasView::paintEvent(QPaintEvent*)
             renderedMaskView = true;
         }
     }
-    if (!renderedMaskView)
-        renderDocument(*m_document, &painter, docToDevice(), options);
+    if (!renderedMaskView) {
+        const ChannelView channel = m_channelView;
+        if (channel == ChannelView::Composite) {
+            renderDocument(*m_document, &painter, docToDevice(), options);
+        } else {
+            // Render composited document to an offscreen canvas (no checker
+            // underneath), then render the requested channel as opaque gray.
+            const QRectF canvasRect(0, 0, m_document->width(), m_document->height());
+            const QRectF canvasOnDevice = docToDevice().mapRect(canvasRect);
+            const QSize outSize = size();
+            QImage offscreen(outSize, QImage::Format_ARGB32);
+            offscreen.fill(Qt::transparent);
+            RenderOptions channelOptions = options;
+            channelOptions.drawCheckerboard = false;
+            {
+                QPainter off(&offscreen);
+                renderDocument(*m_document, &off, docToDevice(), channelOptions);
+            }
+            (void)canvasOnDevice;
+            QImage display(outSize, QImage::Format_ARGB32);
+            display.fill(Qt::transparent);
+            for (int y = 0; y < offscreen.height(); ++y) {
+                QRgb* dstLine = reinterpret_cast<QRgb*>(display.scanLine(y));
+                const QRgb* srcLine = reinterpret_cast<const QRgb*>(offscreen.constScanLine(y));
+                for (int x = 0; x < offscreen.width(); ++x) {
+                    const QRgb px = srcLine[x];
+                    int v = 0;
+                    switch (channel) {
+                    case ChannelView::Red:   v = qRed(px); break;
+                    case ChannelView::Green: v = qGreen(px); break;
+                    case ChannelView::Blue:  v = qBlue(px); break;
+                    case ChannelView::Alpha: v = qAlpha(px); break;
+                    default:                 v = qGray(px); break;
+                    }
+                    dstLine[x] = qRgba(v, v, v, 255);
+                }
+            }
+            painter.save();
+            painter.resetTransform();
+            painter.drawImage(0, 0, display);
+            painter.restore();
+        }
+    }
 
     // Mostra a seleção de pixels criada pela Varinha/Tesoura sem alterar a
     // camada original. A sobreposição vermelha permite confirmar a área antes

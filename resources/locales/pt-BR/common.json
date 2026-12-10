@@ -87,6 +87,13 @@
   "startup": {
     "placeholderBody": "Estrutura inicial do aplicativo (Etapa M0).\nO ambiente de edição chega nas próximas etapas."
   },
+  "panel.channels": "Canais",
+  "channels.composite": "Composto",
+  "channels.red": "Vermelho",
+  "channels.green": "Verde",
+  "channels.blue": "Azul",
+  "channels.alpha": "Alfa",
+  "channels.mask": "Máscara",
   "panel.layers": "Camadas",
   "panel.opacity": "Opacidade",
   "panel.blendMode": "Mesclagem",

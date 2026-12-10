@@ -87,6 +87,13 @@
   "startup": {
     "placeholderBody": "Programskelett (Milstolpe M0).\nArbetsytan för redigering dyker upp i kommande milstolpar."
   },
+  "panel.channels": "Kanaler",
+  "channels.composite": "Sammansatt",
+  "channels.red": "Röd",
+  "channels.green": "Grön",
+  "channels.blue": "Blå",
+  "channels.alpha": "Alfa",
+  "channels.mask": "Mask",
   "panel.layers": "Lager",
   "panel.opacity": "Opacitet",
   "panel.blendMode": "Blandningsläge",

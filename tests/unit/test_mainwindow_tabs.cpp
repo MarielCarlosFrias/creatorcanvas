@@ -32,6 +32,7 @@
 #include "core/document/NewDocumentSpec.h"
 #include "core/serialization/ProjectFile.h"
 #include "ui/actionmanager.h"
+#include "ui/channelspanel.h"
 #include "ui/imageinspector.h"
 #include "ui/adjustmentsection.h"
 #include "ui/layercompsdialog.h"
@@ -1587,6 +1588,50 @@ loadMenu->popup(QPoint(0, 0));
         QVERIFY(img->alphaMask.isNull());
     }
 
+    void channelsPanelListsChannelsAndDrivesCanvas()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        window.show(); QTest::qWaitForWindowExposed(&window);
+
+        ActionManager* actions = window.actions();
+        QVERIFY(actions);
+        QAction* panelsChannels = actions->shortcutAction(QStringLiteral("panel.channels"));
+        QVERIFY(panelsChannels);
+        panelsChannels->trigger();
+
+        QDockWidget* dock = window.findChild<QDockWidget*>(QStringLiteral("ChannelsDock"));
+        QVERIFY(dock);
+        QVERIFY(dock->isVisible());
+
+        ChannelsPanel* panel = window.findChild<ChannelsPanel*>();
+        QVERIFY(panel);
+        QListWidget* list = panel->findChild<QListWidget*>();
+        QVERIFY(list);
+        QVERIFY(list->count() >= 6);
+        QStringList names;
+        for (int i = 0; i < list->count(); ++i)
+            names << list->item(i)->text();
+        QVERIFY(names.contains(QStringLiteral("Composite")));
+        QVERIFY(names.contains(QStringLiteral("Red")));
+        QVERIFY(names.contains(QStringLiteral("Green")));
+        QVERIFY(names.contains(QStringLiteral("Blue")));
+        QVERIFY(names.contains(QStringLiteral("Alpha")));
+        QVERIFY(names.contains(QStringLiteral("Mask")));
+
+        CanvasView* canvas = window.findChild<CanvasView*>();
+        QVERIFY(canvas);
+        // select first = Composite; emit like a click on "Red"
+        int redIndex = names.indexOf(QStringLiteral("Red"));
+        QVERIFY(redIndex >= 0);
+        QListWidgetItem* redItem = list->item(redIndex);
+        QMetaObject::invokeMethod(list, "itemClicked", Q_ARG(QListWidgetItem*, redItem));
+        QCOMPARE(static_cast<int>(canvas->channelView()), static_cast<int>(ChannelView::Red));
+    }
+
     void paintIntoMaskViewMaskAndQuickMaskActions()
     {
         QTemporaryDir tmpDir;
@@ -1650,6 +1695,52 @@ loadMenu->popup(QPoint(0, 0));
         QTest::qWait(50);
         const QImage shot = window.grab().toImage();
         QVERIFY(!shot.isNull());
+    }
+
+    void quickMaskSeedsFromSelectionAndConvertsBack()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        Document* doc = window.document();
+        QVERIFY(doc);
+        const int W = doc->width(), H = doc->height();
+
+        QImage bitmap(W, H, QImage::Format_ARGB32); bitmap.fill(Qt::white);
+        auto layer = std::make_unique<ImageLayer>();
+        layer->assetId = doc->assets().addImage(bitmap);
+        layer->naturalWidth = W; layer->naturalHeight = H;
+        layer->transform.position = QPointF(W/2.0, H/2.0);
+        const LayerId imageId = layer->id();
+        QVERIFY(doc->addLayer(std::move(layer)));
+        window.selectLayer(imageId);
+        auto* img = static_cast<ImageLayer*>(doc->findLayer(imageId));
+        QVERIFY(img);
+
+        // active selection = left half; no mask.
+        QImage selection(W, H, QImage::Format_Alpha8); selection.fill(0);
+        for (int y = 0; y < H; ++y) { uchar* r = selection.scanLine(y); for (int x = 0; x < W/2; ++x) r[x] = 255; }
+        executeSetPixelSelection(*doc, nullptr, selection, QStringLiteral("selection.test"), SelectionSpace::Document);
+        QVERIFY(img->alphaMask.isNull());
+
+        ActionManager* actions = window.actions();
+        QVERIFY(actions);
+        QAction* quickMask = actions->shortcutAction(QStringLiteral("view.quickMask"));
+        QVERIFY(quickMask);
+
+        quickMask->trigger();   // checked -> seed mask from selection
+        QVERIFY(!img->alphaMask.isNull());
+        QCOMPARE(img->alphaMask.constScanLine(0)[0], uchar(255));   // left selected/revealed
+        QCOMPARE(img->alphaMask.constScanLine(0)[W-1], uchar(0));   // right concealed
+
+        // scribble concealed... not needed; convert back
+        quickMask->trigger();   // unchecked -> convert mask -> selection
+        QVERIFY(!doc->pixelSelection().isNull());
+        const QImage sel = doc->pixelSelection();
+        QVERIFY(sel.constScanLine(0)[0] == 255);   // left selected
+        QCOMPARE(sel.constScanLine(0)[W-1], uchar(0));
     }
 
     void copyPasteShapeAndTextStyle()

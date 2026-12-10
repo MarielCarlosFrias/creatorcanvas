@@ -341,6 +341,8 @@ private:
     ImageInspector* m_imageInspector = nullptr;
     HistoryPanel* m_historyPanel = nullptr;
     QDockWidget* m_layersDock = nullptr;
+    QDockWidget* m_channelsDock = nullptr;
+    class ChannelsPanel* m_channelsPanel = nullptr;
     QDockWidget* m_textDock = nullptr;
     QDockWidget* m_shapeDock = nullptr;
     QDockWidget* m_imageDock = nullptr;
@@ -452,6 +454,7 @@ private:
     QAction* m_toggleToolsBarAction = nullptr;
     QAction* m_toggleRightPanelAction = nullptr;
     QAction* m_toggleLayersDockAction = nullptr;
+    QAction* m_toggleChannelsDockAction = nullptr;
     QAction* m_toggleTextDockAction = nullptr;
     QAction* m_toggleShapeDockAction = nullptr;
     QAction* m_toggleImageDockAction = nullptr;

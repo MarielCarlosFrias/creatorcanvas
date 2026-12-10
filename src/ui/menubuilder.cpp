@@ -248,6 +248,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     panelsMenu->addAction(m_actions->toggleRightPanelAction);
     panelsMenu->addSeparator();
     panelsMenu->addAction(m_actions->toggleLayersDockAction);
+    panelsMenu->addAction(m_actions->toggleChannelsDockAction);
     panelsMenu->addAction(m_actions->toggleTextDockAction);
     panelsMenu->addAction(m_actions->toggleShapeDockAction);
     panelsMenu->addAction(m_actions->toggleImageDockAction);

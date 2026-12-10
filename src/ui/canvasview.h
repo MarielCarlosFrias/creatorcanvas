@@ -10,6 +10,7 @@
 #include <atomic>
 #include <memory>
 #include "core/Document.h"
+#include "rendering/ChannelView.h"
 #include "core/DocumentController.h"
 #include "core/snap/SnapEngine.h"
 #include "canvasoverlayrenderer.h"
@@ -65,10 +66,16 @@ public:
     void setPaintIntoMask(bool enabled);
     bool paintIntoMask() const { return m_paintIntoMask; }
 
-    /// View Mask: render only the selected layer's `alphaMask` channel
-    /// (fully-visible white when no mask) instead of the composited document.
+    /// View Mask shortcut: render only the selected layer's `alphaMask`
+    /// channel (fully-visible white when no mask).
     void setMaskView(bool enabled);
-    bool maskView() const { return m_maskView; }
+    bool maskView() const { return m_channelView == ChannelView::Mask; }
+
+    /// Channels panel: choose which channel to render. `Composite` renders
+    /// normally; `Red/Green/Blue/Alpha` render composited channels; `Mask`
+    /// renders selected layer mask.
+    void setChannelView(ChannelView view);
+    ChannelView channelView() const { return m_channelView; }
     LayerId selectedLayerId() const { return m_selectedId; }
     QList<LayerId> selectedLayers() const;
     void setMultiSelection(const QList<LayerId>& ids);
@@ -280,7 +287,7 @@ private:
     bool m_showGrid = false;
     bool m_snapToGrid = false;
     bool m_paintIntoMask = false; // Paint-into-mask mode (brush edits alphaMask)
-    bool m_maskView = false;      // View current layer mask channel
+    ChannelView m_channelView = ChannelView::Composite; // channel rendering
     LayerId m_previewLayerId;
     QImage m_previewImage;
     int m_gridSpacing = 50;
