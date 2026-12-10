@@ -386,6 +386,8 @@
   "selection.marqueeFixedClear": "Clear Fixed Geometry",
   "selection.marqueeNumeric": "Marquee Numeric…",
   "selection.lassoPolygonal": "Polygonal Lasso",
+  "selection.lassoMagnetic": "Magnetic Lasso",
+  "selection.lassoMagneticRadius": "Magnetic Lasso Radius…",
   "selection.lassoFeather": "Lasso Feather…",
   "action.createClippingMask": "Create Clipping Mask",
   "action.releaseClippingMask": "Release Clipping Mask",

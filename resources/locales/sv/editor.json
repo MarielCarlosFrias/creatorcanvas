@@ -486,6 +486,8 @@
     "saved": "Sparade markering \"%1\".",
     "loadMenu": "&Ladda markering",
     "loadEmpty": "(inga sparade markeringar)",
+    "lasso.magneticRadiusTitle": "Magnetiskt lassoradius",
+    "lasso.magneticRadiusPrompt": "Snäppningsradie (px):",
     "marquee.feather": "Mjukning",
     "marquee.featherPx": "Mjukning (px):",
     "marquee.fixedRatioTitle": "Fast proportion",

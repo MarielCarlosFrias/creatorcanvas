@@ -487,6 +487,8 @@
     "saved": "Saved selection \"%1\".",
     "loadMenu": "&Load Selection",
     "loadEmpty": "(no saved selections)",
+    "lasso.magneticRadiusTitle": "Magnetic Lasso Radius",
+    "lasso.magneticRadiusPrompt": "Snap radius (px):",
     "marquee.feather": "Feather",
     "marquee.featherPx": "Feather (px):",
     "marquee.fixedRatioTitle": "Fixed Ratio",

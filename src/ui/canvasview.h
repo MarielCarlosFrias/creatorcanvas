@@ -124,6 +124,8 @@ public:
     void clearMarqueeFixedGeometry();
     void setLassoPolygonal(bool polygonal);
     void setLassoFeather(int feather);
+    void setLassoMagnetic(bool magnetic);
+    void setLassoMagneticRadius(int radius);
     void setGradientRadial(bool radial);
     void setGradientStartColor(const QColor& color);
     void setGradientEndColor(const QColor& color);

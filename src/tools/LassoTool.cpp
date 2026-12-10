@@ -4,18 +4,231 @@
 #include <QMouseEvent>
 #include <QPainter>
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <queue>
+
 #include "localization/i18nservice.h"
+#include "core/Document.h"
 #include "core/image/ImageProcessing.h"
 #include "core/history/DocumentCommands.h"
 #include "core/selection/SelectionEngine.h"
 #include "core/selection/SelectionOperations.h"
 #include "core/layers/Layer.h"
+#include "rendering/CanvasRenderer.h"
 
 namespace cc {
 
 namespace {
 constexpr double kCloseRadiusPx = 8.0;
+constexpr double kMagneticMinStepPx = 4.0;
+constexpr int kMagneticMaxWindow = 384; // cap window side for Dijkstra
+} // namespace
+
+// ===================== Magnetic helpers =====================
+
+std::vector<float> LassoTool::computeEdgeMap(const QImage& rgb)
+{
+    const int w = rgb.width();
+    const int h = rgb.height();
+    std::vector<float> edges(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 0.0f);
+    if (w < 3 || h < 3)
+        return edges;
+
+    const QImage grayImg = rgb.convertToFormat(QImage::Format_Grayscale8);
+    auto gray = [&grayImg](int x, int y) -> float {
+        return static_cast<float>(grayImg.constScanLine(y)[x]);
+    };
+
+    float maxMag = 1.0f;
+    for (int y = 1; y < h - 1; ++y) {
+        for (int x = 1; x < w - 1; ++x) {
+            const float gx = -gray(x - 1, y - 1) - 2.0f * gray(x, y - 1) - gray(x + 1, y - 1)
+                             + gray(x - 1, y + 1) + 2.0f * gray(x, y + 1) + gray(x + 1, y + 1);
+            const float gy = -gray(x - 1, y - 1) - 2.0f * gray(x - 1, y) - gray(x - 1, y + 1)
+                             + gray(x + 1, y - 1) + 2.0f * gray(x + 1, y) + gray(x + 1, y + 1);
+            const float mag = std::fabs(gx) + std::fabs(gy);
+            edges[static_cast<std::size_t>(y) * w + x] = mag;
+            if (mag > maxMag)
+                maxMag = mag;
+        }
+    }
+    for (float& v : edges)
+        v = 255.0f * v / maxMag; // normalize to 0..255
+    return edges;
 }
+
+QPointF LassoTool::snapToEdge(const std::vector<float>& edges, const QSize& size,
+                              const QPointF& point, int radius)
+{
+    if (size.isEmpty() || edges.size() != static_cast<std::size_t>(size.width()) * static_cast<std::size_t>(size.height()))
+        return point;
+    const int cx = qBound(0, static_cast<int>(std::lround(point.x())), size.width() - 1);
+    const int cy = qBound(0, static_cast<int>(std::lround(point.y())), size.height() - 1);
+    const int r = qBound(1, radius, 64);
+    const int minX = qMax(0, cx - r), maxX = qMin(size.width() - 1, cx + r);
+    const int minY = qMax(0, cy - r), maxY = qMin(size.height() - 1, cy + r);
+
+    float best = -1.0f;
+    float bestDist = std::numeric_limits<float>::max();
+    int bx = cx, by = cy;
+    for (int y = minY; y <= maxY; ++y) {
+        for (int x = minX; x <= maxX; ++x) {
+            const float e = edges[static_cast<std::size_t>(y) * size.width() + x];
+            const float dx = static_cast<float>(x) - static_cast<float>(point.x());
+            const float dy = static_cast<float>(y) - static_cast<float>(point.y());
+            const float d = dx * dx + dy * dy;
+            if (e > best || (e == best && d < bestDist)) {
+                best = e;
+                bestDist = d;
+                bx = x;
+                by = y;
+            }
+        }
+    }
+    if (best <= 0.0f)
+        return point; // flat image: no edge to snap to
+    return QPointF(bx, by);
+}
+
+std::vector<QPointF> LassoTool::magneticPath(const std::vector<float>& edges, const QSize& size,
+                                             const QPointF& from, const QPointF& to, int radius)
+{
+    std::vector<QPointF> out;
+    if (size.isEmpty()
+        || edges.size() != static_cast<std::size_t>(size.width()) * static_cast<std::size_t>(size.height()))
+        return out;
+
+    const QPointF start = snapToEdge(edges, size, from, radius);
+    const QPointF target = snapToEdge(edges, size, to, radius);
+    out.push_back(start);
+    if (start == target)
+        return out;
+
+    int minX = qMax(0, static_cast<int>(std::floor(std::min(start.x(), target.x()))) - radius);
+    int maxX = qMin(size.width() - 1, static_cast<int>(std::ceil(std::max(start.x(), target.x()))) + radius);
+    int minY = qMax(0, static_cast<int>(std::floor(std::min(start.y(), target.y()))) - radius);
+    int maxY = qMin(size.height() - 1, static_cast<int>(std::ceil(std::max(start.y(), target.y()))) + radius);
+    // Cap the window around the segment midpoint so long jumps stay bounded.
+    const int midX = (minX + maxX) / 2;
+    const int midY = (minY + maxY) / 2;
+    if (maxX - minX + 1 > kMagneticMaxWindow) {
+        minX = qMax(0, midX - kMagneticMaxWindow / 2);
+        maxX = qMin(size.width() - 1, midX + kMagneticMaxWindow / 2);
+    }
+    if (maxY - minY + 1 > kMagneticMaxWindow) {
+        minY = qMax(0, midY - kMagneticMaxWindow / 2);
+        maxY = qMin(size.height() - 1, midY + kMagneticMaxWindow / 2);
+    }
+    if (maxX < minX || maxY < minY) {
+        out.push_back(target);
+        return out;
+    }
+
+    const int W = maxX - minX + 1;
+    const int H = maxY - minY + 1;
+    auto idx = [&](int x, int y) { return (y - minY) * W + (x - minX); };
+
+    const int sx = qBound(minX, static_cast<int>(std::lround(start.x())), maxX);
+    const int sy = qBound(minY, static_cast<int>(std::lround(start.y())), maxY);
+    const int tx = qBound(minX, static_cast<int>(std::lround(target.x())), maxX);
+    const int ty = qBound(minY, static_cast<int>(std::lround(target.y())), maxY);
+    const int startIdx = idx(sx, sy);
+    const int targetIdx = idx(tx, ty);
+
+    constexpr float kInf = std::numeric_limits<float>::infinity();
+    std::vector<float> dist(static_cast<std::size_t>(W) * H, kInf);
+    std::vector<int> prev(static_cast<std::size_t>(W) * H, -1);
+    using QN = std::pair<float, int>; // (distance, node)
+    std::priority_queue<QN, std::vector<QN>, std::greater<QN>> pq;
+    dist[startIdx] = 0.0f;
+    pq.push({0.0f, startIdx});
+
+    static const int kDx[8] = { 1, -1, 0, 0, 1, 1, -1, -1 };
+    static const int kDy[8] = { 0, 0, 1, -1, 1, -1, 1, -1 };
+    static const float kDc[8] = { 1, 1, 1, 1, 1.41421356f, 1.41421356f, 1.41421356f, 1.41421356f };
+
+    while (!pq.empty()) {
+        const auto [d, u] = pq.top();
+        pq.pop();
+        if (d > dist[u])
+            continue;
+        if (u == targetIdx)
+            break;
+        const int ux = minX + u % W;
+        const int uy = minY + u / W;
+        for (int k = 0; k < 8; ++k) {
+            const int vx = ux + kDx[k];
+            const int vy = uy + kDy[k];
+            if (vx < minX || vx > maxX || vy < minY || vy > maxY)
+                continue;
+            const int v = idx(vx, vy);
+            // Prefer strong edges: entering a high-edge pixel is cheap.
+            const float cost = (255.0f - edges[v]) + 0.5f;
+            const float nd = d + cost * kDc[k];
+            if (nd < dist[v]) {
+                dist[v] = nd;
+                prev[v] = u;
+                pq.push({nd, v});
+            }
+        }
+    }
+
+    if (prev[targetIdx] == -1 && targetIdx != startIdx) {
+        out.push_back(target); // unreachable inside window: straight jump
+        return out;
+    }
+    std::vector<QPointF> rev;
+    for (int u = targetIdx; u != -1; u = prev[u]) {
+        rev.push_back(QPointF(minX + u % W, minY + u / W));
+        if (u == startIdx)
+            break;
+    }
+    std::reverse(rev.begin(), rev.end());
+    out.insert(out.end(), rev.begin() + 1, rev.end()); // skip duplicated start
+    return out;
+}
+
+void LassoTool::ensureEdgeMap(const ToolContext& ctx)
+{
+    if (!ctx.document)
+        return;
+    const quint64 rev = ctx.document->revision();
+    const QSize size(ctx.document->width(), ctx.document->height());
+    if (rev == m_edgeRevision && size == m_edgeSize && !m_edges.empty())
+        return;
+    m_edges.clear();
+    m_edgeRevision = rev;
+    m_edgeSize = size;
+    if (size.isEmpty())
+        return;
+    QImage flat(size, QImage::Format_ARGB32);
+    flat.fill(Qt::black);
+    {
+        QPainter p(&flat);
+        RenderOptions options;
+        options.drawCheckerboard = false;
+        renderDocument(*ctx.document, &p, QTransform(), options);
+    }
+    m_edges = computeEdgeMap(flat);
+}
+
+void LassoTool::appendMagneticTo(const QPointF& docPos, const ToolContext& ctx)
+{
+    if (m_edges.empty() || !ctx.document)
+        return;
+    const QSize size(ctx.document->width(), ctx.document->height());
+    const QPointF snapped = snapToEdge(m_edges, size, docPos, m_magneticRadius);
+    if (QLineF(m_lastSnapped, snapped).length() < kMagneticMinStepPx)
+        return;
+    const std::vector<QPointF> path = magneticPath(m_edges, size, m_lastSnapped, snapped, m_magneticRadius);
+    for (std::size_t i = 1; i < path.size(); ++i) // skip duplicated start
+        m_points << path[i];
+    m_lastSnapped = snapped;
+}
+
+// ===================== Event handling =====================
 
 void LassoTool::mousePress(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
@@ -26,10 +239,19 @@ void LassoTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
     m_currentDoc = docPos;
     m_hoverValid = true;
 
+    QPointF p = docPos;
+    if (m_magnetic) {
+        ensureEdgeMap(ctx);
+        if (!m_edges.empty())
+            p = snapToEdge(m_edges, QSize(ctx.document->width(), ctx.document->height()),
+                           docPos, m_magneticRadius);
+    }
+
     if (!m_polygonal) {
         // Freehand: drag accumulates vertices; release commits.
         m_points.clear();
-        m_points << docPos;
+        m_points << p;
+        m_lastSnapped = p;
         m_dragging = true;
         if (ctx.requestUpdate) ctx.requestUpdate();
         event->accept();
@@ -38,12 +260,20 @@ void LassoTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
 
     // Polygonal: click adds vertex; click near first closes.
     if (!m_points.isEmpty()
-        && (m_points.first() - docPos).manhattanLength() < kCloseRadiusPx) {
+        && (m_points.first() - p).manhattanLength() < kCloseRadiusPx) {
         commit(event ? event->modifiers() : Qt::NoModifier, ctx);
         event->accept();
         return;
     }
-    m_points << docPos;
+    // Magnetic polygonal: follow the edge between the last vertex and this click.
+    if (m_magnetic && !m_edges.empty() && !m_points.isEmpty()) {
+        const QSize size(ctx.document->width(), ctx.document->height());
+        const std::vector<QPointF> path = magneticPath(m_edges, size, m_lastSnapped, p, m_magneticRadius);
+        for (std::size_t i = 1; i < path.size(); ++i)
+            m_points << path[i];
+    }
+    m_points << p;
+    m_lastSnapped = p;
     if (ctx.requestUpdate) ctx.requestUpdate();
     event->accept();
 }
@@ -53,8 +283,24 @@ void LassoTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolC
     Q_UNUSED(event);
     m_currentDoc = docPos;
     m_hoverValid = true;
-    if (!m_polygonal && m_dragging)
+    m_previewPath.clear();
+    if (m_magnetic) {
+        ensureEdgeMap(ctx);
+        if (!m_edges.empty() && ctx.document) {
+            const QSize size(ctx.document->width(), ctx.document->height());
+            if (!m_polygonal && m_dragging) {
+                appendMagneticTo(docPos, ctx); // freehand drag follows edges
+            } else if (m_polygonal && !m_points.isEmpty()) {
+                // hover preview: path from last vertex to the snapped cursor
+                const QPointF snapped = snapToEdge(m_edges, size, docPos, m_magneticRadius);
+                const std::vector<QPointF> path = magneticPath(m_edges, size, m_lastSnapped, snapped, m_magneticRadius);
+                for (const QPointF& q : path)
+                    m_previewPath << q;
+            }
+        }
+    } else if (!m_polygonal && m_dragging) {
         m_points << docPos;
+    }
     if (ctx.requestUpdate) ctx.requestUpdate();
 }
 
@@ -66,6 +312,7 @@ void LassoTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const To
     if (!m_dragging)
         return;
     m_dragging = false;
+    m_previewPath.clear();
     commit(event ? event->modifiers() : Qt::NoModifier, ctx);
 }
 
@@ -93,9 +340,6 @@ void LassoTool::commit(Qt::KeyboardModifiers mods, const ToolContext& ctx)
     // Build closed polygon. Need at least 3 vertices + non-trivial area.
     QPolygonF polygon = m_points;
     if (polygon.size() < 3) { m_points.clear(); m_dragging=false; if (ctx.requestUpdate) ctx.requestUpdate(); return; }
-    if (!m_polygonal && polygon.size() > 2) {
-        // freehand accumulated; keep as-is
-    }
     // Close ring if not already.
     if (polygon.first() != polygon.last())
         polygon << polygon.first();
@@ -162,6 +406,7 @@ void LassoTool::commit(Qt::KeyboardModifiers mods, const ToolContext& ctx)
 
     m_points.clear();
     m_dragging = false;
+    m_previewPath.clear();
     if (ctx.requestStatusMessage) {
         ctx.requestStatusMessage(
             ctx.i18n ? ctx.i18n->t("editor", "canvas.status.marqueeDone")
@@ -173,6 +418,7 @@ void LassoTool::commit(Qt::KeyboardModifiers mods, const ToolContext& ctx)
 void LassoTool::cancel(const ToolContext& ctx)
 {
     m_points.clear();
+    m_previewPath.clear();
     m_dragging = false;
     if (ctx.requestUpdate) ctx.requestUpdate();
 }
@@ -189,6 +435,13 @@ void LassoTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
     QPolygonF devicePoly;
     for (const QPointF& p : m_points) devicePoly << toDevice.map(p);
     painter->drawPolyline(devicePoly);
+    // magnetic hover preview (polygonal): edge-following path to cursor
+    if (!m_previewPath.isEmpty()) {
+        QPolygonF devPreview;
+        for (const QPointF& p : m_previewPath) devPreview << toDevice.map(p);
+        painter->setPen(QPen(QColor(255, 220, 0, 220), 1.0, Qt::DashLine));
+        painter->drawPolyline(devPreview);
+    }
     if (m_hoverValid) {
         const QPointF hover = toDevice.map(m_currentDoc);
         if (!m_points.isEmpty()) painter->drawLine(devicePoly.last(), hover);  // rubber band

@@ -2590,6 +2590,19 @@ void MainWindow::connectActionSignals()
             0, 0, 50, 1, &ok);
         if (ok) m_canvas->setLassoFeather(f);
     });
+    connect(m_actions->lassoMagneticAction, &QAction::triggered, this, [this](bool checked) {
+        if (m_canvas) m_canvas->setLassoMagnetic(checked);
+    });
+    connect(m_actions->lassoMagneticRadiusAction, &QAction::triggered, this, [this] {
+        if (!m_canvas) return;
+        bool ok = false;
+        const int r = QInputDialog::getInt(
+            this,
+            m_i18n ? m_i18n->t("editor", "selection.lasso.magneticRadiusTitle") : QStringLiteral("Magnetic Lasso Radius"),
+            m_i18n ? m_i18n->t("editor", "selection.lasso.magneticRadiusPrompt") : QStringLiteral("Snap radius (px):"),
+            12, 2, 64, 1, &ok);
+        if (ok) m_canvas->setLassoMagneticRadius(r);
+    });
 
     // ---- Channel solo / opacity (View menu) ----
     connect(m_actions->channelsSoloAction, &QAction::triggered, this, [this] {

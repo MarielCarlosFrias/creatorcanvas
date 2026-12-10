@@ -125,6 +125,8 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     selectMenu->addSeparator();
     selectMenu->addAction(m_actions->lassoPolygonalAction);
     selectMenu->addAction(m_actions->lassoFeatherAction);
+    selectMenu->addAction(m_actions->lassoMagneticAction);
+    selectMenu->addAction(m_actions->lassoMagneticRadiusAction);
     selectMenu->addSeparator();
     // Marquee geometry constraints + numeric rect/ellipse
     selectMenu->addAction(m_actions->marqueeFixedRatioAction);

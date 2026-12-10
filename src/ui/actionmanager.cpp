@@ -430,6 +430,9 @@ void ActionManager::createActions(I18nService* i18n)
     lassoPolygonalAction = new QAction(this);
     lassoPolygonalAction->setCheckable(true);
     lassoFeatherAction = new QAction(this);
+    lassoMagneticAction = new QAction(this);
+    lassoMagneticAction->setCheckable(true);
+    lassoMagneticRadiusAction = new QAction(this);
     marqueeFixedRatioAction = new QAction(this);
     marqueeFixedSizeAction = new QAction(this);
     marqueeFixedClearAction = new QAction(this);
@@ -930,6 +933,8 @@ void ActionManager::retranslate(I18nService* i18n)
     editChannelAction->setText(i18n->t("common", "action.editChannel"));
     if (lassoPolygonalAction) lassoPolygonalAction->setText(i18n->t("common", "selection.lassoPolygonal"));
     if (lassoFeatherAction) lassoFeatherAction->setText(i18n->t("common", "selection.lassoFeather"));
+    if (lassoMagneticAction) lassoMagneticAction->setText(i18n->t("common", "selection.lassoMagnetic"));
+    if (lassoMagneticRadiusAction) lassoMagneticRadiusAction->setText(i18n->t("common", "selection.lassoMagneticRadius"));
     marqueeFixedRatioAction->setText(i18n->t("common", "selection.marqueeFixedRatio"));
     marqueeFixedSizeAction->setText(i18n->t("common", "selection.marqueeFixedSize"));
     marqueeFixedClearAction->setText(i18n->t("common", "selection.marqueeFixedClear"));
@@ -975,6 +980,8 @@ void ActionManager::retranslate(I18nService* i18n)
     setToolHint(toolSelectAction,     "tools.select",     QStringLiteral("V"));
     setToolHint(toolMarqueeAction,    "tools.marquee",    QStringLiteral("M"));
     setToolHint(toolLassoAction,      "tools.lasso",      QStringLiteral("Q"));
+    if (lassoMagneticAction) lassoMagneticAction->setIcon(ThemeIcons::toolWand());
+    if (lassoMagneticRadiusAction) lassoMagneticRadiusAction->setIcon(ThemeIcons::actionModifySelection());
     setToolHint(toolScissorsAction,   "tools.scissors",   QStringLiteral("X"));
     setToolHint(toolWandAction,       "tools.wand",       QStringLiteral("W"));
     setToolHint(toolCropAction,       "tools.crop",       QStringLiteral("C"));
@@ -1222,6 +1229,8 @@ void ActionManager::registerShortcutActions()
     add("tool.select", toolSelectAction); add("tool.marquee", toolMarqueeAction); add("tool.crop", toolCropAction);
     add("tool.lasso", toolLassoAction); add("select.lassoPolygonal", lassoPolygonalAction);
     add("select.lassoFeather", lassoFeatherAction);
+    add("select.lassoMagnetic", lassoMagneticAction);
+    add("select.lassoMagneticRadius", lassoMagneticRadiusAction);
     add("tool.scissors", toolScissorsAction); add("tool.wand", toolWandAction); add("tool.clone", toolCloneAction);
     add("tool.paint", toolPaintAction); add("tool.gradient", toolGradientAction); add("tool.flood", toolFloodAction);
     add("tool.eyedropper", toolEyedropperAction); add("tool.pen", toolPenAction);

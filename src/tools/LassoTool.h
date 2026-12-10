@@ -2,13 +2,16 @@
 
 #include "CanvasTool.h"
 #include <QPolygonF>
+#include <QSize>
+#include <vector>
 
 namespace cc {
 
 /// Lasso selection: Freehand (drag) + Polygonal (click vertices; click near
-/// first / Enter / double-click to close; Esc cancels). Renders an
-/// anti-aliased polygon into a Document-space pixel selection with optional
-/// feather. Shift=add, Alt=subtract, Shift+Alt=intersect.
+/// first / Enter / double-click to close; Esc cancels) + Magnetic (vertices
+/// snap to strong image edges via a Sobel edge map + windowed Dijkstra path).
+/// Renders an anti-aliased polygon into a Document-space pixel selection
+/// with optional feather. Shift=add, Alt=subtract, Shift+Alt=intersect.
 class LassoTool final : public ICanvasTool
 {
 public:
@@ -29,15 +32,44 @@ public:
     void setFeather(int feather) { m_feather = qBound(0, feather, 50); }
     int feather() const { return m_feather; }
 
+    void setMagnetic(bool magnetic) { m_magnetic = magnetic; }
+    bool isMagnetic() const { return m_magnetic; }
+    void setMagneticRadius(int radius) { m_magneticRadius = qBound(2, radius, 64); }
+    int magneticRadius() const { return m_magneticRadius; }
+
+    // ---- Magnetic helpers (static, unit-testable) ----
+    /// Sobel gradient magnitude of |rgb| normalized to 0..255 (borders get
+    /// high values, flat areas ~0). Returns w*h floats.
+    static std::vector<float> computeEdgeMap(const QImage& rgb);
+    /// Point of strongest edge within `radius` of |point| (pixel coords).
+    static QPointF snapToEdge(const std::vector<float>& edges, const QSize& size,
+                              const QPointF& point, int radius);
+    /// Cheapest path from |from| to the snapped |to| over the edge map,
+    /// computed with Dijkstra inside the bounding window expanded by
+    /// `radius` (window sides capped at 384 px). Follows strong edges.
+    static std::vector<QPointF> magneticPath(const std::vector<float>& edges, const QSize& size,
+                                             const QPointF& from, const QPointF& to, int radius);
+
 private:
     void commit(const Qt::KeyboardModifiers mods, const ToolContext& ctx);
+    void ensureEdgeMap(const ToolContext& ctx);
+    void appendMagneticTo(const QPointF& docPos, const ToolContext& ctx);
 
     bool m_polygonal = false;
+    bool m_magnetic = false;
     bool m_dragging = false;      // freehand dragging in progress
     int m_feather = 0;
+    int m_magneticRadius = 12;
     QPolygonF m_points;           // document-space vertices
+    QPolygonF m_previewPath;      // live magnetic path (polygonal hover)
     QPointF m_currentDoc;         // live pointer (overlay rubber band)
+    QPointF m_lastSnapped;        // last committed magnetic vertex
     bool m_hoverValid = false;
+
+    // cached edge map of the flattened document (invalidated by revision)
+    quint64 m_edgeRevision = 0;
+    QSize m_edgeSize;
+    std::vector<float> m_edges;
 };
 
 } // namespace cc

@@ -2207,6 +2207,16 @@ void CanvasView::setLassoFeather(int feather)
     if (m_lassoTool) m_lassoTool->setFeather(feather);
 }
 
+void CanvasView::setLassoMagnetic(bool magnetic)
+{
+    if (m_lassoTool) m_lassoTool->setMagnetic(magnetic);
+}
+
+void CanvasView::setLassoMagneticRadius(int radius)
+{
+    if (m_lassoTool) m_lassoTool->setMagneticRadius(radius);
+}
+
 
 void CanvasView::setGradientRadial(bool radial)
 {

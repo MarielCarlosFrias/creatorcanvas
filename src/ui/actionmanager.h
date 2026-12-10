@@ -198,6 +198,8 @@ public:
     QAction* toolLassoAction = nullptr;
     QAction* lassoPolygonalAction = nullptr;
     QAction* lassoFeatherAction = nullptr;
+    QAction* lassoMagneticAction = nullptr;
+    QAction* lassoMagneticRadiusAction = nullptr;
     QAction* toolGradientAction = nullptr;
 
     QList<QAction*> filterActions;

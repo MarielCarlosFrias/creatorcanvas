@@ -382,6 +382,8 @@
   "selection.marqueeFixedClear": "Limpar Geometria Fixa",
   "selection.marqueeNumeric": "Marca Numérica…",
   "selection.lassoPolygonal": "Laço Poligonal",
+  "selection.lassoMagnetic": "Laço Magnético",
+  "selection.lassoMagneticRadius": "Raio do Laço Magnético…",
   "selection.lassoFeather": "Suavização do Laço…",
   "action.createClippingMask": "Criar Máscara de Recorte",
   "action.releaseClippingMask": "Liberar Máscara de Recorte",

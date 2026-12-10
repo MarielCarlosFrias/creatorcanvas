@@ -382,6 +382,8 @@
   "selection.marqueeFixedClear": "Rensa fast geometri",
   "selection.marqueeNumeric": "Numerisk markering…",
   "selection.lassoPolygonal": "Polygonal lasso",
+  "selection.lassoMagnetic": "Magnetiskt lasso",
+  "selection.lassoMagneticRadius": "Magnetiskt lassoradius…",
   "selection.lassoFeather": "Mjuka lasso…",
   "action.createClippingMask": "Skapa urklippsmask",
   "action.releaseClippingMask": "Ta bort urklippsmask",

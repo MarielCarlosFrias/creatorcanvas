@@ -1151,6 +1151,80 @@ private slots:
         QVERIFY(foundPartial); // feather gera pixels parciais na borda
     }
 
+    void lassoMagneticEdgeSnapAndPath()
+    {
+        // Imagem sintética: quadrado branco (20,20)-(39,39) sobre fundo preto.
+        QImage img(60, 60, QImage::Format_ARGB32);
+        img.fill(Qt::black);
+        {
+            QPainter p(&img);
+            p.fillRect(20, 20, 20, 20, Qt::white);
+        }
+
+        const std::vector<float> edges = LassoTool::computeEdgeMap(img);
+        QCOMPARE(edges.size(), static_cast<std::size_t>(60 * 60));
+        auto at = [&](int x, int y) { return edges[static_cast<std::size_t>(y) * 60 + x]; };
+        QVERIFY(at(20, 30) > 100);   // borda esquerda do quadrado: gradiente forte (cantos normalizam o máx.)
+        QVERIFY(at(30, 30) < 20);    // interior: plano
+        QVERIFY(at(5, 5) < 20);      // fundo: plano
+
+        // snapToEdge: de (17,30) com raio 6 cai na borda x≈20
+        const QPointF s = LassoTool::snapToEdge(edges, img.size(), QPointF(17, 30), 6);
+        QVERIFY(qAbs(s.x() - 20.0) <= 2.0);
+        QVERIFY(qAbs(s.y() - 30.0) <= 3.0);
+        // snap em área plana devolve o próprio ponto
+        const QPointF flat = LassoTool::snapToEdge(edges, img.size(), QPointF(5, 5), 3);
+        QCOMPARE(flat, QPointF(5, 5));
+
+        // magneticPath ao longo da borda superior: fica perto de y=20
+        const auto path = LassoTool::magneticPath(edges, img.size(), QPointF(20, 20), QPointF(39, 20), 8);
+        QVERIFY(path.size() >= 2);
+        for (const QPointF& pt : path)
+            QVERIFY2(qAbs(pt.y() - 20.0) <= 4.0, qPrintable(QStringLiteral("y=%1").arg(pt.y())));
+
+        // Teste de ponta a ponta: documento com a mesma imagem 1:1 e arraste
+        // magnético ao redor do quadrado -> seleção cobre o interior.
+        Document doc(60, 60);
+        QImage bmp(60, 60, QImage::Format_ARGB32);
+        bmp.fill(Qt::black);
+        {
+            QPainter bp(&bmp);
+            bp.fillRect(20, 20, 20, 20, Qt::white);
+        }
+        QVERIFY(doc.addLayer(makeImageLayer(doc, 60, 60, bmp)));
+        CommandStack history;
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.history = &history;
+        ctx.requestUpdate = [] {};
+        ctx.requestStatusMessage = [](const QString&) {};
+
+        LassoTool tool;
+        tool.setMagnetic(true);
+        QVERIFY(tool.isMagnetic());
+        tool.setMagneticRadius(8);
+        QCOMPARE(tool.magneticRadius(), 8);
+        tool.setMagneticRadius(500);      // clamp em 64
+        QCOMPARE(tool.magneticRadius(), 64);
+        tool.setMagneticRadius(8);
+
+        const QPointF ring[] = { QPointF(18, 18), QPointF(41, 18), QPointF(41, 41), QPointF(18, 41) };
+        auto press = makeMouse(QEvent::MouseButtonPress, ring[0]);
+        tool.mousePress(&press, ring[0], ctx);
+        for (int i = 1; i < 4; ++i) {
+            auto mv = makeMouse(QEvent::MouseMove, ring[i]);
+            tool.mouseMove(&mv, ring[i], ctx);
+        }
+        auto rel = makeMouse(QEvent::MouseButtonRelease, ring[0]);
+        tool.mouseRelease(&rel, ring[0], ctx);
+
+        const QImage sel = doc.pixelSelection();
+        QVERIFY(!sel.isNull());
+        QCOMPARE(doc.pixelSelectionSpace(), SelectionSpace::Document);
+        QVERIFY(sel.constScanLine(30)[30] > 200);  // interior do quadrado selecionado
+        QVERIFY(sel.constScanLine(10)[10] == 0);    // fora não selecionado
+    }
+
 };
 
 QTEST_MAIN(TestToolsExtras)

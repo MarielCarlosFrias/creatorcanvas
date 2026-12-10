@@ -487,6 +487,8 @@
     "saved": "Seleção \"%1\" salva.",
     "loadMenu": "&Carregar Seleção",
     "loadEmpty": "(nenhuma seleção salva)",
+    "lasso.magneticRadiusTitle": "Raio do Laço Magnético",
+    "lasso.magneticRadiusPrompt": "Raio de encaixe (px):",
     "marquee.feather": "Suavização",
     "marquee.featherPx": "Suavização (px):",
     "marquee.fixedRatioTitle": "Proporção Fixa",
