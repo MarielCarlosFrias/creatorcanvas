@@ -29,6 +29,7 @@ public:
 signals:
     void channelSelected(cc::ChannelView view);
     void savedSelectionRequested(const QUuid& id);
+    void channelVisibilityToggled(cc::ChannelView channel, bool visible);
 
 public slots:
     void retranslateUi();
@@ -36,10 +37,12 @@ public slots:
 private:
     void rebuild();
     void onItemActivated(QListWidgetItem* item);
+    void onItemChanged(QListWidgetItem* item);
 
     I18nService* m_i18n = nullptr;
     Document* m_document = nullptr;
     QListWidget* m_list = nullptr;
+    int m_channelVisibility = 15; // mirror of CanvasView::m_channelVisibility
 };
 
 } // namespace cc

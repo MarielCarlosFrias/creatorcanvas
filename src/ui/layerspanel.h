@@ -73,6 +73,7 @@ private:
     int docIndexFromRow(int row) const;
     LayerId layerIdFromRow(int row) const;
     QPixmap renderLayerThumbnail(const Layer& layer, int size = 32) const;
+    QPixmap renderMaskThumbnail(const Layer& layer, int size = 32) const;
     QMenu* createAdjustmentMenu(QWidget* parent);
 
     QPointer<Document> m_document;

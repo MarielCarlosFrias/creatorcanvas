@@ -1464,6 +1464,10 @@ void MainWindow::buildLayersDock()
                     view == ChannelView::Mask && m_canvas->paintIntoMask());
         }
     });
+    connect(m_channelsPanel, &ChannelsPanel::channelVisibilityToggled, this,
+            [this](ChannelView channel, bool visible) {
+        if (m_canvas) m_canvas->setChannelVisible(channel, visible);
+    });
     connect(m_channelsPanel, &ChannelsPanel::savedSelectionRequested, this,
             [this](const QUuid& id) {
         if (!m_document) return;

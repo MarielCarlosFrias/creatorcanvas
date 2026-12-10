@@ -29,6 +29,7 @@ ChannelsPanel::ChannelsPanel(I18nService* i18n, QWidget* parent)
     m_list->setSelectionMode(QAbstractItemView::SingleSelection);
     layout->addWidget(m_list);
     connect(m_list, &QListWidget::itemClicked, this, &ChannelsPanel::onItemActivated);
+    connect(m_list, &QListWidget::itemChanged, this, &ChannelsPanel::onItemChanged);
     if (m_i18n)
         connect(m_i18n, &I18nService::languageChanged, this, &ChannelsPanel::retranslateUi);
     rebuild();
@@ -65,18 +66,33 @@ void ChannelsPanel::rebuild()
     m_list->blockSignals(true);
     m_list->clear();
 
-    auto addChannel = [this](const QString& label, ChannelView view) {
+    auto addChannel = [this](const QString& label, ChannelView view, bool checkable=false) {
         auto* item = new QListWidgetItem(label, m_list);
         item->setData(kRoleChannel, static_cast<int>(view));
         item->setData(kRoleSavedSelection, false);
+        if (checkable) {
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            const int which = static_cast<int>(view);
+            int bit = 0;
+            switch (view) {
+            case ChannelView::Red: bit=1; break;
+            case ChannelView::Green: bit=2; break;
+            case ChannelView::Blue: bit=4; break;
+            case ChannelView::Alpha: bit=8; break;
+            default: break;
+            }
+            item->setCheckState((m_channelVisibility & bit) ? Qt::Checked : Qt::Unchecked);
+            Q_UNUSED(which);
+        }
         return item;
     };
     addChannel(t(m_i18n, QStringLiteral("channels.composite"), QStringLiteral("Composite")), ChannelView::Composite);
-    addChannel(t(m_i18n, QStringLiteral("channels.red"), QStringLiteral("Red")), ChannelView::Red);
-    addChannel(t(m_i18n, QStringLiteral("channels.green"), QStringLiteral("Green")), ChannelView::Green);
-    addChannel(t(m_i18n, QStringLiteral("channels.blue"), QStringLiteral("Blue")), ChannelView::Blue);
-    addChannel(t(m_i18n, QStringLiteral("channels.alpha"), QStringLiteral("Alpha")), ChannelView::Alpha);
+    addChannel(t(m_i18n, QStringLiteral("channels.red"), QStringLiteral("Red")), ChannelView::Red, true);
+    addChannel(t(m_i18n, QStringLiteral("channels.green"), QStringLiteral("Green")), ChannelView::Green, true);
+    addChannel(t(m_i18n, QStringLiteral("channels.blue"), QStringLiteral("Blue")), ChannelView::Blue, true);
+    addChannel(t(m_i18n, QStringLiteral("channels.alpha"), QStringLiteral("Alpha")), ChannelView::Alpha, true);
     addChannel(t(m_i18n, QStringLiteral("channels.mask"), QStringLiteral("Mask")), ChannelView::Mask);
+    addChannel(t(m_i18n, QStringLiteral("channels.rubylith"), QStringLiteral("Rubylith")), ChannelView::Rubylith);
 
     if (m_document && !m_document->savedSelections().empty()) {
         // saved selections (channels-style saved masks)
@@ -87,6 +103,27 @@ void ChannelsPanel::rebuild()
         }
     }
     m_list->blockSignals(false);
+}
+
+void ChannelsPanel::onItemChanged(QListWidgetItem* item)
+{
+    if (!item) return;
+    if (item->data(kRoleSavedSelection).toBool()) return;
+    if (!(item->flags() & Qt::ItemIsUserCheckable)) return;
+    const ChannelView view = static_cast<ChannelView>(item->data(kRoleChannel).toInt());
+    const bool checked = item->checkState() == Qt::Checked;
+    int bit = 0;
+    switch (view) {
+    case ChannelView::Red: bit=1; break;
+    case ChannelView::Green: bit=2; break;
+    case ChannelView::Blue: bit=4; break;
+    case ChannelView::Alpha: bit=8; break;
+    default: break;
+    }
+    if (bit != 0) {
+        if (checked) m_channelVisibility |= bit; else m_channelVisibility &= ~bit;
+    }
+    emit channelVisibilityToggled(view, checked);
 }
 
 void ChannelsPanel::onItemActivated(QListWidgetItem* item)

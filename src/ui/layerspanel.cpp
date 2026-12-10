@@ -858,6 +858,58 @@ void LayersPanel::buildUi()
     updateControlsForSelection();
 }
 
+QPixmap LayersPanel::renderMaskThumbnail(const Layer& layer, int size) const
+{
+    QPixmap pixmap(size, size);
+    pixmap.fill(Qt::white);
+    QPainter p(&pixmap);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+    // checkerboard so black/white mask regions read clearly
+    const int checkSize = 4;
+    p.setPen(Qt::NoPen);
+    for (int y = 0; y < size; y += checkSize) {
+        for (int x = 0; x < size; x += checkSize) {
+            if (((x / checkSize) + (y / checkSize)) % 2 == 0)
+                p.fillRect(x, y, checkSize, checkSize, QColor(225, 229, 235));
+        }
+    }
+
+    bool maskDisabled = false;
+    if (layer.type() == LayerType::Image) {
+        const auto* img = static_cast<const ImageLayer*>(&layer);
+        maskDisabled = !img->maskEnabled;
+        if (!img->alphaMask.isNull()) {
+            // convert mask intensity (Alpha8 value) to opaque grayscale
+            const QImage mask = img->alphaMask.convertToFormat(QImage::Format_Alpha8);
+            QImage disp(mask.size(), QImage::Format_ARGB32);
+            disp.fill(Qt::white);
+            for (int y = 0; y < mask.height(); ++y) {
+                QRgb* dstLine = reinterpret_cast<QRgb*>(disp.scanLine(y));
+                const uchar* srcLine = mask.constScanLine(y);
+                for (int x = 0; x < mask.width(); ++x) {
+                    const int v = srcLine[x];
+                    dstLine[x] = qRgba(v, v, v, 255);
+                }
+            }
+            p.drawImage(QRectF(0, 0, size, size), disp,
+                        QRectF(0, 0, mask.width(), mask.height()));
+        }
+    }
+    p.end();
+
+    if (maskDisabled) {
+        QPainter pp(&pixmap);
+        pp.setRenderHint(QPainter::Antialiasing, true);
+        pp.fillRect(QRectF(0, 0, size, size), QColor(0, 0, 0, 90)); // dim
+        pp.setPen(QPen(QColor(239, 68, 68), 2.0));
+        pp.drawLine(QPointF(3, size - 3), QPointF(size - 3, 3));       // slash
+        pp.end();
+    }
+    return pixmap;
+}
+
 QPixmap LayersPanel::renderLayerThumbnail(const Layer& layer, int size) const
 {
     QPixmap pixmap(size, size);
@@ -1216,12 +1268,20 @@ void LayersPanel::rebuild()
             QLabel* maskBadge = nullptr;
             if (layer->type() == LayerType::Image
                 && !static_cast<const ImageLayer*>(layer)->alphaMask.isNull()) {
-                maskBadge = new QLabel(QStringLiteral("MASK"), rowWidget);
+                const auto* maskImgLayer = static_cast<const ImageLayer*>(layer);
+                maskBadge = new QLabel(rowWidget);
+                maskBadge->setObjectName(QStringLiteral("maskThumbnail"));
                 maskBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
-                maskBadge->setToolTip(QStringLiteral("This layer has an applied alpha mask"));
+                maskBadge->setPixmap(renderMaskThumbnail(*layer, 32));
+                maskBadge->setFixedSize(32, 32);
+                maskBadge->setToolTip(maskImgLayer->maskEnabled
+                    ? (m_i18n ? m_i18n->t("common", "panel.maskThumbnail")
+                              : QStringLiteral("Layer mask (enabled); click disable-mask to toggle"))
+                    : (m_i18n ? m_i18n->t("common", "panel.maskThumbnailDisabled")
+                              : QStringLiteral("Layer mask (DISABLED); click disable-mask to toggle")));
                 maskBadge->setStyleSheet(darkUi
-                    ? QStringLiteral("color: #7dd3fc; font-size: 9px; font-weight: 700; background: transparent;")
-                    : QStringLiteral("color: #0369a1; font-size: 9px; font-weight: 700; background: transparent;"));
+                    ? QStringLiteral("border: 1px solid #333a46; border-radius: 4px;")
+                    : QStringLiteral("border: 1px solid #cbd5e1; border-radius: 4px;"));
             }
 
             const bool isCurrentlyLocked = layer->locked || layer->locks.all;

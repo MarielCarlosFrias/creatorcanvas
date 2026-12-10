@@ -81,6 +81,11 @@ public:
     /// renders selected layer mask.
     void setChannelView(ChannelView view);
     ChannelView channelView() const { return m_channelView; }
+
+    /// Per-channel visibility (Channels panel checkboxes): show/hide
+    /// individual Red/Green/Blue/Alpha output channels in Composite view.
+    void setChannelVisible(ChannelView channel, bool visible);
+    bool isChannelVisible(ChannelView channel) const;
     LayerId selectedLayerId() const { return m_selectedId; }
     QList<LayerId> selectedLayers() const;
     void setMultiSelection(const QList<LayerId>& ids);
@@ -294,6 +299,7 @@ private:
     bool m_paintIntoMask = false; // Paint-into-mask mode (brush edits alphaMask)
     PaintChannel m_paintChannel = PaintChannel::None; // paint one color channel
     ChannelView m_channelView = ChannelView::Composite; // channel rendering
+    int m_channelVisibility = 15; // bitmask R=1 G=2 B=4 A=8; all on
     LayerId m_previewLayerId;
     QImage m_previewImage;
     int m_gridSpacing = 50;

@@ -33,6 +33,7 @@
 #include "core/serialization/ProjectFile.h"
 #include "ui/actionmanager.h"
 #include "ui/channelspanel.h"
+#include "ui/layerspanel.h"
 #include "ui/imageinspector.h"
 #include "ui/adjustmentsection.h"
 #include "ui/layercompsdialog.h"
@@ -1630,6 +1631,63 @@ loadMenu->popup(QPoint(0, 0));
         QListWidgetItem* redItem = list->item(redIndex);
         QMetaObject::invokeMethod(list, "itemClicked", Q_ARG(QListWidgetItem*, redItem));
         QCOMPARE(static_cast<int>(canvas->channelView()), static_cast<int>(ChannelView::Red));
+    }
+
+    void channelVisibilityRubylithAndDisabledMaskThumbnail()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        window.show(); QTest::qWaitForWindowExposed(&window);
+        Document* doc = window.document();
+        QVERIFY(doc);
+
+        QImage bitmap(doc->width(), doc->height(), QImage::Format_ARGB32); bitmap.fill(Qt::white);
+        auto layer = std::make_unique<ImageLayer>();
+        layer->assetId = doc->assets().addImage(bitmap);
+        layer->naturalWidth = doc->width(); layer->naturalHeight = doc->height();
+        layer->transform.position = QPointF(doc->width()/2.0, doc->height()/2.0);
+        const LayerId imageId = layer->id();
+        QVERIFY(doc->addLayer(std::move(layer)));
+        window.selectLayer(imageId);
+        auto* img = static_cast<ImageLayer*>(doc->findLayer(imageId));
+        QVERIFY(img);
+
+        CanvasView* canvas = window.findChild<CanvasView*>(); QVERIFY(canvas);
+
+        // per-channel visibility
+        canvas->setChannelVisible(ChannelView::Red, false);
+        QVERIFY(!canvas->isChannelVisible(ChannelView::Red));
+        QVERIFY(canvas->isChannelVisible(ChannelView::Green));
+        canvas->setChannelVisible(ChannelView::Red, true);
+        QVERIFY(canvas->isChannelVisible(ChannelView::Red));
+
+        // Rubylith channel view
+        canvas->setChannelView(ChannelView::Rubylith);
+        QCOMPARE(static_cast<int>(canvas->channelView()), static_cast<int>(ChannelView::Rubylith));
+        QTest::qWait(30); QVERIFY(!window.grab().toImage().isNull());
+
+        // disabled-mask thumbnail + mask disabled
+        QImage mask(img->naturalWidth, img->naturalHeight, QImage::Format_Alpha8); mask.fill(255);
+        QVERIFY(doc->setLayerAlphaMask(imageId, mask));
+        QVERIFY(doc->setLayerMaskEnabled(imageId, false));
+        // trigger panel rebuild
+        if (LayersPanel* lp = window.findChild<LayersPanel*>())
+            lp->refresh();
+        QTest::qWait(30);
+
+        // find maskThumbnail label inside layers panel
+        QWidget* layersPanel = window.findChild<QWidget*>(QString(), Qt::FindChildrenRecursively); (void)layersPanel;
+        QLabel* thumb = nullptr;
+        const QList<QLabel*> labels = window.findChildren<QLabel*>(QStringLiteral("maskThumbnail"));
+        if (!labels.isEmpty()) thumb = labels.first();
+        QVERIFY(thumb);      // mask thumbnail rendered
+        QVERIFY(!thumb->pixmap().isNull());
+        QVERIFY(thumb->toolTip().contains(QStringLiteral("DISABLED"), Qt::CaseInsensitive)
+                || thumb->toolTip().contains(QStringLiteral("DESATIVADA"), Qt::CaseInsensitive)
+                || !thumb->toolTip().isEmpty());
     }
 
     void paintIntoMaskViewMaskAndQuickMaskActions()

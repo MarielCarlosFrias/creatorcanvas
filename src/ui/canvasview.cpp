@@ -255,6 +255,34 @@ void CanvasView::setChannelView(ChannelView view)
     update();
 }
 
+int channelVisibilityBit(ChannelView channel)
+{
+    switch (channel) {
+    case ChannelView::Red:   return 1;
+    case ChannelView::Green: return 2;
+    case ChannelView::Blue:  return 4;
+    case ChannelView::Alpha: return 8;
+    default: return 0;
+    }
+}
+
+void CanvasView::setChannelVisible(ChannelView channel, bool visible)
+{
+    const int bit = channelVisibilityBit(channel);
+    if (bit == 0) return;
+    const int updated = visible ? (m_channelVisibility | bit) : (m_channelVisibility & ~bit);
+    if (m_channelVisibility == updated) return;
+    m_channelVisibility = updated;
+    update();
+}
+
+bool CanvasView::isChannelVisible(ChannelView channel) const
+{
+    const int bit = channelVisibilityBit(channel);
+    if (bit == 0) return true;
+    return (m_channelVisibility & bit) != 0;
+}
+
 void CanvasView::setSelectedLayer(const LayerId& id)
 {
     selectLayer(id);
@@ -734,6 +762,47 @@ void CanvasView::paintEvent(QPaintEvent*)
     // View Mask: render ONLY the selected layer's mask channel (fully-visible
     // white when no mask), not the composited document.
     bool renderedMaskView = false;
+    if (m_channelView == ChannelView::Rubylith && !m_selectedId.isNull()) {
+        // Rubylith / quick-mask style overlay: render document + transparent
+        // red where the selected layer mask CONCEALS (mask value v -> overlay
+        // alpha 255-v; black mask=fully concealed=full red; white=no red).
+        Layer* rubyLayer = m_document->findLayer(m_selectedId);
+        renderDocument(*m_document, &painter, docToDevice(), options);
+        if (rubyLayer && rubyLayer->type() == LayerType::Image) {
+            auto* rubyImg = static_cast<ImageLayer*>(rubyLayer);
+            QSize maskSize(qMax(1, rubyImg->naturalWidth), qMax(1, rubyImg->naturalHeight));
+            const QImage pixels = m_document->assets().decodedImage(rubyImg->assetId);
+            if (!pixels.isNull() && pixels.size().isValid())
+                maskSize = pixels.size();
+            QImage overlay(maskSize, QImage::Format_ARGB32);
+            overlay.fill(Qt::transparent);
+            if (!rubyImg->alphaMask.isNull()) {
+                const QImage mask = rubyImg->alphaMask.convertToFormat(QImage::Format_Alpha8);
+                if (mask.size() == maskSize) {
+                    for (int y = 0; y < mask.height(); ++y) {
+                        QRgb* dstLine = reinterpret_cast<QRgb*>(overlay.scanLine(y));
+                        const uchar* srcLine = mask.constScanLine(y);
+                        for (int x = 0; x < mask.width(); ++x) {
+                            const int hide = 255 - srcLine[x];
+                            dstLine[x] = qRgba(255, 0, 0, hide);
+                        }
+                    }
+                } else {
+                    overlay.fill(qRgba(255, 0, 0, 255)); // no matching mask = conceal-all overlay? no; full-visible
+                    overlay.fill(Qt::transparent);      // no matching mask -> no restriction
+                }
+            }
+            // no mask at all => overlay transparent (full-visible)
+            painter.save();
+            painter.resetTransform();
+            const QTransform layerToDoc = layerToDocumentMatrix(*m_document, *rubyImg);
+            painter.setTransform(docToDevice() * layerToDoc);
+            painter.drawImage(QRectF(QPointF(0, 0), QSizeF(maskSize)), overlay,
+                              QRectF(QPointF(0, 0), QSizeF(maskSize)));
+            painter.restore();
+        }
+        renderedMaskView = true;
+    }
     if (m_channelView == ChannelView::Mask && !m_selectedId.isNull()) {
         Layer* maskLayer = m_document->findLayer(m_selectedId);
         if (maskLayer && maskLayer->type() == LayerType::Image) {
@@ -772,7 +841,38 @@ void CanvasView::paintEvent(QPaintEvent*)
     if (!renderedMaskView) {
         const ChannelView channel = m_channelView;
         if (channel == ChannelView::Composite) {
-            renderDocument(*m_document, &painter, docToDevice(), options);
+            if (m_channelVisibility == 15) {
+                renderDocument(*m_document, &painter, docToDevice(), options);
+            } else {
+                // Per-channel visibility: render + mask output channels.
+                const QSize outSize = size();
+                QImage offscreen(outSize, QImage::Format_ARGB32);
+                offscreen.fill(Qt::transparent);
+                RenderOptions filterOptions = options;
+                filterOptions.drawCheckerboard = false;
+                {
+                    QPainter off(&offscreen);
+                    renderDocument(*m_document, &off, docToDevice(), filterOptions);
+                }
+                const bool keepR = (m_channelVisibility & 1) != 0;
+                const bool keepG = (m_channelVisibility & 2) != 0;
+                const bool keepB = (m_channelVisibility & 4) != 0;
+                const bool keepA = (m_channelVisibility & 8) != 0;
+                for (int y = 0; y < offscreen.height(); ++y) {
+                    QRgb* line = reinterpret_cast<QRgb*>(offscreen.scanLine(y));
+                    for (int x = 0; x < offscreen.width(); ++x) {
+                        const QRgb px = line[x];
+                        line[x] = qRgba(keepR ? qRed(px) : 0,
+                                        keepG ? qGreen(px) : 0,
+                                        keepB ? qBlue(px) : 0,
+                                        keepA ? qAlpha(px) : 255);
+                    }
+                }
+                painter.save();
+                painter.resetTransform();
+                painter.drawImage(0, 0, offscreen);
+                painter.restore();
+            }
         } else {
             // Render composited document to an offscreen canvas (no checker
             // underneath), then render the requested channel as opaque gray.
