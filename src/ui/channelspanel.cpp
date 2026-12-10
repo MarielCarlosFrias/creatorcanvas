@@ -58,6 +58,12 @@ void ChannelsPanel::setCurrentChannel(ChannelView view)
     }
 }
 
+void ChannelsPanel::setChannelVisibilityMask(int mask)
+{
+    m_channelVisibility = mask & 15;
+    rebuild();
+}
+
 void ChannelsPanel::retranslateUi() { rebuild(); }
 
 void ChannelsPanel::rebuild()

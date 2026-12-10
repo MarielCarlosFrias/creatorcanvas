@@ -91,6 +91,8 @@
   "startup": {
     "placeholderBody": "Application skeleton (Milestone M0).\nThe editing workspace arrives in the next milestones."
   },
+  "action.channelsSolo": "Solo Current Channel",
+  "action.channelsChannelOpacity": "Channel Opacity…",
   "panel.channels": "Channels",
   "channels.composite": "Composite",
   "channels.red": "Red",

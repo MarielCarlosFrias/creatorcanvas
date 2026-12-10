@@ -838,6 +838,11 @@
     "disabled": "indisponível",
     "group.other": "Outras"
   },
+  "channels": {
+    "soloNeedsChannel": "Selecione primeiro um canal Vermelho/Verde/Azul/Alfa.",
+    "opacityTitle": "Opacidade do Canal",
+    "opacityPrompt": "Opacidade (%):"
+  },
   "hints": {
     "tool.select": "Mover - arraste as camadas. Shift adiciona à seleção.",
     "tool.lasso": "Laço - arraste à mão livre ou clique em pontos (poligonal). Enter fecha, Esc cancela. Shift soma, Alt subtrai.",

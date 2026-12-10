@@ -236,6 +236,9 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     viewMenu->addSeparator();
     viewMenu->addAction(m_actions->quickMaskAction);
     viewMenu->addSeparator();
+    viewMenu->addAction(m_actions->channelsSoloAction);
+    viewMenu->addAction(m_actions->channelsOpacityAction);
+    viewMenu->addSeparator();
     viewMenu->addAction(m_actions->toggleGridAction);
     viewMenu->addAction(m_actions->toggleSnapAction);
     viewMenu->addAction(m_actions->toggleRulersAction);

@@ -86,6 +86,14 @@ public:
     /// individual Red/Green/Blue/Alpha output channels in Composite view.
     void setChannelVisible(ChannelView channel, bool visible);
     bool isChannelVisible(ChannelView channel) const;
+
+    /// Opacity (0-100%) applied to the channel-view render (single channel or
+    /// composite with per-channel visibility filter). 100 = full.
+    void setChannelOpacity(int percent);
+    int channelOpacity() const { return m_channelOpacity; }
+
+    int channelVisibilityMask() const { return m_channelVisibility; }
+    void setChannelVisibilityMask(int mask);
     LayerId selectedLayerId() const { return m_selectedId; }
     QList<LayerId> selectedLayers() const;
     void setMultiSelection(const QList<LayerId>& ids);
@@ -305,6 +313,7 @@ private:
     PaintChannel m_paintChannel = PaintChannel::None; // paint one color channel
     ChannelView m_channelView = ChannelView::Composite; // channel rendering
     int m_channelVisibility = 15; // bitmask R=1 G=2 B=4 A=8; all on
+    int m_channelOpacity = 100;   // channel-view opacity percent
     LayerId m_previewLayerId;
     QImage m_previewImage;
     int m_gridSpacing = 50;

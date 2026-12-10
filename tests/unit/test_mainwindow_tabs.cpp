@@ -1690,6 +1690,58 @@ loadMenu->popup(QPoint(0, 0));
                 || !thumb->toolTip().isEmpty());
     }
 
+    void channelSoloAndOpacityActions()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        window.show(); QTest::qWaitForWindowExposed(&window);
+
+        ActionManager* actions = window.actions(); QVERIFY(actions);
+        QAction* solo = actions->shortcutAction(QStringLiteral("channels.solo"));
+        QAction* opacity = actions->shortcutAction(QStringLiteral("channels.channelOpacity"));
+        QVERIFY(solo); QVERIFY(opacity);
+
+        CanvasView* canvas = window.findChild<CanvasView*>(); QVERIFY(canvas);
+        ChannelsPanel* panel = window.findChild<ChannelsPanel*>(); QVERIFY(panel);
+
+        QCOMPARE(canvas->channelVisibilityMask(), 15);
+        QCOMPARE(canvas->channelOpacity(), 100);
+
+        // solo on Composite = no-op (needs an R/G/B/A channel)
+        canvas->setChannelView(ChannelView::Composite);
+        solo->trigger();
+        QCOMPARE(canvas->channelVisibilityMask(), 15);
+
+        canvas->setChannelView(ChannelView::Red);
+        solo->trigger();
+        QCOMPARE(canvas->channelVisibilityMask(), 1);    // only Red visible
+        QCOMPARE(panel->channelVisibilityMask(), 1);     // panel mirror synced
+        QVERIFY(canvas->isChannelVisible(ChannelView::Red));
+        QVERIFY(!canvas->isChannelVisible(ChannelView::Green));
+        QVERIFY(!canvas->isChannelVisible(ChannelView::Blue));
+        QVERIFY(!canvas->isChannelVisible(ChannelView::Alpha));
+
+        solo->trigger();                                  // toggle restores all
+        QCOMPARE(canvas->channelVisibilityMask(), 15);
+        QCOMPARE(panel->channelVisibilityMask(), 15);
+
+        // opacity clamps to 0..100
+        canvas->setChannelOpacity(40);  QCOMPARE(canvas->channelOpacity(), 40);
+        canvas->setChannelOpacity(250); QCOMPARE(canvas->channelOpacity(), 100);
+        canvas->setChannelOpacity(-5);  QCOMPARE(canvas->channelOpacity(), 0);
+        canvas->setChannelOpacity(100); QCOMPARE(canvas->channelOpacity(), 100);
+
+        canvas->setChannelVisibilityMask(5);             // R+B
+        QCOMPARE(canvas->channelVisibilityMask(), 5);
+        QVERIFY(canvas->isChannelVisible(ChannelView::Red));
+        QVERIFY(!canvas->isChannelVisible(ChannelView::Green));
+        QVERIFY(canvas->isChannelVisible(ChannelView::Blue));
+        canvas->setChannelVisibilityMask(15);
+    }
+
     void paintIntoMaskViewMaskAndQuickMaskActions()
     {
         QTemporaryDir tmpDir;

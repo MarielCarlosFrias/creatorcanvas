@@ -25,6 +25,8 @@ public:
     void setDocument(Document* document);
     void refresh();
     void setCurrentChannel(ChannelView view);
+    void setChannelVisibilityMask(int mask);
+    int channelVisibilityMask() const { return m_channelVisibility; }
 
 signals:
     void channelSelected(cc::ChannelView view);

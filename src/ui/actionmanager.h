@@ -243,6 +243,8 @@ public:
     QAction* toggleRightPanelAction = nullptr;
     QAction* toggleLayersDockAction = nullptr;
     QAction* toggleChannelsDockAction = nullptr;
+    QAction* channelsSoloAction = nullptr;
+    QAction* channelsOpacityAction = nullptr;
     QAction* toggleTextDockAction = nullptr;
     QAction* toggleShapeDockAction = nullptr;
     QAction* toggleImageDockAction = nullptr;

@@ -285,6 +285,22 @@ bool CanvasView::isChannelVisible(ChannelView channel) const
     return (m_channelVisibility & bit) != 0;
 }
 
+void CanvasView::setChannelOpacity(int percent)
+{
+    const int clamped = qBound(0, percent, 100);
+    if (m_channelOpacity == clamped) return;
+    m_channelOpacity = clamped;
+    update();
+}
+
+void CanvasView::setChannelVisibilityMask(int mask)
+{
+    const int clamped = mask & 15;
+    if (m_channelVisibility == clamped) return;
+    m_channelVisibility = clamped;
+    update();
+}
+
 void CanvasView::setSelectedLayer(const LayerId& id)
 {
     selectLayer(id);
@@ -860,13 +876,14 @@ void CanvasView::paintEvent(QPaintEvent*)
                 const bool keepG = (m_channelVisibility & 2) != 0;
                 const bool keepB = (m_channelVisibility & 4) != 0;
                 const bool keepA = (m_channelVisibility & 8) != 0;
+                const double opacityFactor = m_channelOpacity / 100.0;
                 for (int y = 0; y < offscreen.height(); ++y) {
                     QRgb* line = reinterpret_cast<QRgb*>(offscreen.scanLine(y));
                     for (int x = 0; x < offscreen.width(); ++x) {
                         const QRgb px = line[x];
-                        line[x] = qRgba(keepR ? qRed(px) : 0,
-                                        keepG ? qGreen(px) : 0,
-                                        keepB ? qBlue(px) : 0,
+                        line[x] = qRgba(keepR ? qRound(qRed(px) * opacityFactor) : 0,
+                                        keepG ? qRound(qGreen(px) * opacityFactor) : 0,
+                                        keepB ? qRound(qBlue(px) * opacityFactor) : 0,
                                         keepA ? qAlpha(px) : 255);
                     }
                 }
@@ -905,6 +922,7 @@ void CanvasView::paintEvent(QPaintEvent*)
                     case ChannelView::Alpha: v = qAlpha(px); break;
                     default:                 v = qGray(px); break;
                     }
+                    v = qRound(v * (m_channelOpacity / 100.0));
                     dstLine[x] = qRgba(v, v, v, 255);
                 }
             }

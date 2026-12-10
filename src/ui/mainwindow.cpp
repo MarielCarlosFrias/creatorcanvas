@@ -2591,6 +2591,41 @@ void MainWindow::connectActionSignals()
         if (ok) m_canvas->setLassoFeather(f);
     });
 
+    // ---- Channel solo / opacity (View menu) ----
+    connect(m_actions->channelsSoloAction, &QAction::triggered, this, [this] {
+        if (!m_canvas) return;
+        const ChannelView view = m_canvas->channelView();
+        int bit = 0;
+        switch (view) {
+        case ChannelView::Red:   bit = 1; break;
+        case ChannelView::Green: bit = 2; break;
+        case ChannelView::Blue:  bit = 4; break;
+        case ChannelView::Alpha: bit = 8; break;
+        default: break;
+        }
+        if (bit == 0) {
+            statusBar()->showMessage(
+                m_i18n ? m_i18n->t("editor", "channels.soloNeedsChannel")
+                       : QStringLiteral("Select a Red/Green/Blue/Alpha channel first."), 3000);
+            return;
+        }
+        // Solo: only this channel visible; pressing again restores all.
+        const int current = m_canvas->channelVisibilityMask();
+        const int next = (current == bit) ? 15 : bit;
+        m_canvas->setChannelVisibilityMask(next);
+        if (m_channelsPanel) m_channelsPanel->setChannelVisibilityMask(next);
+    });
+    connect(m_actions->channelsOpacityAction, &QAction::triggered, this, [this] {
+        if (!m_canvas) return;
+        bool ok = false;
+        const int percent = QInputDialog::getInt(
+            this,
+            m_i18n ? m_i18n->t("editor", "channels.opacityTitle") : QStringLiteral("Channel Opacity"),
+            m_i18n ? m_i18n->t("editor", "channels.opacityPrompt") : QStringLiteral("Opacity (%):"),
+            m_canvas->channelOpacity(), 0, 100, 1, &ok);
+        if (ok) m_canvas->setChannelOpacity(percent);
+    });
+
     // ---- Marquee geometry constraints + numeric ----
     connect(m_actions->marqueeFixedRatioAction, &QAction::triggered, this, [this] {
         if (!m_canvas) return;

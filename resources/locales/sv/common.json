@@ -87,6 +87,8 @@
   "startup": {
     "placeholderBody": "Programskelett (Milstolpe M0).\nArbetsytan för redigering dyker upp i kommande milstolpar."
   },
+  "action.channelsSolo": "Solo aktuell kanal",
+  "action.channelsChannelOpacity": "Kanalopacitet…",
   "panel.channels": "Kanaler",
   "channels.composite": "Sammansatt",
   "channels.red": "Röd",

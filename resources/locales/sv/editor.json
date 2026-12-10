@@ -837,6 +837,11 @@
     "disabled": "inte tillgänglig",
     "group.other": "Övriga"
   },
+  "channels": {
+    "soloNeedsChannel": "Välj först en kanal Röd/Grön/Blå/Alfa.",
+    "opacityTitle": "Kanalopacitet",
+    "opacityPrompt": "Opacitet (%):"
+  },
   "hints": {
     "tool.select": "Flytta - dra lager omkring. Shift lägger till i markeringen.",
     "tool.lasso": "Remma - dra frihand eller klicka punkter (polygon). Enter stänger, Esc avbryter. Shift lägger till, Alt subtraherar.",

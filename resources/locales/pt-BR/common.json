@@ -87,6 +87,8 @@
   "startup": {
     "placeholderBody": "Estrutura inicial do aplicativo (Etapa M0).\nO ambiente de edição chega nas próximas etapas."
   },
+  "action.channelsSolo": "Canal Atual em Solo",
+  "action.channelsChannelOpacity": "Opacidade do Canal…",
   "panel.channels": "Canais",
   "channels.composite": "Composto",
   "channels.red": "Vermelho",

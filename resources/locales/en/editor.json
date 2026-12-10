@@ -838,6 +838,11 @@
     "disabled": "unavailable",
     "group.other": "Other"
   },
+  "channels": {
+    "soloNeedsChannel": "Select a Red/Green/Blue/Alpha channel first.",
+    "opacityTitle": "Channel Opacity",
+    "opacityPrompt": "Opacity (%):"
+  },
   "hints": {
     "tool.select": "Move tool - drag layers around. Shift adds to the selection.",
     "tool.lasso": "Lasso - drag freehand or click points (polygonal). Enter closes, Esc cancels. Shift adds, Alt subtracts.",

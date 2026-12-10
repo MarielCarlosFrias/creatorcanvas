@@ -215,6 +215,10 @@ void ActionManager::createActions(I18nService* i18n)
 
     toggleLayersDockAction = new QAction(this);
     toggleChannelsDockAction = new QAction(this);
+    channelsSoloAction = new QAction(this);
+    channelsOpacityAction = new QAction(this);
+    channelsSoloAction->setIcon(ThemeIcons::layerVisibility(true));
+    channelsOpacityAction->setIcon(ThemeIcons::actionColorRange());
     toggleLayersDockAction->setCheckable(true);
     toggleLayersDockAction->setChecked(true);
     toggleChannelsDockAction->setCheckable(true);
@@ -827,6 +831,10 @@ void ActionManager::retranslate(I18nService* i18n)
     toggleLayersDockAction->setText(i18n->t("common", "panel.layers"));
     if (toggleChannelsDockAction)
         toggleChannelsDockAction->setText(i18n->t("common", "panel.channels"));
+    if (channelsSoloAction)
+        channelsSoloAction->setText(i18n->t("common", "action.channelsSolo"));
+    if (channelsOpacityAction)
+        channelsOpacityAction->setText(i18n->t("common", "action.channelsChannelOpacity"));
     toggleTextDockAction->setText(i18n->t("editor", "text.title"));
     toggleShapeDockAction->setText(i18n->t("editor", "shape.title"));
     toggleImageDockAction->setText(i18n->t("common", "panel.image"));
@@ -1168,6 +1176,7 @@ void ActionManager::registerShortcutActions()
     add("view.toolsBar", toggleToolsBarAction); add("view.rightPanel", toggleRightPanelAction);
     add("panel.layers", toggleLayersDockAction); add("panel.text", toggleTextDockAction);
     add("panel.channels", toggleChannelsDockAction);
+    add("channels.solo", channelsSoloAction); add("channels.channelOpacity", channelsOpacityAction);
     add("panel.shape", toggleShapeDockAction); add("panel.image", toggleImageDockAction);
     add("layer.addText", addTextAction); add("layer.addFill", addFillLayerAction);
     add("layer.addAdjustment", addAdjustmentLayerAction); add("shape.rectangle", addRectAction);
@@ -1359,6 +1368,8 @@ void ActionManager::refreshIcons()
     setIf(toggleNavigatorAction, ThemeIcons::actionNavigator());
     setIf(toggleSwatchesAction, ThemeIcons::actionSwatches());
     setIf(toggleLayersDockAction, ThemeIcons::actionLayers());
+    setIf(channelsSoloAction, ThemeIcons::layerVisibility(true));
+    setIf(channelsOpacityAction, ThemeIcons::actionColorRange());
     setIf(toggleTextDockAction, ThemeIcons::actionInspector());
     setIf(toggleShapeDockAction, ThemeIcons::actionInspector());
     setIf(toggleImageDockAction, ThemeIcons::actionInspector());
