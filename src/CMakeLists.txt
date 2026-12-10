@@ -142,6 +142,9 @@ add_library(cc_services STATIC
     services/Scripting.cpp
     services/OCR.h
     services/OCR.cpp
+    services/OfflineOcr.h
+    services/OfflineOcr.cpp
+    services/OcrGlyphGrid.h
     services/BatchProcessor.h
     services/BatchProcessor.cpp
     services/presetstore.h
@@ -154,6 +157,7 @@ add_library(cc_services STATIC
     services/packstore.cpp
     ${PROJECT_SOURCE_DIR}/resources/presets.qrc
     ${PROJECT_SOURCE_DIR}/resources/packs.qrc
+    ${PROJECT_SOURCE_DIR}/resources/ocr.qrc
 )
 target_link_libraries(cc_services PUBLIC Qt6::Core Qt6::Gui cc_core)
 target_include_directories(cc_services PUBLIC ${PROJECT_SOURCE_DIR}/src)

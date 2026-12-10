@@ -1,5 +1,7 @@
 #include "OCR.h"
 
+#include "OfflineOcr.h"
+
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFont>
@@ -145,11 +147,19 @@ OCRResult OCR::recognizeText(const QImage& image, const QString& language, int t
 
     const QString executable = backendPath();
     if (executable.isEmpty()) {
+        // No external backend: use the fully offline engine (multi-line,
+        // proportional fonts, embedded glyph templates), then the strict
+        // integer-cell monospace fallback as a last resort.
+        const OCRResult offline = OfflineOcr::recognize(image);
+        if (offline.status == OCRStatus::Ok)
+            return offline;
         const OCRResult simple = recognizeSimpleText(image);
         if (simple.status == OCRStatus::Ok)
             return simple;
         OCRResult result = failure(OCRStatus::Unavailable,
-                                   QStringLiteral("No Tesseract backend; offline simple OCR could not match."));
+                                   QStringLiteral("No Tesseract backend; offline OCR found no readable text."));
+        if (!offline.error.isEmpty())
+            result.error += QStringLiteral(" ") + offline.error;
         if (!simple.error.isEmpty())
             result.error += QStringLiteral(" ") + simple.error;
         return result;

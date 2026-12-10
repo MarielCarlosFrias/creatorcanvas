@@ -15,6 +15,9 @@ struct OCRResult {
     OCRStatus status = OCRStatus::Failed;
     QString text;
     QString error;
+    /// Mean glyph-match confidence in [0,1] for the offline engine (0 when
+    /// no glyph was classified).
+    double confidence = 0.0;
 };
 
 class OCR final {
@@ -31,9 +34,14 @@ public:
                                    const QString& language = QStringLiteral("eng"),
                                    int timeoutMs = 60000);
 
-    /// Fully offline fallback for one clean printed monospace line containing
-    /// ASCII letters, digits and spaces. Uses rendered Qt glyph templates;
-    /// no trained model, external process, network or arbitrary image scan.
+    /// Fully offline general engine (see OfflineOcr): multi-line text,
+    /// proportional fonts, embedded pre-rendered glyph templates. No external
+    /// process, model download or network.
+    /// (recognizeText uses it automatically when no Tesseract is installed.)
+
+    /// Strict fallback for one clean printed monospace line of ASCII letters,
+    /// digits and spaces on integer cells. No trained model, external process,
+    /// network or arbitrary image scan.
     static OCRResult recognizeSimpleText(const QImage& image);
 };
 
