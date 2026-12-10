@@ -217,6 +217,8 @@
     "practice": "Övningsscenarier och handledningar"
   },
   "action": {
+    "rotateSelectionCW": "Rotera markering 90° medurs",
+    "rotateSelectionCCW": "Rotera markering 90° moturs",
     "transformSelection": "Transformera markering…",
     "apply": "Verkställ",
     "reset": "Återställ",

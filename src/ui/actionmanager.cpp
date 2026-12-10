@@ -454,6 +454,10 @@ void ActionManager::createActions(I18nService* i18n)
 
     transformSelectionAction = new QAction(this);
     transformSelectionAction->setIcon(ThemeIcons::actionModifySelection());
+    rotateSelectionCWAction = new QAction(this);
+    rotateSelectionCWAction->setIcon(ThemeIcons::actionRotateRight());
+    rotateSelectionCCWAction = new QAction(this);
+    rotateSelectionCCWAction->setIcon(ThemeIcons::actionRotateLeft());
     saveSelectionAction = new QAction(this);
     saveSelectionAction->setIcon(ThemeIcons::actionSave());
 
@@ -934,6 +938,8 @@ void ActionManager::retranslate(I18nService* i18n)
     reselectAction->setText(i18n->t("editor", "selection.reselect"));
     reselectAction->setToolTip(reselectAction->text() + QStringLiteral(" (Ctrl+Shift+D)"));
     transformSelectionAction->setText(i18n->t("common", "action.transformSelection"));
+    rotateSelectionCWAction->setText(i18n->t("common", "action.rotateSelectionCW"));
+    rotateSelectionCCWAction->setText(i18n->t("common", "action.rotateSelectionCCW"));
     saveSelectionAction->setText(i18n->t("editor", "selection.save"));
     selectionOpsAction->setText(i18n->t("editor", "selection.operations"));
     selectionOpsAction->setToolTip(i18n->t("editor", "selection.operationsTooltip"));
@@ -1195,6 +1201,7 @@ void ActionManager::registerShortcutActions()
     add("view.quickMask", quickMaskAction); add("layer.editChannel", editChannelAction);
     add("select.all", selectAllAction); add("select.none", deselectAction); add("select.invert", invertSelectionAction);
     add("select.reselect", reselectAction); add("select.transform", transformSelectionAction);
+    add("select.rotateSelectionCW", rotateSelectionCWAction); add("select.rotateSelectionCCW", rotateSelectionCCWAction);
     add("select.saveSelection", saveSelectionAction);
     add("edit.fill", fillSelectionAction); add("edit.contentAwareFill", contentAwareFillAction); add("edit.stroke", strokeSelectionAction); add("edit.clear", clearSelectionAction);
     add("select.operations", selectionOpsAction); add("select.colorRange", colorRangeAction);
@@ -1414,6 +1421,8 @@ void ActionManager::refreshIcons()
     setIf(invertSelectionAction, ThemeIcons::actionInvertSelection());
     setIf(reselectAction, ThemeIcons::actionSelectAll());
     setIf(transformSelectionAction, ThemeIcons::actionModifySelection());
+    setIf(rotateSelectionCWAction, ThemeIcons::actionRotateRight());
+    setIf(rotateSelectionCCWAction, ThemeIcons::actionRotateLeft());
     setIf(saveSelectionAction, ThemeIcons::actionSave());
     setIf(selectionOpsAction, ThemeIcons::actionModifySelection());
     setIf(colorRangeAction, ThemeIcons::actionColorRange());

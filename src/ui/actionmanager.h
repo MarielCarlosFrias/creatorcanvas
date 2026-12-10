@@ -166,6 +166,8 @@ public:
     QAction* invertSelectionAction = nullptr;
     QAction* reselectAction = nullptr;
     QAction* transformSelectionAction = nullptr;
+    QAction* rotateSelectionCWAction = nullptr;
+    QAction* rotateSelectionCCWAction = nullptr;
     QAction* saveSelectionAction = nullptr;
     QAction* selectionOpsAction = nullptr;
     QAction* colorRangeAction = nullptr;

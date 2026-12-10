@@ -296,6 +296,52 @@ private slots:
         QVERIFY(SelectionTransform::isIdentity(dialog.parameters()));
         QVERIFY(dialog.transformedSelection() == source);
     }
+
+    void rotate90SwapsBoundsAndIsUndoable()
+    {
+        auto bbox = [](const QImage& img) {
+            int minX = img.width(), maxX = -1, minY = img.height(), maxY = -1;
+            for (int y = 0; y < img.height(); ++y) {
+                const uchar* row = img.constScanLine(y);
+                for (int x = 0; x < img.width(); ++x)
+                    if (row[x] > 128) {
+                        minX = qMin(minX, x); maxX = qMax(maxX, x);
+                        minY = qMin(minY, y); maxY = qMax(maxY, y);
+                    }
+            }
+            return QRect(minX, minY, maxX - minX + 1, maxY - minY + 1);
+        };
+
+        Document document(40, 40);
+        const QImage source = rectangularSelection(QSize(40, 40), QRect(5, 10, 20, 8));
+        document.setPixelSelection(source, SelectionSpace::Document);
+        CommandStack history;
+
+        SelectionTransformParameters cw;
+        cw.rotationDegrees = 90.0;
+        QVERIFY(SelectionTransform::apply(document, &history, cw, QStringLiteral("selection.rotate")));
+        QCOMPARE(history.undoCount(), 1);
+        const QImage rotated = document.pixelSelection();
+        QVERIFY(!rotated.isNull());
+        const QRect b0 = bbox(source);
+        const QRect b1 = bbox(rotated);
+        QVERIFY(b0.width() > 0 && b0.height() > 0);
+        QCOMPARE(b1.width(), b0.height());   // 90° troca largura/altura
+        QCOMPARE(b1.height(), b0.width());
+        QCOMPARE(document.pixelSelectionSpace(), SelectionSpace::Document);
+
+        history.undo();
+        QVERIFY(document.pixelSelection() == source);
+        history.redo();
+        QVERIFY(document.pixelSelection() == rotated);
+
+        // 4×90° volta ao original (identidade após o primeiro comando)
+        SelectionTransformParameters step;
+        step.rotationDegrees = 90.0;
+        for (int i = 0; i < 3; ++i)
+            QVERIFY(SelectionTransform::apply(document, &history, step, QStringLiteral("selection.rotate")));
+        QVERIFY(document.pixelSelection() == source);
+    }
 };
 
 QTEST_MAIN(TestSelectionTransform)

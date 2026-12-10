@@ -117,6 +117,8 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     selectMenu->addAction(m_actions->invertSelectionAction);
     selectMenu->addAction(m_actions->reselectAction);
     selectMenu->addAction(m_actions->transformSelectionAction);
+    selectMenu->addAction(m_actions->rotateSelectionCWAction);
+    selectMenu->addAction(m_actions->rotateSelectionCCWAction);
     selectMenu->addSeparator();
     selectMenu->addAction(m_actions->saveSelectionAction);
     loadSelectionMenu = selectMenu->addMenu(QString());

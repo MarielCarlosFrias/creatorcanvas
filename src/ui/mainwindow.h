@@ -280,6 +280,7 @@ private:
     void updateSelectionMenuEnabled();
     void reselectSelection();
     void openTransformSelectionDialog();
+    void rotateActiveSelection(double degrees);
     void saveCurrentSelection();
     void rebuildLoadSelectionMenu();
     void fillSelectionWithColor(const QColor& color);

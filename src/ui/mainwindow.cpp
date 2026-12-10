@@ -2683,6 +2683,8 @@ void MainWindow::connectActionSignals()
     connect(m_reselectAction, &QAction::triggered, this, &MainWindow::reselectSelection);
     connect(m_actions->transformSelectionAction, &QAction::triggered,
             this, &MainWindow::openTransformSelectionDialog);
+    connect(m_actions->rotateSelectionCWAction, &QAction::triggered, this, [this] { rotateActiveSelection(90.0); });
+    connect(m_actions->rotateSelectionCCWAction, &QAction::triggered, this, [this] { rotateActiveSelection(-90.0); });
     connect(m_saveSelectionAction, &QAction::triggered, this, &MainWindow::saveCurrentSelection);
     // NOTE: m_loadSelectionMenu is created later in buildMenus(); its
     // aboutToShow registration lives there (connecting here would silently
@@ -3224,6 +3226,10 @@ void MainWindow::updateSelectionMenuEnabled()
         m_reselectAction->setEnabled(hasPrevious);
     if (m_actions && m_actions->transformSelectionAction)
         m_actions->transformSelectionAction->setEnabled(hasSelection);
+    if (m_actions && m_actions->rotateSelectionCWAction)
+        m_actions->rotateSelectionCWAction->setEnabled(hasSelection);
+    if (m_actions && m_actions->rotateSelectionCCWAction)
+        m_actions->rotateSelectionCCWAction->setEnabled(hasSelection);
     if (m_saveSelectionAction)
         m_saveSelectionAction->setEnabled(hasSelection);
     if (m_loadSelectionMenu)
@@ -4990,6 +4996,20 @@ void MainWindow::openTransformSelectionDialog()
     if (dialog.exec() != QDialog::Accepted)
         return;
     if (!SelectionTransform::apply(*m_document, m_history.get(), dialog.parameters())) {
+        statusBar()->showMessage(
+            m_i18n ? m_i18n->t("editor", "selection.transformFailed")
+                   : QStringLiteral("Could not transform the selection."), 3000);
+    }
+}
+
+void MainWindow::rotateActiveSelection(double degrees)
+{
+    if (!m_document || m_document->pixelSelection().isNull())
+        return;
+    SelectionTransformParameters parameters;
+    parameters.rotationDegrees = degrees;
+    if (!SelectionTransform::apply(*m_document, m_history.get(), parameters,
+                                   QStringLiteral("selection.rotate"))) {
         statusBar()->showMessage(
             m_i18n ? m_i18n->t("editor", "selection.transformFailed")
                    : QStringLiteral("Could not transform the selection."), 3000);

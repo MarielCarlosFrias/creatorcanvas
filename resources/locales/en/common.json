@@ -221,6 +221,8 @@
     "practice": "Practice Scenarios & Tutorials"
   },
   "action": {
+    "rotateSelectionCW": "Rotate Selection 90° CW",
+    "rotateSelectionCCW": "Rotate Selection 90° CCW",
     "transformSelection": "Transform Selection…",
     "apply": "Apply",
     "reset": "Reset",
