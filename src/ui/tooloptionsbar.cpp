@@ -32,6 +32,7 @@ int toolOptionsPageIndex(CanvasTool tool)
     case CanvasTool::FloodFill:  return 6;
     case CanvasTool::Eyedropper: return 7;
     case CanvasTool::Marquee:    return 8;
+    case CanvasTool::Lasso:      return 8;   // mesma página de opções de seleção (marquee)
     case CanvasTool::Gradient:   return 9;
     case CanvasTool::Retouch:    return 10;
     case CanvasTool::Healing:    return 11;

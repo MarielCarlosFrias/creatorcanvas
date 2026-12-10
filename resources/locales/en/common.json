@@ -381,6 +381,8 @@
   "selection.marqueeFixedSize": "Fixed Size…",
   "selection.marqueeFixedClear": "Clear Fixed Geometry",
   "selection.marqueeNumeric": "Marquee Numeric…",
+  "selection.lassoPolygonal": "Polygonal Lasso",
+  "selection.lassoFeather": "Lasso Feather…",
   "action.createClippingMask": "Create Clipping Mask",
   "action.releaseClippingMask": "Release Clipping Mask",
   "action.clippingMaskCreated": "Clipping mask created — the layer is clipped to the layer below.",

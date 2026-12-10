@@ -377,6 +377,8 @@
   "selection.marqueeFixedSize": "Fast storlek…",
   "selection.marqueeFixedClear": "Rensa fast geometri",
   "selection.marqueeNumeric": "Numerisk markering…",
+  "selection.lassoPolygonal": "Polygonal lasso",
+  "selection.lassoFeather": "Mjuka lasso…",
   "action.createClippingMask": "Skapa urklippsmask",
   "action.releaseClippingMask": "Ta bort urklippsmask",
   "action.clippingMaskCreated": "Urklippsmask skapad — lagret klipps till lagret under.",

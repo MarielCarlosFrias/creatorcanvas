@@ -1348,6 +1348,9 @@ void MainWindow::buildCentralWidget()
                     case CanvasTool::Marquee:
                         if (m_toolMarqueeAction) m_toolMarqueeAction->setChecked(true);
                         break;
+                    case CanvasTool::Lasso:
+                        if (m_toolLassoAction) m_toolLassoAction->setChecked(true);
+                        break;
                     case CanvasTool::Gradient:
                         if (m_toolGradientAction) m_toolGradientAction->setChecked(true);
                         break;
@@ -1838,6 +1841,7 @@ void MainWindow::buildActions()
     m_toolPenAction = m_actions->toolPenAction;
     m_toolVectorNodesAction = m_actions->toolVectorNodesAction;
     m_toolMarqueeAction = m_actions->toolMarqueeAction;
+    m_toolLassoAction = m_actions->toolLassoAction;
     m_toolGradientAction = m_actions->toolGradientAction;
     m_toolRetouchAction = m_actions->toolRetouchAction;
     m_toolHealingAction = m_actions->toolHealingAction;
@@ -2573,6 +2577,20 @@ void MainWindow::connectActionSignals()
             m_history->execute(std::move(compound));
     });
 
+    connect(m_actions->lassoPolygonalAction, &QAction::triggered, this, [this](bool checked) {
+        if (m_canvas) m_canvas->setLassoPolygonal(checked);
+    });
+    connect(m_actions->lassoFeatherAction, &QAction::triggered, this, [this] {
+        if (!m_canvas) return;
+        bool ok=false;
+        const int f = QInputDialog::getInt(
+            this,
+            (m_i18n ? m_i18n->t("editor", "selection.marquee.feather") : QStringLiteral("Feather")),
+            (m_i18n ? m_i18n->t("editor", "selection.marquee.featherPx") : QStringLiteral("Feather (px):")),
+            0, 0, 50, 1, &ok);
+        if (ok) m_canvas->setLassoFeather(f);
+    });
+
     // ---- Marquee geometry constraints + numeric ----
     connect(m_actions->marqueeFixedRatioAction, &QAction::triggered, this, [this] {
         if (!m_canvas) return;
@@ -2835,6 +2853,8 @@ void MainWindow::connectActionSignals()
     connect(m_toolPenAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Vector); });
     connect(m_toolVectorNodesAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::VectorNodes); });
     connect(m_toolMarqueeAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Marquee); });
+    if (m_toolLassoAction)
+        connect(m_toolLassoAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Lasso); });
     connect(m_toolGradientAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Gradient); });
     connect(m_toolRetouchAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Retouch); });
     connect(m_toolHealingAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Healing); });
@@ -4652,6 +4672,7 @@ void MainWindow::showToolHint(CanvasTool tool)
     switch (tool) {
     case CanvasTool::Select:       key = "tool.select";     break;
     case CanvasTool::Marquee:      key = "tool.marquee";    break;
+    case CanvasTool::Lasso:        key = "tool.lasso";      break;
     case CanvasTool::Crop:         key = "tool.crop";       break;
     case CanvasTool::Scissors:     key = "tool.scissors";   break;
     case CanvasTool::MagicWand:    key = "tool.wand";       break;

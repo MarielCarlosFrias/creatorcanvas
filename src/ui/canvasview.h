@@ -114,6 +114,8 @@ public:
     void setMarqueeFixedRatio(double ratio);
     void setMarqueeFixedSize(double width, double height);
     void clearMarqueeFixedGeometry();
+    void setLassoPolygonal(bool polygonal);
+    void setLassoFeather(int feather);
     void setGradientRadial(bool radial);
     void setGradientStartColor(const QColor& color);
     void setGradientEndColor(const QColor& color);
@@ -333,6 +335,7 @@ private:
     std::unique_ptr<CloneStampTool> m_cloneTool;
     std::unique_ptr<FloodFillTool> m_floodTool;
     std::unique_ptr<MarqueeTool> m_marqueeTool;
+    std::unique_ptr<class LassoTool> m_lassoTool;
     std::unique_ptr<GradientTool> m_gradientTool;
     std::unique_ptr<RetouchTool> m_retouchTool;
     std::unique_ptr<HealingTool> m_healingTool;

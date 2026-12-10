@@ -223,6 +223,8 @@ add_library(cc_tools STATIC
     tools/CanvasTool.cpp
     tools/SelectTool.h
     tools/SelectTool.cpp
+    tools/LassoTool.h
+    tools/LassoTool.cpp
     tools/PaintTool.h
     tools/PaintTool.cpp
     tools/CropTool.h

@@ -10,6 +10,7 @@
 #include "core/image/ImageProcessing.h"
 #include "core/layers/Layer.h"
 #include "tools/MarqueeTool.h"
+#include "tools/LassoTool.h"
 #include "core/selection/SelectionOperations.h"
 #include "core/selection/SelectionState.h"
 #include "core/commands/SelectionCommands.h"
@@ -1051,6 +1052,103 @@ private slots:
         // just verify no wider than ~22 + content present
         QVERIFY(sel2.constScanLine(10)[10] > 200);   // inside top-left of fixed rect
         QVERIFY(sel2.constScanLine(35)[35] == 0);    // outside fixed 20x15
+    }
+
+    void lassoFreehandPolygonalAddFeather()
+    {
+        Document doc(100, 100);
+        doc.addLayer(std::make_unique<BackgroundLayer>());
+        CommandStack history;
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.history = &history;
+        ctx.requestUpdate = [] {};
+        ctx.requestStatusMessage = [](const QString&) {};
+
+        LassoTool tool;
+        QCOMPARE(tool.type(), CanvasToolType::Lasso);
+
+        // --- Freehand: arrasta um "L" e solta -> seleção Document-space ---
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(10, 10));
+        tool.mousePress(&press, QPointF(10, 10), ctx);
+        const QPointF path[] = { QPointF(60, 10), QPointF(60, 60), QPointF(10, 60) };
+        for (const QPointF& p : path) {
+            auto mv = makeMouse(QEvent::MouseMove, p);
+            tool.mouseMove(&mv, p, ctx);
+        }
+        auto rel = makeMouse(QEvent::MouseButtonRelease, QPointF(10, 10));
+        tool.mouseRelease(&rel, QPointF(10, 10), ctx);
+        QImage sel = doc.pixelSelection();
+        QVERIFY(!sel.isNull());
+        QCOMPARE(doc.pixelSelectionSpace(), SelectionSpace::Document);
+        QVERIFY(sel.constScanLine(30)[30] > 200);  // dentro
+        QVERIFY(sel.constScanLine(5)[90] == 0);    // canto distante fora
+
+        // --- Shift = add: segundo laço em outro canto preserva o primeiro ---
+        auto press2 = makeMouse(QEvent::MouseButtonPress, QPointF(70, 70), Qt::ShiftModifier);
+        tool.mousePress(&press2, QPointF(70, 70), ctx);
+        auto mv2 = makeMouse(QEvent::MouseMove, QPointF(90, 70), Qt::ShiftModifier);
+        tool.mouseMove(&mv2, QPointF(90, 70), ctx);
+        auto mv3 = makeMouse(QEvent::MouseMove, QPointF(90, 90), Qt::ShiftModifier);
+        tool.mouseMove(&mv3, QPointF(90, 90), ctx);
+        auto rel2 = makeMouse(QEvent::MouseButtonRelease, QPointF(70, 70), Qt::ShiftModifier);
+        tool.mouseRelease(&rel2, QPointF(70, 70), ctx);
+        QImage sel2 = doc.pixelSelection();
+        QVERIFY(sel2.constScanLine(30)[30] > 200);  // região 1 mantida
+        QVERIFY(sel2.constScanLine(75)[85] > 200);  // região 2 adicionada (dentro do triângulo)
+
+        // --- Polygonal: cliques em vértices, Enter confirma ---
+        executeSetPixelSelection(doc, nullptr, QImage(), QStringLiteral("clear"));
+        tool.setPolygonal(true);
+        QVERIFY(tool.isPolygonal());
+        auto c1 = makeMouse(QEvent::MouseButtonPress, QPointF(20, 20));
+        tool.mousePress(&c1, QPointF(20, 20), ctx);
+        auto c2 = makeMouse(QEvent::MouseButtonPress, QPointF(50, 20));
+        tool.mousePress(&c2, QPointF(50, 20), ctx);
+        auto c3 = makeMouse(QEvent::MouseButtonPress, QPointF(50, 50));
+        tool.mousePress(&c3, QPointF(50, 50), ctx);
+        QVERIFY(doc.pixelSelection().isNull()); // ainda não comitou
+        // Esc cancela sem criar seleção
+        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        tool.keyPress(&esc, ctx);
+        QVERIFY(doc.pixelSelection().isNull());
+        // refaz os 3 vértices e confirma com Enter
+        auto d1 = makeMouse(QEvent::MouseButtonPress, QPointF(20, 20));
+        tool.mousePress(&d1, QPointF(20, 20), ctx);
+        auto d2 = makeMouse(QEvent::MouseButtonPress, QPointF(50, 20));
+        tool.mousePress(&d2, QPointF(50, 20), ctx);
+        auto d3 = makeMouse(QEvent::MouseButtonPress, QPointF(50, 50));
+        tool.mousePress(&d3, QPointF(50, 50), ctx);
+        QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+        tool.keyPress(&enter, ctx);
+        QImage sel3 = doc.pixelSelection();
+        QVERIFY(!sel3.isNull());
+        QVERIFY(sel3.constScanLine(30)[40] > 200);  // dentro do triângulo (y <= x)
+        QVERIFY(sel3.constScanLine(45)[25] == 0);   // fora do triângulo
+
+        // --- Feather: borda fica parcialmente opaca ---
+        executeSetPixelSelection(doc, nullptr, QImage(), QStringLiteral("clear"));
+        tool.setPolygonal(false);
+        tool.setFeather(6);
+        QCOMPARE(tool.feather(), 6);
+        auto p4 = makeMouse(QEvent::MouseButtonPress, QPointF(30, 30));
+        tool.mousePress(&p4, QPointF(30, 30), ctx);
+        auto m4 = makeMouse(QEvent::MouseMove, QPointF(70, 30));
+        tool.mouseMove(&m4, QPointF(70, 30), ctx);
+        auto m5 = makeMouse(QEvent::MouseMove, QPointF(70, 70));
+        tool.mouseMove(&m5, QPointF(70, 70), ctx);
+        auto r4 = makeMouse(QEvent::MouseButtonRelease, QPointF(30, 30));
+        tool.mouseRelease(&r4, QPointF(30, 30), ctx);
+        QImage sel4 = doc.pixelSelection();
+        QVERIFY(!sel4.isNull());
+        QVERIFY(sel4.constScanLine(40)[60] == 255); // interior profundo totalmente opaco
+        bool foundPartial = false;
+        for (int y = 0; y < sel4.height() && !foundPartial; ++y) {
+            const uchar* row = sel4.constScanLine(y);
+            for (int x = 0; x < sel4.width(); ++x)
+                if (row[x] > 0 && row[x] < 250) { foundPartial = true; break; }
+        }
+        QVERIFY(foundPartial); // feather gera pixels parciais na borda
     }
 
 };

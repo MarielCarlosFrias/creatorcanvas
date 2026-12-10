@@ -520,6 +520,7 @@ private:
     QAction* m_toolPenAction = nullptr;
     QAction* m_toolVectorNodesAction = nullptr;
     QAction* m_toolMarqueeAction = nullptr;
+    QAction* m_toolLassoAction = nullptr;
     QAction* m_toolGradientAction = nullptr;
     QAction* m_toolRetouchAction = nullptr;
     QAction* m_toolHealingAction = nullptr;

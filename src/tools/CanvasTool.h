@@ -29,6 +29,7 @@ enum class CanvasTool {
     Eyedropper,
     // Ferramentas PhotosCraft/Photoshop-like adicionadas
     Marquee,   // seleção retangular/elíptica
+    Lasso,     // seleção livre + poligonal
     Gradient,  // preenchimento com gradiente
     Retouch,   // blur/sharpen/smudge/dodge/burn/sponge
     Healing,

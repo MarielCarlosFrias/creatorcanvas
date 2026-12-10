@@ -377,6 +377,8 @@
   "selection.marqueeFixedSize": "Tamanho Fixo…",
   "selection.marqueeFixedClear": "Limpar Geometria Fixa",
   "selection.marqueeNumeric": "Marca Numérica…",
+  "selection.lassoPolygonal": "Laço Poligonal",
+  "selection.lassoFeather": "Suavização do Laço…",
   "action.createClippingMask": "Criar Máscara de Recorte",
   "action.releaseClippingMask": "Liberar Máscara de Recorte",
   "action.clippingMaskCreated": "Máscara de recorte criada — a camada foi recortada pela camada de baixo.",

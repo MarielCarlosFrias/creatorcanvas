@@ -193,6 +193,9 @@ public:
     QList<QAction*> modifyActions;
     QActionGroup* toolGroup = nullptr;
     QAction* toolMarqueeAction = nullptr;
+    QAction* toolLassoAction = nullptr;
+    QAction* lassoPolygonalAction = nullptr;
+    QAction* lassoFeatherAction = nullptr;
     QAction* toolGradientAction = nullptr;
 
     QList<QAction*> filterActions;

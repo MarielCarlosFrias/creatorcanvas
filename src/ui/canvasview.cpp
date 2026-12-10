@@ -14,6 +14,7 @@
 #include "rendering/CanvasRenderer.h"
 #include "tools/SelectTool.h"
 #include "tools/MarqueeTool.h"
+#include "tools/LassoTool.h"
 #include "tools/PaintExtras.h"
 #include "tools/HealingTool.h"
 #include "tools/CropTool.h"
@@ -106,6 +107,7 @@ CanvasView::CanvasView(QWidget* parent)
     m_cloneTool = std::make_unique<CloneStampTool>();
     m_floodTool = std::make_unique<FloodFillTool>();
     m_marqueeTool = std::make_unique<MarqueeTool>();
+    m_lassoTool = std::make_unique<LassoTool>();
     m_gradientTool = std::make_unique<GradientTool>();
     m_retouchTool = std::make_unique<RetouchTool>();
     m_healingTool = std::make_unique<HealingTool>();
@@ -1859,6 +1861,9 @@ void CanvasView::setTool(CanvasTool tool)
     case CanvasTool::Marquee:
         m_activeTool = m_marqueeTool.get();
         break;
+    case CanvasTool::Lasso:
+        m_activeTool = m_lassoTool.get();
+        break;
     case CanvasTool::Gradient:
         m_activeTool = m_gradientTool.get();
         break;
@@ -2172,6 +2177,16 @@ void CanvasView::setMarqueeFixedSize(double width, double height)
 void CanvasView::clearMarqueeFixedGeometry()
 {
     if (m_marqueeTool) m_marqueeTool->clearFixedGeometry();
+}
+
+void CanvasView::setLassoPolygonal(bool polygonal)
+{
+    if (m_lassoTool) m_lassoTool->setPolygonal(polygonal);
+}
+
+void CanvasView::setLassoFeather(int feather)
+{
+    if (m_lassoTool) m_lassoTool->setFeather(feather);
 }
 
 

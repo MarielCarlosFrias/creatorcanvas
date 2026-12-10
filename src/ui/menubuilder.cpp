@@ -121,6 +121,9 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     selectMenu->addAction(m_actions->saveSelectionAction);
     loadSelectionMenu = selectMenu->addMenu(QString());
     selectMenu->addSeparator();
+    selectMenu->addAction(m_actions->lassoPolygonalAction);
+    selectMenu->addAction(m_actions->lassoFeatherAction);
+    selectMenu->addSeparator();
     // Marquee geometry constraints + numeric rect/ellipse
     selectMenu->addAction(m_actions->marqueeFixedRatioAction);
     selectMenu->addAction(m_actions->marqueeFixedSizeAction);
@@ -267,6 +270,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     selectionToolsMenu = toolsMenu->addMenu(QString());
     selectionToolsMenu->addAction(m_actions->toolSelectAction);
     selectionToolsMenu->addAction(m_actions->toolMarqueeAction);
+    selectionToolsMenu->addAction(m_actions->toolLassoAction);
     selectionToolsMenu->addAction(m_actions->toolScissorsAction);
     selectionToolsMenu->addAction(m_actions->toolWandAction);
     selectionToolsMenu->addAction(m_actions->toolCropAction);

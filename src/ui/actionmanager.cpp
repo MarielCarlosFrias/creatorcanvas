@@ -423,6 +423,9 @@ void ActionManager::createActions(I18nService* i18n)
     editMaskAction->setCheckable(true);
     editChannelAction = new QAction(this);
     editChannelAction->setCheckable(true);
+    lassoPolygonalAction = new QAction(this);
+    lassoPolygonalAction->setCheckable(true);
+    lassoFeatherAction = new QAction(this);
     marqueeFixedRatioAction = new QAction(this);
     marqueeFixedSizeAction = new QAction(this);
     marqueeFixedClearAction = new QAction(this);
@@ -499,6 +502,7 @@ void ActionManager::createActions(I18nService* i18n)
     toolSelectAction = makeTool(ThemeIcons::toolSelect(), QKeySequence(QStringLiteral("V")));
     toolSelectAction->setChecked(true);
     toolMarqueeAction = makeTool(ThemeIcons::toolMarquee(), QKeySequence(QStringLiteral("M")));
+    toolLassoAction = makeTool(ThemeIcons::toolMarquee(), QKeySequence(QStringLiteral("Q")));
     toolScissorsAction = makeTool(ThemeIcons::toolScissors(), QKeySequence(QStringLiteral("X")));
     toolWandAction = makeTool(ThemeIcons::toolWand(), QKeySequence(QStringLiteral("W")));
     toolCropAction = makeTool(ThemeIcons::toolCrop(), QKeySequence(QStringLiteral("C")));
@@ -912,6 +916,8 @@ void ActionManager::retranslate(I18nService* i18n)
     editNotesAction->setText(i18n->t("common", "action.editNotes"));
     editMaskAction->setText(i18n->t("common", "action.editMask"));
     editChannelAction->setText(i18n->t("common", "action.editChannel"));
+    if (lassoPolygonalAction) lassoPolygonalAction->setText(i18n->t("common", "selection.lassoPolygonal"));
+    if (lassoFeatherAction) lassoFeatherAction->setText(i18n->t("common", "selection.lassoFeather"));
     marqueeFixedRatioAction->setText(i18n->t("common", "selection.marqueeFixedRatio"));
     marqueeFixedSizeAction->setText(i18n->t("common", "selection.marqueeFixedSize"));
     marqueeFixedClearAction->setText(i18n->t("common", "selection.marqueeFixedClear"));
@@ -954,6 +960,7 @@ void ActionManager::retranslate(I18nService* i18n)
 
     setToolHint(toolSelectAction,     "tools.select",     QStringLiteral("V"));
     setToolHint(toolMarqueeAction,    "tools.marquee",    QStringLiteral("M"));
+    setToolHint(toolLassoAction,      "tools.lasso",      QStringLiteral("Q"));
     setToolHint(toolScissorsAction,   "tools.scissors",   QStringLiteral("X"));
     setToolHint(toolWandAction,       "tools.wand",       QStringLiteral("W"));
     setToolHint(toolCropAction,       "tools.crop",       QStringLiteral("C"));
@@ -1049,6 +1056,7 @@ void ActionManager::selectToolByName(const QString& name)
     QAction* target = nullptr;
     if (name == QLatin1String("select"))          target = toolSelectAction;
     else if (name == QLatin1String("marquee"))    target = toolMarqueeAction;
+    else if (name == QLatin1String("lasso"))      target = toolLassoAction;
     else if (name == QLatin1String("crop"))       target = toolCropAction;
     else if (name == QLatin1String("scissors"))   target = toolScissorsAction;
     else if (name == QLatin1String("wand"))       target = toolWandAction;
@@ -1196,6 +1204,8 @@ void ActionManager::registerShortcutActions()
     add("select.marqueeFixedClear", marqueeFixedClearAction);
     add("select.marqueeNumeric", marqueeNumericAction);
     add("tool.select", toolSelectAction); add("tool.marquee", toolMarqueeAction); add("tool.crop", toolCropAction);
+    add("tool.lasso", toolLassoAction); add("select.lassoPolygonal", lassoPolygonalAction);
+    add("select.lassoFeather", lassoFeatherAction);
     add("tool.scissors", toolScissorsAction); add("tool.wand", toolWandAction); add("tool.clone", toolCloneAction);
     add("tool.paint", toolPaintAction); add("tool.gradient", toolGradientAction); add("tool.flood", toolFloodAction);
     add("tool.eyedropper", toolEyedropperAction); add("tool.pen", toolPenAction);
@@ -1430,6 +1440,7 @@ void ActionManager::refreshIcons()
         setIf(act, ThemeIcons::actionAdjustments());
     setIf(toolSelectAction, ThemeIcons::toolSelect());
     setIf(toolMarqueeAction, ThemeIcons::toolMarquee());
+    setIf(toolLassoAction, ThemeIcons::toolMarquee());
     setIf(toolScissorsAction, ThemeIcons::toolScissors());
     setIf(toolWandAction, ThemeIcons::toolWand());
     setIf(toolCropAction, ThemeIcons::toolCrop());
