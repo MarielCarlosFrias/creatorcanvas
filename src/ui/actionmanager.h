@@ -157,6 +157,10 @@ public:
     QAction* viewMaskAction = nullptr;
     QAction* quickMaskAction = nullptr;
     QAction* editChannelAction = nullptr;
+    QAction* marqueeFixedRatioAction = nullptr;
+    QAction* marqueeFixedSizeAction = nullptr;
+    QAction* marqueeFixedClearAction = nullptr;
+    QAction* marqueeNumericAction = nullptr;
     QAction* selectAllAction = nullptr;
     QAction* deselectAction = nullptr;
     QAction* invertSelectionAction = nullptr;

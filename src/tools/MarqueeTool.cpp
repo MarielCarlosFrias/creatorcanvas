@@ -70,7 +70,23 @@ void MarqueeTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const 
 
     m_dragging = false;
     QPointF end = docPos;
-    if (event && event->modifiers().testFlag(Qt::ShiftModifier)) {
+    if (m_fixedWidth > 0.0 && m_fixedHeight > 0.0) {
+        // Fixed output size (px), anchored at drag start, positive direction.
+        end = QPointF(m_startDoc.x() + m_fixedWidth, m_startDoc.y() + m_fixedHeight);
+    } else if (m_fixedRatio > 0.0) {
+        // Fixed proportions (width/height); dominant drag axis wins, direction
+        // preserved per axis. Overrides shift-square.
+        const double dx = docPos.x() - m_startDoc.x();
+        const double dy = docPos.y() - m_startDoc.y();
+        double ax = std::abs(dx);
+        double ay = std::abs(dy);
+        if (ax / m_fixedRatio > ay)
+            ay = ax / m_fixedRatio;
+        else
+            ax = ay * m_fixedRatio;
+        end = QPointF(m_startDoc.x() + (dx >= 0 ? ax : -ax),
+                      m_startDoc.y() + (dy >= 0 ? ay : -ay));
+    } else if (event && event->modifiers().testFlag(Qt::ShiftModifier)) {
         const double dx = docPos.x() - m_startDoc.x();
         const double dy = docPos.y() - m_startDoc.y();
         const double side = std::max(std::abs(dx), std::abs(dy));

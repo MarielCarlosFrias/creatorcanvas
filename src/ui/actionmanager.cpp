@@ -423,6 +423,10 @@ void ActionManager::createActions(I18nService* i18n)
     editMaskAction->setCheckable(true);
     editChannelAction = new QAction(this);
     editChannelAction->setCheckable(true);
+    marqueeFixedRatioAction = new QAction(this);
+    marqueeFixedSizeAction = new QAction(this);
+    marqueeFixedClearAction = new QAction(this);
+    marqueeNumericAction = new QAction(this);
     viewMaskAction = new QAction(this);
     viewMaskAction->setCheckable(true);
     quickMaskAction = new QAction(this);
@@ -908,6 +912,10 @@ void ActionManager::retranslate(I18nService* i18n)
     editNotesAction->setText(i18n->t("common", "action.editNotes"));
     editMaskAction->setText(i18n->t("common", "action.editMask"));
     editChannelAction->setText(i18n->t("common", "action.editChannel"));
+    marqueeFixedRatioAction->setText(i18n->t("common", "selection.marqueeFixedRatio"));
+    marqueeFixedSizeAction->setText(i18n->t("common", "selection.marqueeFixedSize"));
+    marqueeFixedClearAction->setText(i18n->t("common", "selection.marqueeFixedClear"));
+    marqueeNumericAction->setText(i18n->t("common", "selection.marqueeNumeric"));
     viewMaskAction->setText(i18n->t("common", "action.viewMask"));
     quickMaskAction->setText(i18n->t("common", "action.quickMask"));
     releaseClippingMaskAction->setToolTip(releaseClippingMaskAction->text()
@@ -1183,6 +1191,10 @@ void ActionManager::registerShortcutActions()
     add("edit.fill", fillSelectionAction); add("edit.contentAwareFill", contentAwareFillAction); add("edit.stroke", strokeSelectionAction); add("edit.clear", clearSelectionAction);
     add("select.operations", selectionOpsAction); add("select.colorRange", colorRangeAction);
     add("select.subjectAi", selectSubjectAction);
+    add("select.marqueeFixedRatio", marqueeFixedRatioAction);
+    add("select.marqueeFixedSize", marqueeFixedSizeAction);
+    add("select.marqueeFixedClear", marqueeFixedClearAction);
+    add("select.marqueeNumeric", marqueeNumericAction);
     add("tool.select", toolSelectAction); add("tool.marquee", toolMarqueeAction); add("tool.crop", toolCropAction);
     add("tool.scissors", toolScissorsAction); add("tool.wand", toolWandAction); add("tool.clone", toolCloneAction);
     add("tool.paint", toolPaintAction); add("tool.gradient", toolGradientAction); add("tool.flood", toolFloodAction);

@@ -121,6 +121,12 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     selectMenu->addAction(m_actions->saveSelectionAction);
     loadSelectionMenu = selectMenu->addMenu(QString());
     selectMenu->addSeparator();
+    // Marquee geometry constraints + numeric rect/ellipse
+    selectMenu->addAction(m_actions->marqueeFixedRatioAction);
+    selectMenu->addAction(m_actions->marqueeFixedSizeAction);
+    selectMenu->addAction(m_actions->marqueeFixedClearAction);
+    selectMenu->addAction(m_actions->marqueeNumericAction);
+    selectMenu->addSeparator();
     selectMenu->addAction(m_actions->selectionOpsAction);
 
     modifyMenu = selectMenu->addMenu(QStringLiteral("Modify"));

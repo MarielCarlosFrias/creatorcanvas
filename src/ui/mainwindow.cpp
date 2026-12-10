@@ -7,6 +7,7 @@
 #include "core/selection/SelectionEngine.h"
 #include "core/selection/SelectionOperations.h"
 #include "core/image/ImageProcessing.h"
+#include "tools/MarqueeTool.h"
 #include "core/image/ImageLimits.h"
 #include "core/templates/TemplateFactory.h"
 #include "core/history/DocumentCommands.h"
@@ -2572,6 +2573,53 @@ void MainWindow::connectActionSignals()
             m_history->execute(std::move(compound));
     });
 
+    // ---- Marquee geometry constraints + numeric ----
+    connect(m_actions->marqueeFixedRatioAction, &QAction::triggered, this, [this] {
+        if (!m_canvas) return;
+        bool ok = false;
+        const double ratio = QInputDialog::getDouble(
+            this,
+            (m_i18n ? m_i18n->t("editor", "selection.marquee.fixedRatioTitle") : QStringLiteral("Fixed Ratio")),
+            (m_i18n ? m_i18n->t("editor", "selection.marquee.fixedRatioPrompt") : QStringLiteral("Width / height ratio:")),
+            1.0, 0.001, 100.0, 3, &ok);
+        if (!ok) return;
+        m_canvas->setMarqueeFixedRatio(ratio);
+        if (ratio > 0.0) m_canvas->setMarqueeFixedSize(0, 0);
+    });
+    connect(m_actions->marqueeFixedSizeAction, &QAction::triggered, this, [this] {
+        if (!m_canvas) return;
+        bool ok = false;
+        const double w = QInputDialog::getDouble(this, (m_i18n ? m_i18n->t("editor", "selection.marquee.fixedSizeTitle") : QStringLiteral("Fixed Size")), (m_i18n ? m_i18n->t("editor", "selection.marquee.widthPx") : QStringLiteral("Width (px):")), 100.0, 1.0, 100000.0, 1, &ok);
+        if (!ok) return;
+        const double h = QInputDialog::getDouble(this, (m_i18n ? m_i18n->t("editor", "selection.marquee.fixedSizeTitle") : QStringLiteral("Fixed Size")), (m_i18n ? m_i18n->t("editor", "selection.marquee.heightPx") : QStringLiteral("Height (px):")), 100.0, 1.0, 100000.0, 1, &ok);
+        if (!ok) return;
+        m_canvas->setMarqueeFixedSize(w, h);
+        m_canvas->setMarqueeFixedRatio(0.0);
+    });
+    connect(m_actions->marqueeFixedClearAction, &QAction::triggered, this, [this] {
+        if (m_canvas) m_canvas->clearMarqueeFixedGeometry();
+    });
+    connect(m_actions->marqueeNumericAction, &QAction::triggered, this, [this] {
+        if (!m_document || !m_canvas) return;
+        const int docW = m_document->width();
+        const int docH = m_document->height();
+        bool ok = false;
+        const double x = QInputDialog::getDouble(this, (m_i18n ? m_i18n->t("editor", "selection.marquee.numericTitle") : QStringLiteral("Marquee Numeric")), (m_i18n ? m_i18n->t("editor", "selection.marquee.xPx") : QStringLiteral("X (px):")), 0.0, 0.0, 1e6, 1, &ok); if (!ok) return;
+        const double y = QInputDialog::getDouble(this, (m_i18n ? m_i18n->t("editor", "selection.marquee.numericTitle") : QStringLiteral("Marquee Numeric")), (m_i18n ? m_i18n->t("editor", "selection.marquee.yPx") : QStringLiteral("Y (px):")), 0.0, 0.0, 1e6, 1, &ok); if (!ok) return;
+        const double w = QInputDialog::getDouble(this, (m_i18n ? m_i18n->t("editor", "selection.marquee.numericTitle") : QStringLiteral("Marquee Numeric")), (m_i18n ? m_i18n->t("editor", "selection.marquee.widthPx") : QStringLiteral("Width (px):")), 100.0, 1.0, 1e6, 1, &ok); if (!ok) return;
+        const double h = QInputDialog::getDouble(this, (m_i18n ? m_i18n->t("editor", "selection.marquee.numericTitle") : QStringLiteral("Marquee Numeric")), (m_i18n ? m_i18n->t("editor", "selection.marquee.heightPx") : QStringLiteral("Height (px):")), 100.0, 1.0, 1e6, 1, &ok); if (!ok) return;
+        bool ellipse = false;
+        if (MarqueeTool* mt = m_canvas->marqueeTool()) ellipse = mt->isEllipse();
+        int feather = 0;
+        if (MarqueeTool* mt = m_canvas->marqueeTool()) feather = mt->feather();
+        QImage selection = ImageProcessing::makeShapeSelection(
+            QSize(docW, docH), QRectF(x, y, w, h), ellipse, feather);
+        if (selection.isNull()) return;
+        executeSetPixelSelection(*m_document, m_history.get(), selection,
+                                 QStringLiteral("selection.marqueeNumeric"),
+                                 SelectionSpace::Document);
+    });
+
     connect(m_actions->maskToSelectionAction, &QAction::triggered, this, [this, selectedImageWithMask] {
         ImageLayer* img = selectedImageWithMask();
         if (!img || img->alphaMask.isNull())
@@ -2640,7 +2688,7 @@ void MainWindow::connectActionSignals()
             m_i18n ? m_i18n->t("editor", "selection.stroke.title")
                    : QStringLiteral("Stroke Selection"),
             m_i18n ? m_i18n->t("editor", "selection.modify.radius")
-                   : QStringLiteral("Width (px):"),
+                   : (m_i18n ? m_i18n->t("editor", "selection.marquee.widthPx") : QStringLiteral("Width (px):")),
             3.0, 1.0, 200.0, 1, &ok);
         if (!ok)
             return;

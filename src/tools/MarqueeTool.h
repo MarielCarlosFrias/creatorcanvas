@@ -29,9 +29,26 @@ public:
     void setFeather(int feather) { m_feather = qBound(0, feather, 50); }
     int feather() const { return m_feather; }
 
+    /// Fixed proportions for the next drags. `ratio` = width/height
+    /// (1.0 square, 4.0/3.0, 16.0/9.0...); 0 = off. Overrides shift-square.
+    void setFixedRatio(double ratio) { m_fixedRatio = ratio > 0.0 ? ratio : 0.0; }
+    double fixedRatio() const { return m_fixedRatio; }
+    /// Fixed output size in pixels; 0/0 = off. Overrides fixed ratio.
+    void setFixedSize(double width, double height)
+    {
+        m_fixedWidth = width > 0.0 ? width : 0.0;
+        m_fixedHeight = height > 0.0 ? height : 0.0;
+    }
+    double fixedWidth() const { return m_fixedWidth; }
+    double fixedHeight() const { return m_fixedHeight; }
+    void clearFixedGeometry() { m_fixedRatio = 0.0; m_fixedWidth = 0.0; m_fixedHeight = 0.0; }
+
 private:
     bool m_ellipse = false;
     int m_feather = 0;
+    double m_fixedRatio = 0.0;
+    double m_fixedWidth = 0.0;
+    double m_fixedHeight = 0.0;
     bool m_dragging = false;
     bool m_adding = false;
     bool m_subtracting = false;

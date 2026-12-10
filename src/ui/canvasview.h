@@ -111,6 +111,9 @@ public:
     // Opções das ferramentas novas
     void setMarqueeEllipse(bool ellipse);
     void setMarqueeFeather(int feather);
+    void setMarqueeFixedRatio(double ratio);
+    void setMarqueeFixedSize(double width, double height);
+    void clearMarqueeFixedGeometry();
     void setGradientRadial(bool radial);
     void setGradientStartColor(const QColor& color);
     void setGradientEndColor(const QColor& color);

@@ -1023,6 +1023,36 @@ private slots:
         QCOMPARE(outside, qRgba(255,255,255,255));
     }
 
+    void marqueeFixedRatioAndSize()
+    {
+        Document doc(100, 100); doc.addLayer(std::make_unique<BackgroundLayer>()); // any
+        MarqueeTool tool; ToolContext ctx; ctx.document=&doc;
+        // fixed ratio 1.0 square from (10,10) drag (30,20)
+        tool.setFixedRatio(1.0);
+        auto p=makeMouse(QEvent::MouseButtonPress,QPointF(10,10)); auto r=makeMouse(QEvent::MouseButtonRelease,QPointF(30,20));
+        tool.mousePress(&p,QPointF(10,10),ctx); tool.mouseRelease(&r,QPointF(30,20),ctx);
+        QImage sel=doc.pixelSelection(); QVERIFY(!sel.isNull());
+        // square output region: find ink bbox in document space (no image layer->doc space)
+        int minX=100,maxX=-1,minY=100,maxY=-1;
+        for (int y=0;y<sel.height();++y){ const uchar* row=sel.constScanLine(y); for (int x=0;x<sel.width();++x) if (row[x]>128){minX=qMin(minX,x);maxX=qMax(maxX,x);minY=qMin(minY,y);maxY=qMax(maxY,y);} }
+        QVERIFY(maxX>minX && maxY>minY);
+        const int bw=maxX-minX+1; const int bh=maxY-minY+1;
+        QVERIFY2(qAbs(bw-bh) <= 2, qPrintable(QStringLiteral("bw=%1 bh=%2").arg(bw).arg(bh)));  // square
+
+        // fixed size 20x15 overrides
+        tool.setFixedRatio(0.0); tool.setFixedSize(20,15);
+        // clear prior selection
+        executeSetPixelSelection(doc,nullptr,QImage(),QStringLiteral("clear"));
+        auto p2=makeMouse(QEvent::MouseButtonPress,QPointF(10,10)); auto r2=makeMouse(QEvent::MouseButtonRelease,QPointF(50,50));
+        tool.mousePress(&p2,QPointF(10,10),ctx); tool.mouseRelease(&r2,QPointF(50,50),ctx);
+        QImage sel2=doc.pixelSelection(); QVERIFY(!sel2.isNull());
+        int x0=-1,x1=-1,y0=-1,y1=-1;
+        for (int y=0;y<sel2.height();++y){ const uchar* row=sel2.constScanLine(y); for (int x=0;x<sel2.width();++x) if (row[x]>128){ if(x0<0)x0=x; x1=x; if(y0<0)y0=y; y1=y; } }
+        // just verify no wider than ~22 + content present
+        QVERIFY(sel2.constScanLine(10)[10] > 200);   // inside top-left of fixed rect
+        QVERIFY(sel2.constScanLine(35)[35] == 0);    // outside fixed 20x15
+    }
+
 };
 
 QTEST_MAIN(TestToolsExtras)

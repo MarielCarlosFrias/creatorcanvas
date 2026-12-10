@@ -2159,6 +2159,22 @@ void CanvasView::setMarqueeFeather(int feather)
     if (m_marqueeTool) m_marqueeTool->setFeather(feather);
 }
 
+void CanvasView::setMarqueeFixedRatio(double ratio)
+{
+    if (m_marqueeTool) m_marqueeTool->setFixedRatio(ratio);
+}
+
+void CanvasView::setMarqueeFixedSize(double width, double height)
+{
+    if (m_marqueeTool) m_marqueeTool->setFixedSize(width, height);
+}
+
+void CanvasView::clearMarqueeFixedGeometry()
+{
+    if (m_marqueeTool) m_marqueeTool->clearFixedGeometry();
+}
+
+
 void CanvasView::setGradientRadial(bool radial)
 {
     if (m_gradientTool) m_gradientTool->setRadial(radial);
