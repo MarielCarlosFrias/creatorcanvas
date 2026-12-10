@@ -6,6 +6,7 @@
 #include <QWidget>
 
 #include <QPointer>
+class QTimer;
 #include <QThread>
 #include <atomic>
 #include <memory>
@@ -368,6 +369,8 @@ private:
     /// uma imagem cacheada, refeita só quando a máscara muda.
     QImage m_selectionOverlay;
     qint64 m_selectionOverlayKey = 0;
+    QTimer* m_antsTimer = nullptr;   // anima as "marching ants" da seleção
+    int m_antsPhase = 0;             // fase atual das formigas (0/1)
 
     QPixmap m_shadowCache;
     QSize m_shadowCacheSize;

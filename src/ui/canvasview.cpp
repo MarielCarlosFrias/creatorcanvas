@@ -24,6 +24,7 @@
 #include "tools/PenTool.h"
 #include "tools/VectorNodeTool.h"
 #include "designtokens.h"
+#include <QTimer>
 #include <QThread>
 
 #include <QContextMenuEvent>
@@ -114,6 +115,14 @@ CanvasView::CanvasView(QWidget* parent)
     m_penTool = std::make_unique<PenTool>();
     m_vectorNodeTool = std::make_unique<VectorNodeTool>();
     m_activeTool = m_selectTool.get();
+
+    // Animação das "marching ants": só corre enquanto há seleção ativa.
+    m_antsTimer = new QTimer(this);
+    m_antsTimer->setInterval(160);
+    connect(m_antsTimer, &QTimer::timeout, this, [this] {
+        m_antsPhase ^= 1;
+        update();
+    });
 
     m_inlineTextEditor = new InlineTextEditor(this);
     connect(m_inlineTextEditor, &InlineTextEditor::textCommitted, this,
@@ -937,26 +946,58 @@ void CanvasView::paintEvent(QPaintEvent*)
     // camada original. A sobreposição vermelha permite confirmar a área antes
     // de aplicar uma máscara.
     const QImage& pixelSelection = m_document->pixelSelection();
-    if (!pixelSelection.isNull() && !m_selectedId.isNull()) {
+    // A seleção ativa tem SEMPRE feedback visual (véu + formigas animadas),
+    // mesmo sem camada de imagem selecionada ou com tamanho diferente do
+    // bitmap — antes o contorno sumia nesses casos.
+    if (!pixelSelection.isNull()) {
+        if (m_antsTimer && !m_antsTimer->isActive())
+            m_antsTimer->start();
+    } else if (m_antsTimer && m_antsTimer->isActive()) {
+        m_antsTimer->stop();
+    }
+    if (!pixelSelection.isNull()) {
         // A imagem do contorno (mesh preto/branco) é desenhada no espaço local da
         // camada e só depende da máscara de seleção e dimensões, NÃO da posição
         // ou revisão do documento (remover revision() evita reconstruir milhões
         // de pixels a cada evento de mouse move durante arraste/transform).
         const qint64 selectionKey =
             qint64(pixelSelection.cacheKey()) ^ (qint64(pixelSelection.width()) << 32)
-            ^ (qint64(pixelSelection.height()) << 16) ^ qint64(qHash(m_selectedId));
+            ^ (qint64(pixelSelection.height()) << 16) ^ qint64(qHash(m_selectedId))
+            ^ qint64(m_antsPhase * 0x9e3779b9);
         if (m_selectionOverlay.isNull() || m_selectionOverlayKey != selectionKey) {
             m_selectionOverlay = QImage();   // obriga a reconstrução apenas se a seleção mudar
             m_selectionOverlayKey = selectionKey;
         }
-        Layer* selectionLayer = m_document->findLayer(m_selectedId);
+        Layer* selectionLayer = m_selectedId.isNull() ? nullptr : m_document->findLayer(m_selectedId);
+        bool drawn = false;
         if (selectionLayer && selectionLayer->type() == LayerType::Image) {
             auto* imageLayer = static_cast<ImageLayer*>(selectionLayer);
             const QImage source = m_document->assets().decodedImage(imageLayer->assetId);
-            CanvasOverlayRenderer::drawPixelSelectionOutline(&painter, imageLayer,
-                                                             pixelSelection, source,
-                                                             docToDevice(),
-                                                             &m_selectionOverlay);
+            QImage mask = pixelSelection;
+            if (!source.isNull() && mask.size() != source.size()) {
+                // Seleção em Document-space (tamanho do canvas) numa camada
+                // menor: converte para o espaço local da camada para o
+                // contorno acompanhar o bitmap.
+                mask = SelectionOperations::selectionMaskInLayerSpace(
+                    *m_document, *imageLayer, pixelSelection, m_document->pixelSelectionSpace());
+            }
+            if (!mask.isNull() && !source.isNull() && mask.size() == source.size()
+                && !SelectionEngine::boundingBox(mask).isEmpty()) {
+                CanvasOverlayRenderer::drawPixelSelectionOutline(&painter, imageLayer,
+                                                                 mask, source,
+                                                                 docToDevice(),
+                                                                 &m_selectionOverlay,
+                                                                 m_antsPhase);
+                drawn = true;
+            }
+        }
+        if (!drawn) {
+            // Sem camada de imagem selecionada (ou conversão impossível):
+            // contorno direto no espaço do documento.
+            CanvasOverlayRenderer::drawDocumentSelectionOutline(&painter, pixelSelection,
+                                                                docToDevice(),
+                                                                &m_selectionOverlay,
+                                                                m_antsPhase);
         }
     }
 

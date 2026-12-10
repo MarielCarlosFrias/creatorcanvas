@@ -91,6 +91,10 @@ public:
                               const std::vector<WebSlice>& slices,
                               const QTransform& toDevice);
 
+    /// Constrói a malha da seleção (véu + "marching ants" preto/branco).
+    /// `antsPhase` (0/1) desloca o padrão das formigas para animação.
+    static QImage buildSelectionOverlay(const QImage& mask, int antsPhase = 0);
+
     static void drawPixelSelectionOutline(QPainter* painter,
                                           const ImageLayer* layer,
                                           const QImage& pixelSelection,
@@ -98,7 +102,16 @@ public:
                                           const QTransform& toDevice,
                                           /// Imagem do contorno já construída (cache do caller);
                                           /// quando nula, é construída aqui (caminho lento).
-                                          QImage* cachedOverlay = nullptr);
+                                          QImage* cachedOverlay = nullptr,
+                                          int antsPhase = 0);
+
+    /// Contorno de seleção no espaço do DOCUMENTO (sem camada de imagem
+    /// selecionada, ou seleção Cujo tamanho não bate com o bitmap da camada).
+    static void drawDocumentSelectionOutline(QPainter* painter,
+                                             const QImage& pixelSelection,
+                                             const QTransform& docToDevice,
+                                             QImage* cachedOverlay = nullptr,
+                                             int antsPhase = 0);
 };
 
 } // namespace cc

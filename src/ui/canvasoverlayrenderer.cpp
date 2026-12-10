@@ -464,12 +464,58 @@ void CanvasOverlayRenderer::drawWebSlices(QPainter* painter,
     painter->restore();
 }
 
+QImage CanvasOverlayRenderer::buildSelectionOverlay(const QImage& mask, int antsPhase)
+{
+    // Véu subtil sobre a área selecionada (torna-a legível em qualquer
+    // fundo — antes só a fronteira era desenhada, e em fotos claras ou
+    // escuras a selecção "desaparecia") + antenas preto/branco, que
+    // garantem contraste sobre qualquer cor.
+    QImage selectionOverlay(mask.size(), QImage::Format_ARGB32);
+    selectionOverlay.fill(Qt::transparent);
+    if (mask.isNull())
+        return selectionOverlay;
+
+    const int h = mask.height();
+    const int w = mask.width();
+    const QRgb tint = qRgba(0x43, 0x78, 0xff, 26);   // accent a ~10%
+    constexpr int kSelectedThreshold = 8;
+
+    for (int y = 0; y < h; ++y) {
+        QRgb* dst = reinterpret_cast<QRgb*>(selectionOverlay.scanLine(y));
+        const uchar* src = mask.constScanLine(y);
+        const uchar* upRow = (y > 0) ? mask.constScanLine(y - 1) : src;
+        const uchar* downRow = (y + 1 < h) ? mask.constScanLine(y + 1) : src;
+
+        for (int x = 0; x < w; ++x) {
+            const uchar here = src[x];
+            if (here >= kSelectedThreshold)
+                dst[x] = tint;
+            const uchar left = x > 0 ? src[x - 1] : here;
+            const uchar right = (x + 1 < w) ? src[x + 1] : here;
+            const uchar up = upRow[x];
+            const uchar down = downRow[x];
+            const bool edge = qAbs(int(here) - int(left)) > 20
+                           || qAbs(int(here) - int(right)) > 20
+                           || qAbs(int(here) - int(up)) > 20
+                           || qAbs(int(here) - int(down)) > 20;
+
+            if (edge) {
+                dst[x] = (((x + y) / 3 + antsPhase) % 2)
+                    ? qRgba(255, 255, 255, 255)
+                    : qRgba(0, 0, 0, 255);
+            }
+        }
+    }
+    return selectionOverlay;
+}
+
 void CanvasOverlayRenderer::drawPixelSelectionOutline(QPainter* painter,
                                                       const ImageLayer* layer,
                                                       const QImage& pixelSelection,
                                                       const QImage& sourceImage,
                                                       const QTransform& toDevice,
-                                                      QImage* cachedOverlay)
+                                                      QImage* cachedOverlay,
+                                                      int antsPhase)
 {
     // painter incluído: a função também DESENHA o resultado, por isso um
     // ponteiro nulo crasharia (apanhado por um teste que passava null).
@@ -489,50 +535,41 @@ void CanvasOverlayRenderer::drawPixelSelectionOutline(QPainter* painter,
     }
 
     // Caminho lento: constrói a malha (era feito em CADA pintura).
-    // Véu subtil sobre a área selecionada (torna-a legível em qualquer
-    // fundo — antes só a fronteira era desenhada, e em fotos claras ou
-    // escuras a selecção "desaparecia") + antenas preto/branco, que
-    // garantem contraste sobre qualquer cor.
-    QImage selectionOverlay(pixelSelection.size(), QImage::Format_ARGB32);
-    selectionOverlay.fill(Qt::transparent);
-
-    const int h = pixelSelection.height();
-    const int w = pixelSelection.width();
-    const QRgb tint = qRgba(0x43, 0x78, 0xff, 26);   // accent a ~10%
-    constexpr int kSelectedThreshold = 8;
-
-    for (int y = 0; y < h; ++y) {
-        QRgb* dst = reinterpret_cast<QRgb*>(selectionOverlay.scanLine(y));
-        const uchar* src = pixelSelection.constScanLine(y);
-        const uchar* upRow = (y > 0) ? pixelSelection.constScanLine(y - 1) : src;
-        const uchar* downRow = (y + 1 < h) ? pixelSelection.constScanLine(y + 1) : src;
-
-        for (int x = 0; x < w; ++x) {
-            const uchar here = src[x];
-            if (here >= kSelectedThreshold)
-                dst[x] = tint;
-            const uchar left = x > 0 ? src[x - 1] : here;
-            const uchar right = (x + 1 < w) ? src[x + 1] : here;
-            const uchar up = upRow[x];
-            const uchar down = downRow[x];
-            const bool edge = qAbs(int(here) - int(left)) > 20
-                           || qAbs(int(here) - int(right)) > 20
-                           || qAbs(int(here) - int(up)) > 20
-                           || qAbs(int(here) - int(down)) > 20;
-
-            if (edge) {
-                dst[x] = ((x + y) / 3) % 2
-                    ? qRgba(255, 255, 255, 255)
-                    : qRgba(0, 0, 0, 255);
-            }
-        }
-    }
+    const QImage selectionOverlay = buildSelectionOverlay(pixelSelection, antsPhase);
 
     if (cachedOverlay)
         *cachedOverlay = selectionOverlay;
 
     painter->save();
     painter->setTransform(layer->transform.matrix(layer->contentBounds()) * toDevice);
+    painter->drawImage(QPointF(0, 0), selectionOverlay);
+    painter->restore();
+}
+
+void CanvasOverlayRenderer::drawDocumentSelectionOutline(QPainter* painter,
+                                                         const QImage& pixelSelection,
+                                                         const QTransform& docToDevice,
+                                                         QImage* cachedOverlay,
+                                                         int antsPhase)
+{
+    if (!painter || pixelSelection.isNull())
+        return;
+
+    if (cachedOverlay && !cachedOverlay->isNull()
+        && cachedOverlay->size() == pixelSelection.size()) {
+        painter->save();
+        painter->setTransform(docToDevice);
+        painter->drawImage(QPointF(0, 0), *cachedOverlay);
+        painter->restore();
+        return;
+    }
+
+    const QImage selectionOverlay = buildSelectionOverlay(pixelSelection, antsPhase);
+    if (cachedOverlay)
+        *cachedOverlay = selectionOverlay;
+
+    painter->save();
+    painter->setTransform(docToDevice);
     painter->drawImage(QPointF(0, 0), selectionOverlay);
     painter->restore();
 }

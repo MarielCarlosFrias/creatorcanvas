@@ -1234,6 +1234,104 @@ private slots:
         QCOMPARE(static_cast<int>(re->blendMode), static_cast<int>(BlendMode::Luminosity));
     }
 
+    void clippedLayerOverSmallerImageBase()
+    {
+        // Cenario da captura: canvas maior que a imagem base; a camada
+        // clipped acima deve aparecer SOMENTE onde a base tem alfa.
+        Document doc(100, 100);
+        auto bg = std::make_unique<BackgroundLayer>();
+        bg->fill = Qt::white;
+        QVERIFY(doc.addLayer(std::move(bg)));
+
+        QImage baseBmp(40, 30, QImage::Format_ARGB32_Premultiplied);
+        baseBmp.fill(Qt::red);
+        auto base = std::make_unique<ImageLayer>();
+        base->assetId = doc.assets().addImage(baseBmp);
+        base->naturalWidth = 40; base->naturalHeight = 30;
+        base->transform.position = QPointF(50, 40); // bitmap em (30,25)..(69,54)
+        QVERIFY(doc.addLayer(std::move(base)));
+
+        QImage topBmp(100, 100, QImage::Format_ARGB32_Premultiplied);
+        topBmp.fill(Qt::blue);
+        auto top = std::make_unique<ImageLayer>();
+        top->assetId = doc.assets().addImage(topBmp);
+        top->naturalWidth = 100; top->naturalHeight = 100;
+        top->transform.position = QPointF(50, 50);
+        top->clipped = true;
+        QVERIFY(doc.addLayer(std::move(top)));
+
+        QImage out(100, 100, QImage::Format_ARGB32_Premultiplied);
+        out.fill(Qt::transparent);
+        renderTo(out, doc);
+
+        QCOMPARE(out.pixelColor(40, 30), QColor(Qt::blue));   // dentro da base: clipped aparece
+        QCOMPARE(out.pixelColor(10, 10), QColor(Qt::white));  // fora da base: so fundo
+        QCOMPARE(out.pixelColor(75, 60), QColor(Qt::white));  // fora da base (dir/inf): so fundo
+        clearRendererCaches();
+    }
+
+    void clippedLayerOverBaseWithTransparentHole()
+    {
+        // Base com furo transparente: clipped nao pode vazar pelo furo.
+        Document doc(32, 32);
+        QImage baseBmp(32, 32, QImage::Format_ARGB32_Premultiplied);
+        baseBmp.fill(Qt::transparent);
+        {
+            QPainter p(&baseBmp);
+            p.fillRect(16, 0, 16, 32, Qt::red); // metade direita opaca
+        }
+        auto base = std::make_unique<ImageLayer>();
+        base->assetId = doc.assets().addImage(baseBmp);
+        base->naturalWidth = 32; base->naturalHeight = 32;
+        base->transform.position = QPointF(16, 16);
+        QVERIFY(doc.addLayer(std::move(base)));
+
+        QImage topBmp(32, 32, QImage::Format_ARGB32_Premultiplied);
+        topBmp.fill(Qt::blue);
+        auto top = std::make_unique<ImageLayer>();
+        top->assetId = doc.assets().addImage(topBmp);
+        top->naturalWidth = 32; top->naturalHeight = 32;
+        top->transform.position = QPointF(16, 16);
+        top->clipped = true;
+        QVERIFY(doc.addLayer(std::move(top)));
+
+        RenderOptions opts;
+        opts.drawCheckerboard = false;
+        opts.canvasBorder = QColor(0, 0, 0, 0);
+        QImage out(32, 32, QImage::Format_ARGB32_Premultiplied);
+        out.fill(Qt::transparent);
+        renderTo(out, doc, opts);
+
+        QCOMPARE(out.pixelColor(24, 16), QColor(Qt::blue));      // base opaca: clipped aparece
+        QCOMPARE(out.pixelColor(8, 16).alpha(), 0);              // furo da base: nada
+        clearRendererCaches();
+    }
+
+    void imageLayerBaseKeepsTransparentHole()
+    {
+        Document doc(32, 32);
+        QImage baseBmp(32, 32, QImage::Format_ARGB32_Premultiplied);
+        baseBmp.fill(Qt::transparent);
+        {
+            QPainter p(&baseBmp);
+            p.fillRect(16, 0, 16, 32, Qt::red); // metade direita opaca
+        }
+        auto base = std::make_unique<ImageLayer>();
+        base->assetId = doc.assets().addImage(baseBmp);
+        base->naturalWidth = 32; base->naturalHeight = 32;
+        base->transform.position = QPointF(16, 16);
+        QVERIFY(doc.addLayer(std::move(base)));
+        RenderOptions opts;
+        opts.drawCheckerboard = false;
+        opts.canvasBorder = QColor(0, 0, 0, 0);
+        QImage out(32, 32, QImage::Format_ARGB32_Premultiplied);
+        out.fill(Qt::transparent);
+        renderTo(out, doc, opts);
+        QCOMPARE(out.pixelColor(8, 16).alpha(), 0);
+        QCOMPARE(out.pixelColor(24, 16), QColor(Qt::red));
+        clearRendererCaches();
+    }
+
 };
 
 

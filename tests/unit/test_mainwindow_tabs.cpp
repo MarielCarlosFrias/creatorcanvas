@@ -1742,6 +1742,133 @@ loadMenu->popup(QPoint(0, 0));
         canvas->setChannelVisibilityMask(15);
     }
 
+    void selectionOutlineVisibleWithSmallerImageLayerAndAnimated()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        window.show(); QTest::qWaitForWindowExposed(&window);
+        Document* doc = window.document(); QVERIFY(doc);
+        const int dw = doc->width(), dh = doc->height();
+
+        // Camada de imagem MENOR que o canvas e deslocada (como na captura).
+        const int lw = dw / 2, lh = dh / 2;
+        QImage bmp(lw, lh, QImage::Format_ARGB32); bmp.fill(Qt::red);
+        auto layer = std::make_unique<ImageLayer>();
+        layer->assetId = doc->assets().addImage(bmp);
+        layer->naturalWidth = lw; layer->naturalHeight = lh;
+        layer->transform.position = QPointF(dw / 4.0 + lw / 2.0, dh / 4.0 + lh / 2.0);
+        const LayerId imageId = layer->id();
+        QVERIFY(doc->addLayer(std::move(layer)));
+        window.selectLayer(imageId);
+
+        CanvasView* canvas = window.findChild<CanvasView*>(); QVERIFY(canvas);
+        canvas->resize(qMax(400, dw + 40), qMax(300, dh + 40));
+        QTest::qWait(60);
+
+        auto diffCount = [](const QImage& a, const QImage& b) {
+            if (a.size() != b.size()) return -1;
+            int d = 0;
+            for (int y = 0; y < a.height(); ++y)
+                for (int x = 0; x < a.width(); ++x) {
+                    const QRgb pa = a.pixel(x, y), pb = b.pixel(x, y);
+                    if (qAbs(int(qRed(pa)) - int(qRed(pb))) > 12
+                        || qAbs(int(qGreen(pa)) - int(qGreen(pb))) > 12
+                        || qAbs(int(qBlue(pa)) - int(qBlue(pb))) > 12
+                        || qAbs(int(qAlpha(pa)) - int(qAlpha(pb))) > 12)
+                        ++d;
+                }
+            return d;
+        };
+        auto grabPixels = [&]() { canvas->update(); QTest::qWait(40); return canvas->grab().toImage(); };
+        const QImage base = grabPixels();
+
+        // Seleção Document-space (tamanho do canvas) — antes o contorno sumia.
+        QImage mask(dw, dh, QImage::Format_Alpha8); mask.fill(0);
+        const int mx = dw / 4 + 20, my = dh / 4 + 20;   // dentro da área da camada
+        for (int y = my; y < my + 40; ++y) {
+            uchar* row = mask.scanLine(y);
+            for (int x = mx; x < mx + 60; ++x) row[x] = 255;
+        }
+        doc->setPixelSelection(mask, SelectionSpace::Document);
+        const QImage withSel = grabPixels();
+        QVERIFY2(diffCount(base, withSel) > 50, "contorno da seleção deve ser visível com camada menor");
+
+        // Animação: ~200 ms = 1 tick do timer (160 ms) -> fase das formigas muda.
+        QTest::qWait(200);
+        canvas->update();
+        const QImage withSel2 = canvas->grab().toImage();
+        QVERIFY2(diffCount(withSel, withSel2) > 0, "marching ants devem animar");
+
+        // Sem camada selecionada: contorno continua visível (espaço do documento).
+        canvas->setSelectedLayer(LayerId());
+        const QImage noLayer = grabPixels();
+        QVERIFY2(diffCount(base, noLayer) > 50, "contorno deve aparecer mesmo sem camada selecionada");
+
+        // Limpar a seleção remove o contorno (re-seleciona a camada para
+        // comparar com o mesmo estado de handles do base).
+        window.selectLayer(imageId);
+        doc->setPixelSelection(QImage(), SelectionSpace::Document);
+        const QImage cleared = grabPixels();
+        QVERIFY2(diffCount(cleared, base) <= 2, "contorno deve sumir ao limpar a seleção");
+    }
+
+    void clippingMaskVisibleOnCanvas()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        window.show(); QTest::qWaitForWindowExposed(&window);
+        Document* doc = window.document(); QVERIFY(doc);
+        const int dw = doc->width(), dh = doc->height();
+
+        auto bg = std::make_unique<BackgroundLayer>();
+        bg->fill = Qt::white;
+        QVERIFY(doc->addLayer(std::move(bg)));
+
+        // Base: imagem vermelha só na metade esquerda do canvas.
+        const int lw = dw / 2;
+        QImage baseBmp(lw, dh, QImage::Format_ARGB32); baseBmp.fill(Qt::red);
+        auto base = std::make_unique<ImageLayer>();
+        base->assetId = doc->assets().addImage(baseBmp);
+        base->naturalWidth = lw; base->naturalHeight = dh;
+        base->transform.position = QPointF(lw / 2.0, dh / 2.0);
+        const LayerId baseId = base->id();
+        QVERIFY(doc->addLayer(std::move(base)));
+
+        // Top: azul full-canvas, clipped à base.
+        QImage topBmp(dw, dh, QImage::Format_ARGB32); topBmp.fill(Qt::blue);
+        auto top = std::make_unique<ImageLayer>();
+        top->assetId = doc->assets().addImage(topBmp);
+        top->naturalWidth = dw; top->naturalHeight = dh;
+        top->transform.position = QPointF(dw / 2.0, dh / 2.0);
+        const LayerId topId = top->id();
+        QVERIFY(doc->addLayer(std::move(top)));
+        QVERIFY(doc->setLayerClipped(topId, true));
+        QVERIFY(doc->findLayer(topId)->clipped);
+
+        window.selectLayer(topId);
+        CanvasView* canvas = window.findChild<CanvasView*>(); QVERIFY(canvas);
+        canvas->resize(qMax(400, dw + 40), qMax(300, dh + 40));
+        QTest::qWait(60);
+        canvas->update(); QTest::qWait(40);
+        const QImage img = canvas->grab().toImage();
+        const QTransform t = canvas->docToDevice();
+        const QPoint leftDev = t.map(QPointF(dw / 4.0, dh / 2.0)).toPoint();
+        const QPoint rightDev = t.map(QPointF(3.0 * dw / 4.0, dh / 2.0)).toPoint();
+        QVERIFY(img.valid(leftDev) && img.valid(rightDev));
+        const QColor cLeft = img.pixelColor(leftDev);
+        const QColor cRight = img.pixelColor(rightDev);
+        QVERIFY2(cLeft.blue() > 150 && cLeft.red() < 100, "dentro da base deve mostrar o clipped (azul)");
+        // fora da base: fundo branco (se vazasse, ficaria azul: r baixo, b alto)
+        QVERIFY2(cRight.red() > 140 && cRight.green() > 140 && cRight.blue() <= cRight.red(),
+                 "fora da base não pode vazar o clipped");
+    }
+
     void paintIntoMaskViewMaskAndQuickMaskActions()
     {
         QTemporaryDir tmpDir;
