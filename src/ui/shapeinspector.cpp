@@ -683,7 +683,8 @@ void ShapeInspector::retranslateUi()
     m_gradientKindCombo->clear();
     m_gradientKindCombo->addItem(m_i18n->t("editor", "shape.gradient.linear"));
     m_gradientKindCombo->addItem(m_i18n->t("editor", "shape.gradient.radial"));
-    m_gradientKindCombo->setCurrentIndex(gk >= 0 ? gk : 0);
+    m_gradientKindCombo->addItem(m_i18n->t("editor", "shape.gradient.conic"));
+    m_gradientKindCombo->setCurrentIndex(gk >= 0 && gk < m_gradientKindCombo->count() ? gk : 0);
     m_starPointsLabel->setText(m_i18n->t("editor", "shape.starPoints"));
     m_starRatioLabel->setText(m_i18n->t("editor", "shape.starSharpness"));
     m_dashLabel->setText(m_i18n->t("editor", "shape.strokeDash"));

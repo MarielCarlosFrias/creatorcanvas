@@ -63,6 +63,23 @@ void ToolOptionsBar::setCanvas(CanvasView* canvas)
 {
     m_canvas = canvas;
     syncInitialValues();
+    if (m_canvas) {
+        // [ ] muda o tamanho do pincel no CanvasView: manter o slider em dia.
+        connect(m_canvas, &CanvasView::paintSizeChanged, this, [this](int size) {
+            if (!m_paintSizeSlider || m_paintSizeSlider->value() == size)
+                return;
+            const QSignalBlocker blocker(m_paintSizeSlider);
+            m_paintSizeSlider->setValue(size);
+            if (m_paintSizeValueLabel)
+                m_paintSizeValueLabel->setText(QString::number(size) + QStringLiteral("px"));
+        });
+    }
+}
+
+void ToolOptionsBar::setSelectAiEnabled(bool enabled)
+{
+    if (m_selectAiBgBtn)
+        m_selectAiBgBtn->setEnabled(enabled);
 }
 
 void ToolOptionsBar::setI18n(I18nService* i18n)
@@ -76,9 +93,17 @@ void ToolOptionsBar::setCurrentTool(CanvasTool tool)
     if (m_stack) {
         m_stack->setCurrentIndex(toolOptionsPageIndex(tool));
     }
+    if (tool == CanvasTool::Lasso)
+        syncLassoControls();
+}
+
+void ToolOptionsBar::syncLassoControls()
+{
     // Reflete o estado actual do laço (pode ter sido mudado pelos toggles do
-    // menu Seleccionar) sem re-disparar os setters.
-    if (tool == CanvasTool::Lasso && m_canvas) {
+    // menu Seleccionar) sem re-disparar os setters. Só quando a página do
+    // laço está activa — mudanças via menu com outra ferramenta activa não
+    // devem trocar a página.
+    if (m_canvas && m_stack && m_stack->currentIndex() == 13) {
         auto syncCheck = [](QCheckBox* c, bool v) {
             if (!c) return;
             const QSignalBlocker blocker(c);
@@ -272,6 +297,12 @@ void ToolOptionsBar::buildUi()
     connect(m_wandTolSlider, &QSlider::valueChanged, this, [this](int val) {
         m_wandTolValueLabel->setText(QString::number(val) + QStringLiteral("%"));
         if (m_canvas) m_canvas->setWandTolerance(val);
+        if (m_floodTolSlider && m_floodTolSlider->value() != val) {
+            const QSignalBlocker blocker(m_floodTolSlider);
+            m_floodTolSlider->setValue(val);
+            if (m_floodTolValueLabel)
+                m_floodTolValueLabel->setText(QString::number(val) + QStringLiteral("%"));
+        }
     });
 
     m_wandContiguousCheck = new QCheckBox(this);
@@ -444,6 +475,12 @@ void ToolOptionsBar::buildUi()
     connect(m_floodTolSlider, &QSlider::valueChanged, this, [this](int val) {
         m_floodTolValueLabel->setText(QString::number(val) + QStringLiteral("%"));
         if (m_canvas) m_canvas->setWandTolerance(val);
+        if (m_wandTolSlider && m_wandTolSlider->value() != val) {
+            const QSignalBlocker blocker(m_wandTolSlider);
+            m_wandTolSlider->setValue(val);
+            if (m_wandTolValueLabel)
+                m_wandTolValueLabel->setText(QString::number(val) + QStringLiteral("%"));
+        }
     });
 
     floodLayout->addWidget(m_floodColorBtn);
@@ -792,6 +829,7 @@ void ToolOptionsBar::applyCompact(bool compact)
 
     for (QLabel* label : {m_cropAspectLabel, m_scissorsModeLabel, m_wandTolLabel,
                           m_cloneRadiusLabel, m_cloneHardnessLabel, m_cloneOpacityLabel,
+                          m_paintBrushLabel,
                           m_paintSizeLabel, m_paintOpacityLabel, m_floodTolLabel,
                           m_marqueeShapeLabel, m_marqueeFeatherLabel,
                           m_lassoFeatherLabel, m_lassoRadiusLabel,
@@ -815,6 +853,7 @@ void ToolOptionsBar::applyCompact(bool compact)
     }
     for (QComboBox* combo : {m_marqueeShapeCombo, m_gradientTypeCombo,
                              m_retouchModeCombo, m_healingModeCombo,
+                             m_cropAspectCombo, m_scissorsModeCombo,
                              m_paintBrushCombo}) {
         if (combo)
             combo->setMinimumWidth(hideLabels ? 56 : 80);
@@ -844,7 +883,7 @@ void ToolOptionsBar::retranslateUi()
         m_cropAspectCombo->setItemText(2, m_i18n->t("editor", "tools.crop.widescreen"));
         m_cropAspectCombo->setItemText(3, m_i18n->t("editor", "tools.crop.standard"));
         m_cropAspectCombo->setItemText(4, m_i18n->t("editor", "tools.crop.portrait"));
-        m_cropAspectCombo->setItemText(5, QStringLiteral("4:5 (Instagram)"));
+        m_cropAspectCombo->setItemText(5, m_i18n->t("editor", "tools.crop.instagramPortrait"));
     }
 
     if (m_scissorsModeLabel)
@@ -880,10 +919,41 @@ void ToolOptionsBar::retranslateUi()
 
     if (m_paintBrushLabel)
         m_paintBrushLabel->setText(m_i18n->t("editor", "tools.paint.brush"));
+    if (m_paintBrushCombo && m_paintBrushCombo->count() >= 5) {
+        m_paintBrushCombo->setItemText(0, m_i18n->t("editor", "tools.paint.brush"));
+        m_paintBrushCombo->setItemText(1, m_i18n->t("editor", "tools.paint.pencil"));
+        m_paintBrushCombo->setItemText(2, m_i18n->t("editor", "tools.paint.highlighter"));
+        m_paintBrushCombo->setItemText(3, m_i18n->t("editor", "tools.paint.airbrush"));
+        m_paintBrushCombo->setItemText(4, m_i18n->t("editor", "tools.paint.eraser"));
+    }
+    if (m_paintColorBtn)
+        m_paintColorBtn->setToolTip(m_i18n->t("editor", "tools.paint.color"));
+    if (m_floodColorBtn)
+        m_floodColorBtn->setToolTip(m_i18n->t("editor", "tools.paint.color"));
     if (m_paintSizeLabel)
         m_paintSizeLabel->setText(m_i18n->t("editor", "tools.paint.size"));
     if (m_paintOpacityLabel)
         m_paintOpacityLabel->setText(m_i18n->t("editor", "tools.paint.opacity"));
+    // Tooltips nos sliders: no modo compacto os rótulos escondem-se e cada
+    // slider só se identifica pelo tooltip/valores.
+    auto tipSlider = [](QSlider* slider, const QString& text) {
+        if (slider && !text.isEmpty())
+            slider->setToolTip(text);
+    };
+    tipSlider(m_paintSizeSlider, m_i18n->t("editor", "tools.paint.size"));
+    tipSlider(m_paintOpacitySlider, m_i18n->t("editor", "tools.paint.opacity"));
+    tipSlider(m_wandTolSlider, m_i18n->t("editor", "tools.wand.tolerance"));
+    tipSlider(m_floodTolSlider, m_i18n->t("editor", "tools.flood.tolerance"));
+    tipSlider(m_cloneRadiusSlider, m_i18n->t("editor", "tools.clone.radius"));
+    tipSlider(m_cloneHardnessSlider, m_i18n->t("editor", "tools.clone.hardness"));
+    tipSlider(m_cloneOpacitySlider, m_i18n->t("editor", "tools.clone.opacity"));
+    tipSlider(m_marqueeFeatherSlider, m_i18n->t("editor", "tools.marquee.feather"));
+    tipSlider(m_lassoFeatherSlider, m_i18n->t("editor", "tools.marquee.feather"));
+    tipSlider(m_lassoRadiusSlider, m_i18n->t("editor", "selection.lasso.magneticRadiusTitle"));
+    tipSlider(m_retouchSizeSlider, m_i18n->t("editor", "tools.retouch.size"));
+    tipSlider(m_retouchStrengthSlider, m_i18n->t("editor", "tools.retouch.strength"));
+    tipSlider(m_healingRadiusSlider, m_i18n->t("editor", "tools.healing.radius"));
+    tipSlider(m_healingStrengthSlider, m_i18n->t("editor", "tools.healing.strength"));
     if (m_floodTolLabel)
         m_floodTolLabel->setText(m_i18n->t("editor", "tools.flood.tolerance"));
 

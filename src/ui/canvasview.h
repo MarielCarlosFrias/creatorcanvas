@@ -217,6 +217,7 @@ public slots:
 
 signals:
     void toolChanged(CanvasTool tool);
+    void paintSizeChanged(int size);
     void zoomChanged(double zoom);
     void cursorMoved(const QPointF& documentPos);
     void fileDropped(const QString& filePath);

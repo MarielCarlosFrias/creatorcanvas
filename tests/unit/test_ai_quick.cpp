@@ -7,6 +7,7 @@
 #include <QPointer>
 #include <QToolButton>
 #include <QMouseEvent>
+#include <QKeyEvent>
 #include <QApplication>
 #include <atomic>
 #include <memory>
@@ -30,6 +31,7 @@ private slots:
     void testResultAppliedOnlyToTargetLayer();
     void testDialogResetActionReachesMaskCanvas();
     void testMaskBrushStrokeIsContinuous();
+    void testPaintSizeBracketKeys();
     void testSharedInstanceCachesSessionPerModelPath();
     void testApplyMatteSubjectHoleSpecksAndCancel();
 };
@@ -256,6 +258,34 @@ void TestAiQuick::testMaskBrushStrokeIsContinuous()
     QCOMPARE(qAlpha(edited.pixel(90, 50)), 0);
     // Away from the stroke the image stays opaque.
     QCOMPARE(qAlpha(edited.pixel(50, 10)), 255);
+}
+
+void TestAiQuick::testPaintSizeBracketKeys()
+{
+    // A dica do pincel promete [ e ] para o tamanho: as teclas têm de
+    // ajustar de facto (e avisar a barra de opções via sinal).
+    CanvasView canvas;
+    canvas.show();
+    canvas.setFocus();
+    QVERIFY(QTest::qWaitForWindowExposed(&canvas));
+    canvas.setTool(CanvasTool::Paint);
+    QSignalSpy sizeSpy(&canvas, &CanvasView::paintSizeChanged);
+    QVERIFY(sizeSpy.isValid());
+
+    canvas.setPaintSize(20);
+    QCOMPARE(sizeSpy.count(), 1);
+    QCOMPARE(sizeSpy.last().at(0).toInt(), 20);
+
+    QTest::keyPress(&canvas, Qt::Key_BracketRight);
+    QCOMPARE(sizeSpy.last().at(0).toInt(), 22);
+
+    QTest::keyPress(&canvas, Qt::Key_BracketLeft, Qt::ShiftModifier);
+    QCOMPARE(sizeSpy.last().at(0).toInt(), 12);
+
+    // Fora da ferramenta de pintura as teclas não mexem no tamanho.
+    canvas.setTool(CanvasTool::Select);
+    QTest::keyPress(&canvas, Qt::Key_BracketRight);
+    QCOMPARE(sizeSpy.last().at(0).toInt(), 12);
 }
 
 void TestAiQuick::testSharedInstanceCachesSessionPerModelPath()

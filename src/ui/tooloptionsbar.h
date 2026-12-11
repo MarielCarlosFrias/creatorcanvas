@@ -29,6 +29,10 @@ public:
 
     void setCurrentTool(CanvasTool tool);
     int currentToolIndex() const;
+    /// Reflects lasso state set elsewhere (Select menu) into page controls.
+    void syncLassoControls();
+    /// Enables the Select-page AI background button (image layer selected).
+    void setSelectAiEnabled(bool enabled);
 
     void applyCompact(bool compact);
     void retranslateUi();

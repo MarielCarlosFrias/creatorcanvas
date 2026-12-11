@@ -620,6 +620,7 @@ private slots:
 
         auto* act2 = new QAction(QStringLiteral("Lasso Tool"), this);
         act2->setCheckable(true);
+        act2->setShortcut(QKeySequence(QStringLiteral("Q")));
         act2->setIcon(ThemeIcons::toolScissors());
 
         auto* act3 = new QAction(QStringLiteral("Magic Wand Tool"), this);
@@ -650,6 +651,15 @@ private slots:
         QCOMPARE(slotBtn.currentAction(), act3);
         QCOMPARE(slotBtn.text(), QStringLiteral("Magic Wand Tool"));
 
+        // 4b. Tooltip do grupo lista as ferramentas irmãs com atalhos vivos
+        // (flyout descoberto só pelo triângulo de 5px era invisível).
+        {
+            const QString tip = slotBtn.toolTip();
+            QVERIFY2(tip.contains(QStringLiteral("Marquee Tool")), qPrintable(tip));
+            QVERIFY2(tip.contains(QStringLiteral("Lasso Tool")), qPrintable(tip));
+            QVERIFY(tip.contains(QKeySequence(QStringLiteral("Q")).toString(QKeySequence::NativeText)));
+        }
+
         // 5. Verifica slot com ferramenta única (sem menu nem popup)
         auto* singleAct = new QAction(QStringLiteral("Move Tool"), this);
         ToolSlotButton singleBtn({singleAct});
@@ -657,6 +667,7 @@ private slots:
         QCOMPARE(singleBtn.currentAction(), singleAct);
         QVERIFY(singleBtn.menu() == nullptr);
     }
+
 };
 
 QTEST_MAIN(TestUiPhase1)

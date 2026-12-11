@@ -1638,6 +1638,16 @@ void CanvasView::keyPressEvent(QKeyEvent* event)
         event->accept();
         return;
     }
+    // [ ] ajustam o tamanho do pincel (a dica da ferramenta promete isto).
+    if (m_tool == CanvasTool::Paint && m_paintTool
+        && (event->key() == Qt::Key_BracketLeft || event->key() == Qt::Key_BracketRight)) {
+        const int step = (event->modifiers() & Qt::ShiftModifier) ? 10 : 2;
+        const int delta = event->key() == Qt::Key_BracketLeft ? -step : step;
+        setPaintSize(qBound(1, m_paintTool->size() + delta, 200));
+        event->accept();
+        return;
+    }
+
     if (m_activeTool) {
         m_activeTool->keyPress(event, makeToolContext());
         if (event->isAccepted())
@@ -2181,8 +2191,10 @@ void CanvasView::setPaintColor(const QColor& color)
 
 void CanvasView::setPaintSize(int size)
 {
-    if (m_paintTool)
+    if (m_paintTool) {
         m_paintTool->setSize(size);
+        emit paintSizeChanged(m_paintTool->size());
+    }
     update();
 }
 
