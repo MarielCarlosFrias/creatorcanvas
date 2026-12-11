@@ -32,6 +32,7 @@ private slots:
     void testDialogResetActionReachesMaskCanvas();
     void testMaskBrushStrokeIsContinuous();
     void testPaintSizeBracketKeys();
+    void testAltEyedropperDoesNotStealSelectionGestures();
     void testSharedInstanceCachesSessionPerModelPath();
     void testApplyMatteSubjectHoleSpecksAndCancel();
 };
@@ -286,6 +287,57 @@ void TestAiQuick::testPaintSizeBracketKeys()
     canvas.setTool(CanvasTool::Select);
     QTest::keyPress(&canvas, Qt::Key_BracketRight);
     QCOMPARE(sizeSpy.last().at(0).toInt(), 12);
+}
+
+void TestAiQuick::testAltEyedropperDoesNotStealSelectionGestures()
+{
+    // Alt+click samples a colour with paint-like tools, but with the
+    // selection tools Alt is their OWN gesture (subtract/intersect) and
+    // must not be stolen by the temporary eyedropper.
+    Document doc(64, 64);
+    QImage red(64, 64, QImage::Format_ARGB32);
+    red.fill(QColor(200, 30, 30, 255));
+    auto layer = std::make_unique<ImageLayer>();
+    layer->assetId = doc.assets().addImage(red);
+    layer->naturalWidth = 64;
+    layer->naturalHeight = 64;
+    layer->transform.position = QPointF(32, 32);
+    const LayerId layerId = layer->id();
+    QVERIFY(doc.addLayer(std::move(layer)));
+
+    CanvasView view;
+    view.setDocument(&doc);
+    view.resize(256, 256);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setSelectedLayer(layerId);
+
+    const QPoint devPos = view.docToDevice().map(QPointF(32, 32)).toPoint();
+    QSignalSpy pickedSpy(&view, &CanvasView::colorPicked);
+    QVERIFY(pickedSpy.isValid());
+
+    auto sendAltPress = [&view, devPos]() {
+        QMouseEvent press(QEvent::MouseButtonPress, devPos, devPos, Qt::LeftButton,
+                          Qt::LeftButton, Qt::AltModifier);
+        QApplication::sendEvent(&view, &press);
+        QMouseEvent release(QEvent::MouseButtonRelease, devPos, devPos, Qt::LeftButton,
+                            Qt::NoButton, Qt::AltModifier);
+        QApplication::sendEvent(&view, &release);
+    };
+
+    view.setTool(CanvasTool::Paint);
+    sendAltPress();
+    QCOMPARE(pickedSpy.count(), 1); // Alt+click with Paint still samples
+
+    pickedSpy.clear();
+    view.setTool(CanvasTool::Marquee);
+    sendAltPress();
+    QCOMPARE(pickedSpy.count(), 0); // Marquee owns Alt (subtract)
+
+    pickedSpy.clear();
+    view.setTool(CanvasTool::MagicWand);
+    sendAltPress();
+    QCOMPARE(pickedSpy.count(), 0); // Wand owns Alt (subtract)
 }
 
 void TestAiQuick::testSharedInstanceCachesSessionPerModelPath()

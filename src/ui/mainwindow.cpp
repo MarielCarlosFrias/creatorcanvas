@@ -2397,6 +2397,11 @@ void MainWindow::connectActionSignals()
     // ---- Paint into mask / view mask / quick mask ----
     auto syncMaskModes = [this]() {
         if (!m_actions || !m_canvas) return;
+        if (m_toolOptionsBarWidget) {
+            m_toolOptionsBarWidget->setPaintTargetMode(
+                m_canvas->paintIntoMask() ? 2
+                    : (m_canvas->paintChannel() != PaintChannel::None ? 1 : 0));
+        }
         const bool paint = m_canvas->paintIntoMask();
         const bool view = m_canvas->maskView();
         if (m_actions->editMaskAction) m_actions->editMaskAction->setChecked(paint);
@@ -2690,6 +2695,7 @@ void MainWindow::connectActionSignals()
         if (!ok) return;
         m_canvas->setMarqueeFixedRatio(ratio);
         if (ratio > 0.0) m_canvas->setMarqueeFixedSize(0, 0);
+        if (m_toolOptionsBarWidget) m_toolOptionsBarWidget->syncMarqueeControls();
     });
     connect(m_actions->marqueeFixedSizeAction, &QAction::triggered, this, [this] {
         if (!m_canvas) return;
@@ -2700,9 +2706,15 @@ void MainWindow::connectActionSignals()
         if (!ok) return;
         m_canvas->setMarqueeFixedSize(w, h);
         m_canvas->setMarqueeFixedRatio(0.0);
+        if (m_toolOptionsBarWidget) m_toolOptionsBarWidget->syncMarqueeControls();
     });
     connect(m_actions->marqueeFixedClearAction, &QAction::triggered, this, [this] {
         if (m_canvas) m_canvas->clearMarqueeFixedGeometry();
+        if (m_toolOptionsBarWidget) m_toolOptionsBarWidget->syncMarqueeControls();
+    });
+    connect(m_toolOptionsBarWidget, &ToolOptionsBar::marqueeNumericRequested, this, [this]() {
+        if (m_actions && m_actions->marqueeNumericAction)
+            m_actions->marqueeNumericAction->trigger();
     });
     connect(m_actions->marqueeNumericAction, &QAction::triggered, this, [this] {
         if (!m_document || !m_canvas) return;
@@ -3215,11 +3227,14 @@ void MainWindow::buildToolBars()
     m_toolOptionsBarWidget->setI18n(m_i18n);
     m_toolOptionsBarWidget->setSettings(m_settings);
     // Sub-modos como ações (menu/paleta): aplicar + sincronizar o combo.
+    // Ordem das ações difere do enum (Scatter=6 vem depois de Eraser=4).
+    static const int kBrushEnumForAction[] = {0, 1, 2, 3, 4, 6};
     for (int i = 0; i < m_actions->paintBrushActions.size(); ++i) {
+        const int brushEnum = kBrushEnumForAction[qMin(i, 5)];
         connect(m_actions->paintBrushActions.at(i), &QAction::triggered, this,
-                [this, i]() {
-                    if (m_canvas) m_canvas->setPaintBrush(i);
-                    if (m_toolOptionsBarWidget) m_toolOptionsBarWidget->syncPaintBrushType(i);
+                [this, brushEnum]() {
+                    if (m_canvas) m_canvas->setPaintBrush(brushEnum);
+                    if (m_toolOptionsBarWidget) m_toolOptionsBarWidget->syncPaintBrushType(brushEnum);
                 });
     }
     for (int i = 0; i < m_actions->retouchModeActions.size(); ++i) {
@@ -3230,9 +3245,13 @@ void MainWindow::buildToolBars()
                 });
     }
     connect(m_toolOptionsBarWidget, &ToolOptionsBar::paintBrushTypeChosen, this,
-            [this](int idx) {
-                if (idx >= 0 && idx < m_actions->paintBrushActions.size())
-                    m_actions->paintBrushActions.at(idx)->setChecked(true);
+            [this](int brushEnum) {
+                static const int kActionForBrushEnum[] = {0, 1, 2, 3, 4, -1, 5};
+                if (brushEnum >= 0 && brushEnum < 7) {
+                    const int idx = kActionForBrushEnum[brushEnum];
+                    if (idx >= 0 && idx < m_actions->paintBrushActions.size())
+                        m_actions->paintBrushActions.at(idx)->setChecked(true);
+                }
             });
     connect(m_toolOptionsBarWidget, &ToolOptionsBar::retouchModeChosen, this,
             [this](int idx) {

@@ -10,6 +10,7 @@ class QSlider;
 class QComboBox;
 class QCheckBox;
 class QDoubleSpinBox;
+class QSpinBox;
 class QPushButton;
 class QStackedWidget;
 class QScrollArea;
@@ -42,6 +43,10 @@ public:
     /// Reflects menu/palette variant choices into the combos (no re-emit).
     void syncPaintBrushType(int index);
     void syncRetouchMode(int index);
+    /// Reflects marquee fixed geometry (set via menu dialogs) into page 8.
+    void syncMarqueeControls();
+    /// Paint target badge: 0 normal, 1 color channel, 2 mask.
+    void setPaintTargetMode(int mode);
 
     /// Smart-context state for the Select page suggestions (see
     /// refreshContextActions). layerKind: 0 none, 1 image, 2 text, 3 shape,
@@ -73,6 +78,8 @@ signals:
     void contextActionRequested(const QString& actionId);
     /// Brush-type / retouch-mode combo changed (sync menu actions).
     void paintBrushTypeChosen(int index);
+    /// "Numeric..." button on the Marquee page (MainWindow runs the dialog).
+    void marqueeNumericRequested();
     void retouchModeChosen(int index);
 
 signals:
@@ -155,6 +162,38 @@ private:
     QLabel* m_marqueeFeatherLabel = nullptr;
     QSlider* m_marqueeFeatherSlider = nullptr;
     QLabel* m_marqueeFeatherValueLabel = nullptr;
+    QLabel* m_marqueeModeLabel = nullptr;
+    QComboBox* m_marqueeModeCombo = nullptr;
+    QLabel* m_marqueeRatioLabel = nullptr;
+    QComboBox* m_marqueeRatioCombo = nullptr;
+    QLabel* m_marqueeFixedSizeLabel = nullptr;
+    QSpinBox* m_marqueeFixedWSpin = nullptr;
+    QSpinBox* m_marqueeFixedHSpin = nullptr;
+    QPushButton* m_marqueeClearBtn = nullptr;
+    QPushButton* m_marqueeNumericBtn = nullptr;
+    QLabel* m_cropCustomLabel = nullptr;
+    QDoubleSpinBox* m_cropCustomSpin = nullptr;
+    QPushButton* m_cropCustomBtn = nullptr;
+    QLabel* m_wandModeLabel = nullptr;
+    QComboBox* m_wandModeCombo = nullptr;
+    QLabel* m_lassoModeLabel = nullptr;
+    QComboBox* m_lassoModeCombo = nullptr;
+    QLabel* m_paintSpacingLabel = nullptr;
+    QSlider* m_paintSpacingSlider = nullptr;
+    QLabel* m_paintSpacingValueLabel = nullptr;
+    QLabel* m_paintJitterLabel = nullptr;
+    QSlider* m_paintJitterSlider = nullptr;
+    QLabel* m_paintJitterValueLabel = nullptr;
+    QLabel* m_paintTargetLabel = nullptr;
+    int m_paintTargetMode = 0;
+    QLabel* m_penFillLabel = nullptr;
+    QPushButton* m_penFillBtn = nullptr;
+    QPushButton* m_penFinishBtn = nullptr;
+    QPushButton* m_penCancelBtn = nullptr;
+    QColor m_penFillColor = Qt::transparent;
+    QLabel* m_vectorNodesHintLabel = nullptr;
+    QPushButton* m_vectorToggleBtn = nullptr;
+    QPushButton* m_vectorDeleteBtn = nullptr;
 
     // Página dedicada do laço (antes partilhava a do marquee: o slider de
     // feather ligava ao marquee e os modos Poligonal/Magnético não tinham

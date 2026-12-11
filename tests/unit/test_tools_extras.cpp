@@ -223,6 +223,49 @@ private slots:
         QVERIFY(sel.constScanLine(2)[2] == 0);    // fora
     }
 
+    void marqueeFixedSizePreviewAndLatchedSubtract()
+    {
+        Document doc(100, 80);
+        QImage bitmap(100, 80, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        auto layer = makeImageLayer(doc, 100, 80, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        MarqueeTool tool;
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        // Fixed size: dragging far beyond 30x20 still commits 30x20 at start.
+        tool.setFixedSize(30, 20);
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(10, 10));
+        auto move = makeMouse(QEvent::MouseMove, QPointF(90, 70));
+        auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(90, 70));
+        tool.mousePress(&press, QPointF(10, 10), ctx);
+        tool.mouseMove(&move, QPointF(90, 70), ctx);
+        tool.mouseRelease(&release, QPointF(90, 70), ctx);
+
+        QImage sel = doc.pixelSelection();
+        QVERIFY(!sel.isNull());
+        QVERIFY(sel.constScanLine(11)[11] > 200);   // inside fixed rect
+        QVERIFY(sel.constScanLine(11)[45] == 0);    // beyond fixed width
+        QVERIFY(sel.constScanLine(35)[11] == 0);    // beyond fixed height
+
+        // Latched subtract (no modifiers): a new drag removes its area.
+        tool.setFixedSize(0, 0);
+        tool.setCombineMode(2); // subtract
+        auto press2 = makeMouse(QEvent::MouseButtonPress, QPointF(20, 15));
+        auto release2 = makeMouse(QEvent::MouseButtonRelease, QPointF(35, 25));
+        tool.mousePress(&press2, QPointF(20, 15), ctx);
+        tool.mouseRelease(&release2, QPointF(35, 25), ctx);
+        sel = doc.pixelSelection();
+        QVERIFY(!sel.isNull());
+        QVERIFY(sel.constScanLine(20)[25] == 0);    // subtracted overlap
+        QVERIFY(sel.constScanLine(11)[11] > 200);   // remainder kept
+    }
+
     void marqueeShiftAddsToSelection()
     {
         Document doc(40, 20);

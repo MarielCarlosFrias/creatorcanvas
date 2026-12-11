@@ -39,8 +39,8 @@ int toolOptionsPageIndex(CanvasTool tool)
     case CanvasTool::Gradient:   return 9;
     case CanvasTool::Retouch:    return 10;
     case CanvasTool::Healing:    return 11;
-    case CanvasTool::Vector:
-    case CanvasTool::VectorNodes: return 12;   // página da caneta (traço)
+    case CanvasTool::Vector:      return 12;   // página da caneta (traço)
+    case CanvasTool::VectorNodes: return 14;   // página própria dos nós
     default:                     return 0;
     }
 }
@@ -97,12 +97,61 @@ void ToolOptionsBar::setSettings(SettingsService* settings)
     refreshContextActions(m_contextState);
 }
 
-void ToolOptionsBar::syncPaintBrushType(int index)
+void ToolOptionsBar::syncPaintBrushType(int brushEnum)
 {
-    if (!m_paintBrushCombo || index < 0 || index >= m_paintBrushCombo->count())
+    if (!m_paintBrushCombo)
         return;
-    const QSignalBlocker blocker(m_paintBrushCombo);
-    m_paintBrushCombo->setCurrentIndex(index);
+    for (int i = 0; i < m_paintBrushCombo->count(); ++i) {
+        if (m_paintBrushCombo->itemData(i).toInt() == brushEnum) {
+            const QSignalBlocker blocker(m_paintBrushCombo);
+            m_paintBrushCombo->setCurrentIndex(i);
+            return;
+        }
+    }
+}
+
+void ToolOptionsBar::syncMarqueeControls()
+{
+    if (!m_canvas)
+        return;
+    if (m_marqueeRatioCombo) {
+        const double ratio = m_canvas->marqueeFixedRatio();
+        int found = 0;
+        for (int i = 0; i < m_marqueeRatioCombo->count(); ++i) {
+            if (qFuzzyCompare(m_marqueeRatioCombo->itemData(i).toDouble() + 1.0, ratio + 1.0)) {
+                found = i;
+                break;
+            }
+        }
+        const QSignalBlocker blocker(m_marqueeRatioCombo);
+        m_marqueeRatioCombo->setCurrentIndex(m_marqueeFixedWSpin && m_canvas->marqueeFixedWidth() > 0 ? 0 : found);
+    }
+    if (m_marqueeFixedWSpin) {
+        const QSignalBlocker bw(m_marqueeFixedWSpin);
+        m_marqueeFixedWSpin->setValue(static_cast<int>(m_canvas->marqueeFixedWidth()));
+    }
+    if (m_marqueeFixedHSpin) {
+        const QSignalBlocker bh(m_marqueeFixedHSpin);
+        m_marqueeFixedHSpin->setValue(static_cast<int>(m_canvas->marqueeFixedHeight()));
+    }
+}
+
+void ToolOptionsBar::setPaintTargetMode(int mode)
+{
+    m_paintTargetMode = mode;
+    if (!m_paintTargetLabel)
+        return;
+    if (mode == 2) {
+        m_paintTargetLabel->setText(m_i18n ? m_i18n->t("editor", "tools.paint.targetMask")
+                                           : QStringLiteral("Painting mask"));
+        m_paintTargetLabel->setVisible(true);
+    } else if (mode == 1) {
+        m_paintTargetLabel->setText(m_i18n ? m_i18n->t("editor", "tools.paint.targetChannel")
+                                           : QStringLiteral("Painting channel"));
+        m_paintTargetLabel->setVisible(true);
+    } else {
+        m_paintTargetLabel->setVisible(false);
+    }
 }
 
 void ToolOptionsBar::syncRetouchMode(int index)
@@ -209,6 +258,8 @@ void ToolOptionsBar::setCurrentTool(CanvasTool tool)
     }
     if (tool == CanvasTool::Lasso)
         syncLassoControls();
+    if (tool == CanvasTool::Marquee)
+        syncMarqueeControls();
 }
 
 void ToolOptionsBar::syncLassoControls()
@@ -355,8 +406,24 @@ void ToolOptionsBar::buildUi()
         if (m_canvas) m_canvas->cancelCrop();
     });
 
+    m_cropCustomLabel = new QLabel(QStringLiteral("Custom:"), this);
+    m_cropCustomSpin = new QDoubleSpinBox(this);
+    m_cropCustomSpin->setRange(0.1, 10.0);
+    m_cropCustomSpin->setDecimals(2);
+    m_cropCustomSpin->setSingleStep(0.25);
+    m_cropCustomSpin->setValue(1.5);
+    m_cropCustomSpin->setSuffix(QStringLiteral(" : 1"));
+    m_cropCustomSpin->setFixedWidth(84);
+    m_cropCustomBtn = new QPushButton(QStringLiteral("Use"), this);
+    connect(m_cropCustomBtn, &QPushButton::clicked, this, [this] {
+        if (m_canvas) m_canvas->setCropAspectRatio(m_cropCustomSpin->value());
+    });
+
     cropLayout->addWidget(m_cropAspectLabel);
     cropLayout->addWidget(m_cropAspectCombo);
+    cropLayout->addWidget(m_cropCustomLabel);
+    cropLayout->addWidget(m_cropCustomSpin);
+    cropLayout->addWidget(m_cropCustomBtn);
     cropLayout->addWidget(m_cropApplyBtn);
     cropLayout->addWidget(m_cropCancelBtn);
     cropLayout->addStretch();
@@ -446,10 +513,23 @@ void ToolOptionsBar::buildUi()
     m_wandHintLabel = new QLabel(this);
     m_wandHintLabel->setObjectName(QStringLiteral("HintLabel"));
 
+    m_wandModeLabel = new QLabel(QStringLiteral("Mode:"), this);
+    m_wandModeCombo = new QComboBox(this);
+    m_wandModeCombo->addItem(QStringLiteral("New"), 0);
+    m_wandModeCombo->addItem(QStringLiteral("Add"), 1);
+    m_wandModeCombo->addItem(QStringLiteral("Subtract"), 2);
+    m_wandModeCombo->addItem(QStringLiteral("Intersect"), 3);
+    connect(m_wandModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int index) {
+                if (m_canvas) m_canvas->setWandCombineMode(index);
+            });
+
     wandLayout->addWidget(m_wandTolLabel);
     wandLayout->addWidget(m_wandTolSlider);
     wandLayout->addWidget(m_wandTolValueLabel);
     wandLayout->addWidget(m_wandContiguousCheck);
+    wandLayout->addWidget(m_wandModeLabel);
+    wandLayout->addWidget(m_wandModeCombo);
     wandLayout->addWidget(m_wandHintLabel);
     wandLayout->addStretch();
     m_stack->addWidget(wandPage);
@@ -531,9 +611,12 @@ void ToolOptionsBar::buildUi()
     m_paintBrushCombo->addItem(QStringLiteral("Highlighter"), 2);
     m_paintBrushCombo->addItem(QStringLiteral("Airbrush"), 3);
     m_paintBrushCombo->addItem(QStringLiteral("Eraser"), 4);
+    m_paintBrushCombo->addItem(QStringLiteral("Scatter"), 6); // BrushType::Scatter
     connect(m_paintBrushCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
-        if (m_canvas && idx >= 0) m_canvas->setPaintBrush(idx);
-        if (idx >= 0) emit paintBrushTypeChosen(idx);
+        if (idx < 0) return;
+        const int brushEnum = m_paintBrushCombo->itemData(idx).toInt();
+        if (m_canvas) m_canvas->setPaintBrush(brushEnum);
+        emit paintBrushTypeChosen(brushEnum);
     });
 
     m_paintColorBtn = new QPushButton(this);
@@ -580,6 +663,41 @@ void ToolOptionsBar::buildUi()
     paintLayout->addWidget(m_paintOpacityLabel);
     paintLayout->addWidget(m_paintOpacitySlider);
     paintLayout->addWidget(m_paintOpacityValueLabel);
+
+    m_paintSpacingLabel = new QLabel(this);
+    m_paintSpacingSlider = new QSlider(Qt::Horizontal, this);
+    m_paintSpacingSlider->setRange(5, 100);
+    m_paintSpacingSlider->setValue(10);
+    m_paintSpacingSlider->setFixedWidth(78);
+    m_paintSpacingValueLabel = new QLabel(QStringLiteral("10%"), this);
+    m_paintSpacingValueLabel->setFixedWidth(40);
+    connect(m_paintSpacingSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_paintSpacingValueLabel->setText(QString::number(val) + QStringLiteral("%"));
+        if (m_canvas) m_canvas->setPaintSpacing(val);
+    });
+    paintLayout->addWidget(m_paintSpacingLabel);
+    paintLayout->addWidget(m_paintSpacingSlider);
+    paintLayout->addWidget(m_paintSpacingValueLabel);
+
+    m_paintJitterLabel = new QLabel(this);
+    m_paintJitterSlider = new QSlider(Qt::Horizontal, this);
+    m_paintJitterSlider->setRange(0, 100);
+    m_paintJitterSlider->setValue(0);
+    m_paintJitterSlider->setFixedWidth(78);
+    m_paintJitterValueLabel = new QLabel(QStringLiteral("0%"), this);
+    m_paintJitterValueLabel->setFixedWidth(40);
+    connect(m_paintJitterSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_paintJitterValueLabel->setText(QString::number(val) + QStringLiteral("%"));
+        if (m_canvas) m_canvas->setPaintJitter(val / 100.0);
+    });
+    paintLayout->addWidget(m_paintJitterLabel);
+    paintLayout->addWidget(m_paintJitterSlider);
+    paintLayout->addWidget(m_paintJitterValueLabel);
+
+    m_paintTargetLabel = new QLabel(this);
+    m_paintTargetLabel->setObjectName(QStringLiteral("HintLabel"));
+    m_paintTargetLabel->setVisible(false);
+    paintLayout->addWidget(m_paintTargetLabel);
     paintLayout->addStretch();
     m_stack->addWidget(paintPage);
 
@@ -666,6 +784,67 @@ void ToolOptionsBar::buildUi()
     marqueeLayout->addWidget(m_marqueeFeatherLabel);
     marqueeLayout->addWidget(m_marqueeFeatherSlider);
     marqueeLayout->addWidget(m_marqueeFeatherValueLabel);
+
+    m_marqueeModeLabel = new QLabel(this);
+    m_marqueeModeCombo = new QComboBox(this);
+    m_marqueeModeCombo->addItem(QStringLiteral("New"), 0);
+    m_marqueeModeCombo->addItem(QStringLiteral("Add"), 1);
+    m_marqueeModeCombo->addItem(QStringLiteral("Subtract"), 2);
+    m_marqueeModeCombo->addItem(QStringLiteral("Intersect"), 3);
+    connect(m_marqueeModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int index) {
+                if (m_canvas) m_canvas->setMarqueeCombineMode(index);
+            });
+    marqueeLayout->addWidget(m_marqueeModeLabel);
+    marqueeLayout->addWidget(m_marqueeModeCombo);
+
+    m_marqueeRatioLabel = new QLabel(this);
+    m_marqueeRatioCombo = new QComboBox(this);
+    m_marqueeRatioCombo->addItem(QStringLiteral("Free"), 0.0);
+    m_marqueeRatioCombo->addItem(QStringLiteral("1:1"), 1.0);
+    m_marqueeRatioCombo->addItem(QStringLiteral("4:3"), 4.0 / 3.0);
+    m_marqueeRatioCombo->addItem(QStringLiteral("3:2"), 3.0 / 2.0);
+    m_marqueeRatioCombo->addItem(QStringLiteral("16:9"), 16.0 / 9.0);
+    m_marqueeRatioCombo->addItem(QStringLiteral("2:1"), 2.0);
+    connect(m_marqueeRatioCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int index) {
+                if (m_canvas && index >= 0)
+                    m_canvas->setMarqueeFixedRatio(m_marqueeRatioCombo->itemData(index).toDouble());
+            });
+    marqueeLayout->addWidget(m_marqueeRatioLabel);
+    marqueeLayout->addWidget(m_marqueeRatioCombo);
+
+    m_marqueeFixedSizeLabel = new QLabel(this);
+    m_marqueeFixedWSpin = new QSpinBox(this);
+    m_marqueeFixedWSpin->setRange(0, 99999);
+    m_marqueeFixedWSpin->setSuffix(QStringLiteral(" px"));
+    m_marqueeFixedWSpin->setFixedWidth(86);
+    m_marqueeFixedHSpin = new QSpinBox(this);
+    m_marqueeFixedHSpin->setRange(0, 99999);
+    m_marqueeFixedHSpin->setSuffix(QStringLiteral(" px"));
+    m_marqueeFixedHSpin->setFixedWidth(86);
+    auto fixedSizeChanged = [this]() {
+        if (m_canvas)
+            m_canvas->setMarqueeFixedSize(m_marqueeFixedWSpin->value(), m_marqueeFixedHSpin->value());
+    };
+    connect(m_marqueeFixedWSpin, qOverload<int>(&QSpinBox::valueChanged), this, fixedSizeChanged);
+    connect(m_marqueeFixedHSpin, qOverload<int>(&QSpinBox::valueChanged), this, fixedSizeChanged);
+    marqueeLayout->addWidget(m_marqueeFixedSizeLabel);
+    marqueeLayout->addWidget(m_marqueeFixedWSpin);
+    marqueeLayout->addWidget(m_marqueeFixedHSpin);
+
+    m_marqueeClearBtn = new QPushButton(this);
+    connect(m_marqueeClearBtn, &QPushButton::clicked, this, [this] {
+        if (m_canvas) m_canvas->clearMarqueeFixedGeometry();
+        syncMarqueeControls();
+    });
+    marqueeLayout->addWidget(m_marqueeClearBtn);
+
+    m_marqueeNumericBtn = new QPushButton(this);
+    connect(m_marqueeNumericBtn, &QPushButton::clicked, this, [this]() {
+        emit marqueeNumericRequested();
+    });
+    marqueeLayout->addWidget(m_marqueeNumericBtn);
     marqueeLayout->addStretch();
     m_stack->addWidget(marqueePage);
 
@@ -815,6 +994,11 @@ void ToolOptionsBar::buildUi()
     connect(m_healingModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this](int index) {
                 if (m_canvas) m_canvas->setHealingMode(index);
+                // RedEye usa só o raio: Strength não tem efeito nesse modo.
+                const bool spot = index == 0;
+                if (m_healingStrengthSlider) m_healingStrengthSlider->setEnabled(spot);
+                if (m_healingStrengthLabel) m_healingStrengthLabel->setEnabled(spot);
+                if (m_healingStrengthValueLabel) m_healingStrengthValueLabel->setEnabled(spot);
             });
 
     m_healingRadiusLabel = new QLabel(QStringLiteral("Radius"), this);
@@ -881,6 +1065,36 @@ void ToolOptionsBar::buildUi()
                 if (m_canvas) m_canvas->setPenStrokeWidth(w);
             });
     penLayout->addWidget(m_penWidthSpin);
+
+    m_penFillLabel = new QLabel(this);
+    penLayout->addWidget(m_penFillLabel);
+    m_penFillBtn = new QPushButton(this);
+    m_penFillBtn->setFixedSize(28, 24);
+    m_penFillBtn->setStyleSheet(swatchStyle(m_penFillColor));
+    connect(m_penFillBtn, &QPushButton::clicked, this, [this] {
+        const QColor chosen = QColorDialog::getColor(
+            m_penFillColor, this, QString(), QColorDialog::ShowAlphaChannel);
+        if (chosen.isValid()) {
+            m_penFillColor = chosen;
+            m_penFillBtn->setStyleSheet(swatchStyle(chosen));
+            if (m_canvas) m_canvas->setPenFillColor(chosen);
+        }
+    });
+    penLayout->addWidget(m_penFillBtn);
+
+    m_penFinishBtn = new QPushButton(this);
+    m_penFinishBtn->setIcon(ThemeIcons::actionCheck());
+    connect(m_penFinishBtn, &QPushButton::clicked, this, [this] {
+        if (m_canvas) m_canvas->finishPenPath();
+    });
+    penLayout->addWidget(m_penFinishBtn);
+
+    m_penCancelBtn = new QPushButton(this);
+    m_penCancelBtn->setIcon(ThemeIcons::actionCancel());
+    connect(m_penCancelBtn, &QPushButton::clicked, this, [this] {
+        if (m_canvas) m_canvas->cancelPenPath();
+    });
+    penLayout->addWidget(m_penCancelBtn);
     penLayout->addStretch(1);
 
     m_stack->addWidget(healingPage);
@@ -891,6 +1105,19 @@ void ToolOptionsBar::buildUi()
     auto* lassoLayout = new QHBoxLayout(lassoPage);
     lassoLayout->setContentsMargins(8, 2, 8, 2);
     lassoLayout->setSpacing(8);
+
+    m_lassoModeLabel = new QLabel(this);
+    m_lassoModeCombo = new QComboBox(this);
+    m_lassoModeCombo->addItem(QStringLiteral("New"), 0);
+    m_lassoModeCombo->addItem(QStringLiteral("Add"), 1);
+    m_lassoModeCombo->addItem(QStringLiteral("Subtract"), 2);
+    m_lassoModeCombo->addItem(QStringLiteral("Intersect"), 3);
+    connect(m_lassoModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int index) {
+                if (m_canvas) m_canvas->setLassoCombineMode(index);
+            });
+    lassoLayout->addWidget(m_lassoModeLabel);
+    lassoLayout->addWidget(m_lassoModeCombo);
 
     m_lassoPolygonalCheck = new QCheckBox(QStringLiteral("Polygonal"), this);
     connect(m_lassoPolygonalCheck, &QCheckBox::toggled, this, [this](bool on) {
@@ -937,6 +1164,29 @@ void ToolOptionsBar::buildUi()
     lassoLayout->addWidget(m_lassoRadiusValueLabel);
     lassoLayout->addStretch();
     m_stack->addWidget(lassoPage);
+
+    // --- Página 14: Edição de Nós (VectorNodes) ---
+    // Antes partilhava a página da Caneta (cor/espessura do traço novo),
+    // que não significa nada para editar nós existentes.
+    QWidget* vectorNodesPage = new QWidget(this);
+    auto* vectorNodesLayout = new QHBoxLayout(vectorNodesPage);
+    vectorNodesLayout->setContentsMargins(8, 2, 8, 2);
+    vectorNodesLayout->setSpacing(8);
+    m_vectorNodesHintLabel = new QLabel(this);
+    m_vectorNodesHintLabel->setObjectName(QStringLiteral("HintLabel"));
+    vectorNodesLayout->addWidget(m_vectorNodesHintLabel);
+    m_vectorToggleBtn = new QPushButton(this);
+    connect(m_vectorToggleBtn, &QPushButton::clicked, this, [this] {
+        if (m_canvas) m_canvas->vectorToggleClosed();
+    });
+    vectorNodesLayout->addWidget(m_vectorToggleBtn);
+    m_vectorDeleteBtn = new QPushButton(this);
+    connect(m_vectorDeleteBtn, &QPushButton::clicked, this, [this] {
+        if (m_canvas) m_canvas->vectorDeleteNode();
+    });
+    vectorNodesLayout->addWidget(m_vectorDeleteBtn);
+    vectorNodesLayout->addStretch();
+    m_stack->addWidget(vectorNodesPage);
 
     // Scroll Area wrapper
     m_stack->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
@@ -1007,6 +1257,10 @@ void ToolOptionsBar::retranslateUi()
 
     if (m_cropAspectLabel)
         m_cropAspectLabel->setText(m_i18n->t("editor", "tools.crop.aspect") + QStringLiteral(":"));
+    if (m_cropCustomLabel)
+        m_cropCustomLabel->setText(m_i18n->t("editor", "tools.crop.customRatio") + QStringLiteral(":"));
+    if (m_cropCustomBtn)
+        m_cropCustomBtn->setText(m_i18n->t("editor", "tools.crop.useCustom"));
     if (m_cropApplyBtn)
         m_cropApplyBtn->setText(m_i18n->t("editor", "tools.crop.apply") + QStringLiteral(" (Enter)"));
     if (m_cropCancelBtn)
@@ -1040,6 +1294,14 @@ void ToolOptionsBar::retranslateUi()
         m_wandTolLabel->setText(m_i18n->t("editor", "tools.wand.tolerance") + QStringLiteral(":"));
     if (m_wandContiguousCheck)
         m_wandContiguousCheck->setText(m_i18n->t("editor", "tools.wand.contiguous"));
+    if (m_wandModeLabel)
+        m_wandModeLabel->setText(m_i18n->t("editor", "tools.selectionMode") + QStringLiteral(":"));
+    if (m_wandModeCombo && m_wandModeCombo->count() >= 4) {
+        m_wandModeCombo->setItemText(0, m_i18n->t("editor", "tools.selectionMode.new"));
+        m_wandModeCombo->setItemText(1, m_i18n->t("editor", "tools.selectionMode.add"));
+        m_wandModeCombo->setItemText(2, m_i18n->t("editor", "tools.selectionMode.subtract"));
+        m_wandModeCombo->setItemText(3, m_i18n->t("editor", "tools.selectionMode.intersect"));
+    }
     if (m_wandHintLabel)
         m_wandHintLabel->setText(m_i18n->t("editor", "tools.wand.hint"));
 
@@ -1060,6 +1322,7 @@ void ToolOptionsBar::retranslateUi()
         m_paintBrushCombo->setItemText(2, m_i18n->t("editor", "tools.paint.highlighter"));
         m_paintBrushCombo->setItemText(3, m_i18n->t("editor", "tools.paint.airbrush"));
         m_paintBrushCombo->setItemText(4, m_i18n->t("editor", "tools.paint.eraser"));
+        m_paintBrushCombo->setItemText(5, m_i18n->t("editor", "tools.paint.scatter"));
     }
     if (m_paintColorBtn)
         m_paintColorBtn->setToolTip(m_i18n->t("editor", "tools.paint.color"));
@@ -1076,6 +1339,13 @@ void ToolOptionsBar::retranslateUi()
             slider->setToolTip(text);
     };
     tipSlider(m_paintSizeSlider, m_i18n->t("editor", "tools.paint.size"));
+    if (m_paintSpacingLabel)
+        m_paintSpacingLabel->setText(m_i18n->t("editor", "tools.paint.spacing") + QStringLiteral(":"));
+    if (m_paintJitterLabel)
+        m_paintJitterLabel->setText(m_i18n->t("editor", "tools.paint.jitter") + QStringLiteral(":"));
+    tipSlider(m_paintSpacingSlider, m_i18n->t("editor", "tools.paint.spacing"));
+    tipSlider(m_paintJitterSlider, m_i18n->t("editor", "tools.paint.jitter"));
+    setPaintTargetMode(m_paintTargetMode);
     tipSlider(m_paintOpacitySlider, m_i18n->t("editor", "tools.paint.opacity"));
     tipSlider(m_wandTolSlider, m_i18n->t("editor", "tools.wand.tolerance"));
     tipSlider(m_floodTolSlider, m_i18n->t("editor", "tools.flood.tolerance"));
@@ -1100,6 +1370,22 @@ void ToolOptionsBar::retranslateUi()
     }
     if (m_marqueeFeatherLabel)
         m_marqueeFeatherLabel->setText(m_i18n->t("editor", "tools.marquee.feather") + QStringLiteral(":"));
+    if (m_marqueeModeLabel)
+        m_marqueeModeLabel->setText(m_i18n->t("editor", "tools.selectionMode") + QStringLiteral(":"));
+    if (m_marqueeModeCombo && m_marqueeModeCombo->count() >= 4) {
+        m_marqueeModeCombo->setItemText(0, m_i18n->t("editor", "tools.selectionMode.new"));
+        m_marqueeModeCombo->setItemText(1, m_i18n->t("editor", "tools.selectionMode.add"));
+        m_marqueeModeCombo->setItemText(2, m_i18n->t("editor", "tools.selectionMode.subtract"));
+        m_marqueeModeCombo->setItemText(3, m_i18n->t("editor", "tools.selectionMode.intersect"));
+    }
+    if (m_marqueeRatioLabel)
+        m_marqueeRatioLabel->setText(m_i18n->t("editor", "tools.marquee.fixedRatio") + QStringLiteral(":"));
+    if (m_marqueeFixedSizeLabel)
+        m_marqueeFixedSizeLabel->setText(m_i18n->t("editor", "tools.marquee.fixedSize") + QStringLiteral(":"));
+    if (m_marqueeClearBtn)
+        m_marqueeClearBtn->setText(m_i18n->t("editor", "tools.marquee.clearFixed"));
+    if (m_marqueeNumericBtn)
+        m_marqueeNumericBtn->setText(m_i18n->t("editor", "tools.marquee.numeric"));
 
     if (m_lassoPolygonalCheck)
         m_lassoPolygonalCheck->setText(m_i18n->t("common", "selection.lassoPolygonal"));
@@ -1109,6 +1395,14 @@ void ToolOptionsBar::retranslateUi()
         m_lassoFeatherLabel->setText(m_i18n->t("editor", "tools.marquee.feather") + QStringLiteral(":"));
     if (m_lassoRadiusLabel)
         m_lassoRadiusLabel->setText(m_i18n->t("editor", "selection.lasso.magneticRadiusTitle") + QStringLiteral(":"));
+    if (m_lassoModeLabel)
+        m_lassoModeLabel->setText(m_i18n->t("editor", "tools.selectionMode") + QStringLiteral(":"));
+    if (m_lassoModeCombo && m_lassoModeCombo->count() >= 4) {
+        m_lassoModeCombo->setItemText(0, m_i18n->t("editor", "tools.selectionMode.new"));
+        m_lassoModeCombo->setItemText(1, m_i18n->t("editor", "tools.selectionMode.add"));
+        m_lassoModeCombo->setItemText(2, m_i18n->t("editor", "tools.selectionMode.subtract"));
+        m_lassoModeCombo->setItemText(3, m_i18n->t("editor", "tools.selectionMode.intersect"));
+    }
 
     if (m_gradientTypeLabel)
         m_gradientTypeLabel->setText(m_i18n->t("editor", "tools.gradient.type") + QStringLiteral(":"));
@@ -1154,6 +1448,20 @@ void ToolOptionsBar::retranslateUi()
 
     if (m_penColorLabel)
         m_penColorLabel->setText(m_i18n->t("editor", "shape.stroke") + QStringLiteral(":"));
+    if (m_penFillLabel)
+        m_penFillLabel->setText(m_i18n->t("editor", "shape.fill") + QStringLiteral(":"));
+    if (m_penFillBtn)
+        m_penFillBtn->setToolTip(m_i18n->t("editor", "shape.fill"));
+    if (m_penFinishBtn)
+        m_penFinishBtn->setToolTip(m_i18n->t("editor", "tools.pen.finish"));
+    if (m_penCancelBtn)
+        m_penCancelBtn->setToolTip(m_i18n->t("editor", "tools.pen.cancelPath"));
+    if (m_vectorNodesHintLabel)
+        m_vectorNodesHintLabel->setText(m_i18n->t("editor", "hints.tool.vectorNodes"));
+    if (m_vectorToggleBtn)
+        m_vectorToggleBtn->setText(m_i18n->t("editor", "tools.vectorNodes.toggleClosed"));
+    if (m_vectorDeleteBtn)
+        m_vectorDeleteBtn->setText(m_i18n->t("editor", "tools.vectorNodes.deleteNode"));
     if (m_penWidthLabel)
         m_penWidthLabel->setText(m_i18n->t("editor", "shape.strokeWidth") + QStringLiteral(":"));
 }
