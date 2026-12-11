@@ -228,6 +228,9 @@ inline QImage blendCustomCanvas(const QImage& backdropIn, const QImage& sourceIn
 {
     QImage backdrop = backdropIn.convertToFormat(QImage::Format_ARGB32);
     QImage source = sourceIn.convertToFormat(QImage::Format_ARGB32);
+    // Tamanhos diferentes liam fora do buffer da source (OOB latente).
+    if (backdrop.isNull() || source.size() != backdrop.size())
+        return sourceIn.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     QImage outUn(backdrop.size(), QImage::Format_ARGB32);
     outUn.fill(Qt::transparent);
     const int w = backdrop.width();

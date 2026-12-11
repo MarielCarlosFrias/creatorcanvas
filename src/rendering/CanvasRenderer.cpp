@@ -4,6 +4,7 @@
 #include <QRectF>
 
 #include "core/Document.h"
+#include "core/image/ImageLimits.h"
 #include "core/layers/Layer.h"
 #include "core/layers/ToneAdjustments.h"
 #include "core/image/AdjustmentEngine.h"
@@ -667,6 +668,26 @@ struct CachedOutline {
 
 static QHash<OutlineCacheKey, CachedOutline> s_outlineCache;
 
+namespace {
+
+// Cap de píxeis para buffers de render derivados de contentBounds (que vêm de
+// naturalWidth/Height + escala do transform — ambos carregáveis de um projeto
+// não-fiável). Sem este cap, um projeto declarava 46341x46341 e alocava ~8.6 GB.
+QSize clampBufferSize(const QSize& size)
+{
+    if (size.isEmpty())
+        return size;
+    const qint64 pixels = static_cast<qint64>(size.width()) * size.height();
+    if (pixels <= ImageLimits::kMaxPixels)
+        return size;
+    const double scale = std::sqrt(static_cast<double>(ImageLimits::kMaxPixels)
+                                   / static_cast<double>(pixels));
+    return QSize(qMax(1, static_cast<int>(size.width() * scale)),
+                 qMax(1, static_cast<int>(size.height() * scale)));
+}
+
+} // namespace
+
 void renderImageOutline(QPainter* painter, const ImageLayer& image,
                         const QImage& fullImg)
 {
@@ -706,8 +727,10 @@ void renderImageOutline(QPainter* painter, const ImageLayer& image,
         scaleDown = static_cast<double>(baseImg.width()) / static_cast<double>(fullImg.width());
     }
 
-    const double scaledWidth = std::max(1.0, outline.width * scaleDown);
-    const double scaledBlur = outline.blur * scaleDown;
+    // Clamp defensivo (além do clamp no load): width/blur enormes geravam
+    // loops com milhares de milhões de drawImage e overflow em double→int.
+    const double scaledWidth = std::clamp(std::max(1.0, outline.width * scaleDown), 1.0, 4096.0);
+    const double scaledBlur = std::clamp(outline.blur * scaleDown, 0.0, 1024.0);
     const int pad = static_cast<int>(std::ceil(scaledWidth + scaledBlur * 2.0));
     const int effectW = baseImg.width() + pad * 2;
     const int effectH = baseImg.height() + pad * 2;
@@ -717,6 +740,8 @@ void renderImageOutline(QPainter* painter, const ImageLayer& image,
 
     QImage mask(effectW, effectH, QImage::Format_ARGB32_Premultiplied);
     mask.fill(Qt::transparent);
+    if (silhouette.isNull() || mask.isNull())
+        return;   // alocação falhou (efeito absurdo) — não desenha, não trava
     {
         QPainter mp(&mask);
         mp.drawImage(QPoint(pad, pad), baseImg);
@@ -1100,9 +1125,9 @@ void drawLayer(QPainter* painter, const Layer& layer, const Document& doc,
         QRectF maskBounds = layer.contentBounds();
         if (maskBounds.isEmpty())
             maskBounds = canvasRect;
-        const QSize bufSize = maskBounds.size().toSize().isEmpty()
+        const QSize bufSize = clampBufferSize(maskBounds.size().toSize().isEmpty()
             ? layer.vectorMask.size()
-            : maskBounds.size().toSize();
+            : maskBounds.size().toSize());
         if (!bufSize.isEmpty()) {
             QImage layerBuf(bufSize, QImage::Format_ARGB32_Premultiplied);
             if (!layerBuf.isNull()) {
@@ -1686,10 +1711,11 @@ QImage composeLayers(const std::vector<std::unique_ptr<Layer>>& layers,
                      const QSize& bufferSize)
 {
     Q_UNUSED(canvasRect); // o recorte local do buffer é localRect, abaixo
-    if (bufferSize.isEmpty())
+    const QSize clampedSize = clampBufferSize(bufferSize);
+    if (clampedSize.isEmpty())
         return {};
 
-    QImage acc(bufferSize, QImage::Format_ARGB32_Premultiplied);
+    QImage acc(clampedSize, QImage::Format_ARGB32_Premultiplied);
     if (acc.isNull())
         return {};
     acc.fill(Qt::transparent);
@@ -1697,7 +1723,7 @@ QImage composeLayers(const std::vector<std::unique_ptr<Layer>>& layers,
     // O buffer vive no espaço do grupo pai (ver `baseTransform`), então o
     // "canvas" dos filhos é o retângulo do próprio buffer — não o canvas do
     // documento (que só coincide no nível raiz).
-    const QRectF localRect(0, 0, bufferSize.width(), bufferSize.height());
+    const QRectF localRect(0, 0, clampedSize.width(), clampedSize.height());
 
     QImage temp;
     // Alfa da camada BASE do grupo de recorte: a última camada não-recortada
@@ -2116,18 +2142,61 @@ quint64 documentFingerprint(const Document& doc)
             mix(static_cast<quint64>(child->type()));
             mix(child->visible ? 1 : 0);
             mix(static_cast<quint64>(child->opacity() * 1000.0f));
+            mix(static_cast<quint64>(child->fillOpacity() * 1000.0f));
             mix(static_cast<quint64>(child->blendMode));
             mix(child->locked ? 1 : 0);
             mix(static_cast<quint64>(child->colorTag));
             mix(child->clipped ? 1 : 0);
-            mix(!child->vectorMask.isNull() ? 1 : 0);
+            mix(static_cast<quint64>(child->vectorMask.cacheKey()));
             mix(child->maskEnabled ? 1 : 0);
+            // O transform muda a renderização mas há mutações diretas de
+            // campos (fora da API do Document) que não fazem bumpRevision —
+            // sem isto a cache servia o pixmap antigo (stale).
+            {
+                const AffineTransform& tr = child->transform;
+                auto mixD = [&mix](double v) {
+                    mix(static_cast<quint64>(static_cast<qint64>(v * 1000.0)));
+                };
+                mixD(tr.position.x()); mixD(tr.position.y());
+                mixD(tr.rotationDeg);
+                mixD(tr.scaleX); mixD(tr.scaleY);
+                mixD(tr.shearX); mixD(tr.shearY);
+            }
             if (child->type() == LayerType::Image) {
                 const auto* img = static_cast<const ImageLayer*>(child.get());
-                mix(!img->alphaMask.isNull() ? 1 : 0);
+                mix(static_cast<quint64>(img->alphaMask.cacheKey()));
                 mix(static_cast<quint64>(img->assetId.data1));
                 mix(static_cast<quint64>(img->naturalWidth) * 31 + img->naturalHeight);
                 mix(img->adjustmentLayerId ? 1 : 0);
+            }
+            if (child->type() == LayerType::Text) {
+                const auto* txt = static_cast<const TextLayer*>(child.get());
+                mix(static_cast<quint64>(qHash(txt->content)));
+                mix(static_cast<quint64>(qHash(txt->fontFamily)));
+                auto mixD = [&mix](double v) {
+                    mix(static_cast<quint64>(static_cast<qint64>(v * 1000.0)));
+                };
+                mixD(txt->sizePt);
+                mix(txt->bold ? 1 : 0);
+                mix(txt->italic ? 1 : 0);
+                mix(txt->underline ? 1 : 0);
+                mix(txt->color.rgba());
+                mixD(txt->letterSpacingPx);
+                mixD(txt->lineHeightMult);
+                mix(static_cast<quint64>(txt->align));
+                mixD(txt->box.width()); mixD(txt->box.height());
+                mix(txt->pathLayerId ? static_cast<quint64>(txt->pathLayerId->data1) : 0);
+                mixD(txt->pathOffsetPct);
+                mix(txt->effects.outline.enabled ? 1 : 0);
+                mix(txt->effects.outline.color.rgba());
+                mixD(txt->effects.outline.width);
+                mix(txt->effects.shadow.enabled ? 1 : 0);
+                mix(txt->effects.shadow.color.rgba());
+                mixD(txt->effects.shadow.offsetX);
+                mixD(txt->effects.shadow.offsetY);
+                mixD(txt->effects.shadow.blur);
+                mix(txt->effects.hollow ? 1 : 0);
+                mix(txt->effects.knockout ? 1 : 0);
             }
             if (child->type() == LayerType::Vector) {
                 const auto* vec = static_cast<const VectorLayer*>(child.get());
