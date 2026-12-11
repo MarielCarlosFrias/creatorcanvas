@@ -559,7 +559,13 @@ private slots:
         } fontRestorer{originalFont};
 
         Document doc(800, 600, 96);
+        auto textLayer = std::make_unique<TextLayer>();
+        const LayerId textId = textLayer->id();
+        QVERIFY(doc.addLayer(std::move(textLayer)));
         TextInspector inspector(&i18n, &doc, nullptr);
+        // Sem camada de texto o inspector mostra o estado vazio (conteúdo
+        // oculto); a garantia de não-cortar aplica-se com conteúdo visível.
+        inspector.setSelectedLayer(textId);
         for (auto* section : inspector.findChildren<CollapsibleSection*>())
             section->setExpanded(true);
 

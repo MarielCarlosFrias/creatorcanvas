@@ -11,6 +11,7 @@ class QDoubleSpinBox;
 class QSpinBox;
 class QPushButton;
 class QLabel;
+class QScrollArea;
 class QGroupBox;
 class QFormLayout;
 class QComboBox;
@@ -60,6 +61,8 @@ private:
     static void updateColorButton(QPushButton* button, const QColor& color);
 
     I18nService* m_i18n = nullptr;
+    QLabel* m_emptyHintLabel = nullptr;
+    QScrollArea* m_contentScroll = nullptr;
     QPointer<Document> m_document;
     CommandStack* m_history = nullptr;
     LayerId m_id;

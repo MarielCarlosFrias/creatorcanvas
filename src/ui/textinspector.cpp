@@ -69,7 +69,10 @@ TextInspector::TextInspector(I18nService* i18n, Document* document,
         connect(m_i18n, &I18nService::languageChanged,
                 this, &TextInspector::retranslateUi);
     retranslateUi();
-    setVisible(false);
+    // Estado vazio inicial: sem esconder o inspector inteiro (aba em branco),
+    // mostrar a dica centrada até uma camada de texto ser selecionada.
+    if (m_contentScroll) m_contentScroll->setVisible(false);
+    if (m_emptyHintLabel) m_emptyHintLabel->setVisible(true);
 }
 
 TextInspector::~TextInspector()
@@ -168,7 +171,8 @@ void TextInspector::refresh()
 
     TextLayer* layer = nullptr;
     const bool isText = editingLayer(&layer);
-    setVisible(isText);
+    if (m_contentScroll) m_contentScroll->setVisible(isText);
+    if (m_emptyHintLabel) m_emptyHintLabel->setVisible(!isText);
     if (!isText)
         return;
 
@@ -739,6 +743,15 @@ void TextInspector::buildUi()
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     scroll->setWidget(content);
     outerLayout->addWidget(scroll);
+    m_contentScroll = scroll;
+    m_emptyHintLabel = new QLabel(this);
+    m_emptyHintLabel->setWordWrap(true);
+    m_emptyHintLabel->setAlignment(Qt::AlignCenter);
+    m_emptyHintLabel->setVisible(false);
+    // A largura mínima do inspector continua a do conteúdo mesmo no estado
+    // vazio (senão o dock encolhe e o scroll perde a largura de referência).
+    m_emptyHintLabel->setMinimumWidth(content->minimumSizeHint().width());
+    outerLayout->addWidget(m_emptyHintLabel);
 
     for (auto* section : findChildren<CollapsibleSection*>()) {
         connect(section, &CollapsibleSection::toggled,
@@ -1112,6 +1125,8 @@ void TextInspector::retranslateUi()
 {
     if (!m_i18n)
         return;
+    if (m_emptyHintLabel)
+        m_emptyHintLabel->setText(m_i18n->t("editor", "panels.emptyForText"));
 
     if (m_quickPresetsSection)
         m_quickPresetsSection->setTitle(m_i18n ? m_i18n->t("editor", "section.quickPresets") : QStringLiteral("Presets Rápidos (Thumbnails)"));

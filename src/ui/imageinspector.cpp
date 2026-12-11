@@ -73,7 +73,9 @@ ImageInspector::ImageInspector(I18nService* i18n, Document* document,
         connect(m_i18n, &I18nService::languageChanged,
                 this, &ImageInspector::retranslateUi);
     retranslateUi();
-    setVisible(false);
+    // Estado vazio inicial (dica centrada) em vez de aba em branco.
+    if (m_subTabs) m_subTabs->setVisible(false);
+    if (m_emptyHintLabel) m_emptyHintLabel->setVisible(true);
 }
 
 bool ImageInspector::editingLayer(ImageLayer** out) const
@@ -183,7 +185,8 @@ void ImageInspector::refresh()
 {
     ImageLayer* layer = nullptr;
     const bool isImage = editingLayer(&layer);
-    setVisible(isImage);
+    if (m_subTabs) m_subTabs->setVisible(isImage);
+    if (m_emptyHintLabel) m_emptyHintLabel->setVisible(!isImage);
     if (!isImage)
         return;
 
@@ -826,6 +829,12 @@ void ImageInspector::buildUi()
     m_subTabs->addTab(advScroll, ThemeIcons::actionSliders(), QStringLiteral("Avançado"));
 
     mainLayout->addWidget(m_subTabs);
+    m_emptyHintLabel = new QLabel(this);
+    m_emptyHintLabel->setWordWrap(true);
+    m_emptyHintLabel->setAlignment(Qt::AlignCenter);
+    m_emptyHintLabel->setVisible(false);
+    m_emptyHintLabel->setMinimumWidth(m_subTabs->minimumSizeHint().width());
+    mainLayout->addWidget(m_emptyHintLabel);
 
     // Signal connections
     // A4: antes mutava transform.shearX/Y direto, sem passo de undo.
@@ -1594,6 +1603,8 @@ void ImageInspector::applyPreset(int presetIndex)
 
 void ImageInspector::retranslateUi()
 {
+    if (m_emptyHintLabel && m_i18n)
+        m_emptyHintLabel->setText(m_i18n->t("editor", "panels.emptyForImage"));
     if (m_quickFiltersSection)
         m_quickFiltersSection->setTitle(m_i18n ? m_i18n->t("editor", "section.quickFilters") : QStringLiteral("Quick 1-Click Filters"));
     if (m_adjustmentsSection)

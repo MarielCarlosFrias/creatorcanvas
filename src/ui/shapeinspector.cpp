@@ -41,8 +41,9 @@ ShapeInspector::ShapeInspector(I18nService* i18n, Document* document,
     }
     retranslateUi();
 
-    // Começa oculto até que uma ShapeLayer válida seja selecionada
-    setVisible(false);
+    // Começa no estado vazio (dica centrada) até uma forma ser selecionada
+    if (m_contentScroll) m_contentScroll->setVisible(false);
+    if (m_emptyHintLabel) m_emptyHintLabel->setVisible(true);
 }
 
 // Verifica se a camada selecionada no momento é de fato uma ShapeLayer
@@ -109,8 +110,9 @@ void ShapeInspector::refresh()
     ShapeLayer* layer = nullptr;
     const bool isShape = editingLayer(&layer);
 
-    // Oculta o inspetor se a seleção atual não for uma forma geométrica
-    setVisible(isShape);
+    // Sem forma selecionada: dica de estado vazio em vez de aba em branco
+    if (m_contentScroll) m_contentScroll->setVisible(isShape);
+    if (m_emptyHintLabel) m_emptyHintLabel->setVisible(!isShape);
     if (!isShape || !layer)
         return;
 
@@ -630,6 +632,13 @@ void ShapeInspector::buildUi()
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     scroll->setWidget(content);
     outerLayout->addWidget(scroll);
+    m_contentScroll = scroll;
+    m_emptyHintLabel = new QLabel(this);
+    m_emptyHintLabel->setWordWrap(true);
+    m_emptyHintLabel->setAlignment(Qt::AlignCenter);
+    m_emptyHintLabel->setVisible(false);
+    m_emptyHintLabel->setMinimumWidth(content->minimumSizeHint().width());
+    outerLayout->addWidget(m_emptyHintLabel);
 }
 
 // Atualiza todos os textos com base no serviço de internacionalização
@@ -666,6 +675,8 @@ void ShapeInspector::retranslateUi()
 {
     if (!m_i18n)
         return;
+    if (m_emptyHintLabel)
+        m_emptyHintLabel->setText(m_i18n->t("editor", "panels.emptyForShape"));
 
     m_groupBox->setTitle(m_i18n->t("editor", "shape.title"));
     m_kindLabel->setText(m_i18n->t("editor", "shape.type"));

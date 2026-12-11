@@ -246,6 +246,7 @@ private:
 
     // Sub-abas organizadas estilo PhotoCraft
     QTabWidget* m_subTabs = nullptr;
+    QLabel* m_emptyHintLabel = nullptr;
 };
 
 } // namespace cc

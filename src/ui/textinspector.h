@@ -20,6 +20,7 @@ class QPlainTextEdit;
 class QMessageBox;
 class QPushButton;
 class QLabel;
+class QScrollArea;
 class QSpinBox;
 class QSlider;
 class QToolButton;
@@ -112,6 +113,8 @@ private:
     QDoubleSpinBox* m_lineHeight = nullptr;
 
     QLabel* m_contentLabel = nullptr;
+    QLabel* m_emptyHintLabel = nullptr;
+    QScrollArea* m_contentScroll = nullptr;
     QLabel* m_fontLabel = nullptr;
     QLabel* m_sizeLabel = nullptr;
     QLabel* m_styleLabel = nullptr;
