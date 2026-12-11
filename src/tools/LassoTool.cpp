@@ -259,8 +259,10 @@ void LassoTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
     }
 
     // Polygonal: click adds vertex; click near first closes.
+    // Testa a posição REAL do clique, não a depois-de-snapped: no modo
+    // magnético o snap pode afastar p do primeiro vértice e o fecho falhava.
     if (!m_points.isEmpty()
-        && (m_points.first() - p).manhattanLength() < kCloseRadiusPx) {
+        && (m_points.first() - docPos).manhattanLength() < kCloseRadiusPx) {
         commit(event ? event->modifiers() : Qt::NoModifier, ctx);
         event->accept();
         return;
@@ -272,8 +274,11 @@ void LassoTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
         for (std::size_t i = 1; i < path.size(); ++i)
             m_points << path[i];
     }
-    m_points << p;
+    // magneticPath já termina no alvo; não duplicar o vértice consecutivo.
+    if (m_points.isEmpty() || m_points.last() != p)
+        m_points << p;
     m_lastSnapped = p;
+    m_previewValid = false; // prévia em cache refere-se ao vértice anterior
     if (ctx.requestUpdate) ctx.requestUpdate();
     event->accept();
 }
@@ -283,7 +288,7 @@ void LassoTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolC
     Q_UNUSED(event);
     m_currentDoc = docPos;
     m_hoverValid = true;
-    m_previewPath.clear();
+    bool clearPreview = true; // só recalcular/limpar quando o conteúdo muda
     if (m_magnetic) {
         ensureEdgeMap(ctx);
         if (!m_edges.empty() && ctx.document) {
@@ -291,15 +296,35 @@ void LassoTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolC
             if (!m_polygonal && m_dragging) {
                 appendMagneticTo(docPos, ctx); // freehand drag follows edges
             } else if (m_polygonal && !m_points.isEmpty()) {
-                // hover preview: path from last vertex to the snapped cursor
+                // hover preview: path from last vertex to the snapped cursor.
+                // Cache: recomputar Dijkstra a cada mouse-move tornava o laço
+                // magnético lento; só recomputa quando o alvo snapped muda.
                 const QPointF snapped = snapToEdge(m_edges, size, docPos, m_magneticRadius);
-                const std::vector<QPointF> path = magneticPath(m_edges, size, m_lastSnapped, snapped, m_magneticRadius);
-                for (const QPointF& q : path)
-                    m_previewPath << q;
+                const bool upToDate = m_previewValid
+                    && snapped == m_previewTarget
+                    && m_lastSnapped == m_previewFrom
+                    && m_magneticRadius == m_previewRadius;
+                if (!upToDate) {
+                    const std::vector<QPointF> path =
+                        magneticPath(m_edges, size, m_lastSnapped, snapped, m_magneticRadius);
+                    QPolygonF fresh;
+                    for (const QPointF& q : path)
+                        fresh << q;
+                    m_previewPath.swap(fresh);
+                    m_previewTarget = snapped;
+                    m_previewFrom = m_lastSnapped;
+                    m_previewRadius = m_magneticRadius;
+                    m_previewValid = true;
+                }
+                clearPreview = false;
             }
         }
     } else if (!m_polygonal && m_dragging) {
         m_points << docPos;
+    }
+    if (clearPreview) {
+        m_previewPath.clear();
+        m_previewValid = false;
     }
     if (ctx.requestUpdate) ctx.requestUpdate();
 }
@@ -308,12 +333,30 @@ void LassoTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const To
 {
     Q_UNUSED(docPos);
     if (m_polygonal)
-        return; // waits for Enter / click-near-first
+        return; // waits for Enter / click-near-first / double-click
     if (!m_dragging)
         return;
     m_dragging = false;
     m_previewPath.clear();
+    m_previewValid = false;
     commit(event ? event->modifiers() : Qt::NoModifier, ctx);
+}
+
+void LassoTool::mouseDoubleClick(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
+{
+    Q_UNUSED(docPos);
+    if (!m_polygonal)
+        return; // não sequestrar duplo-clique nos modos livre/magnético
+    if (event && event->button() != Qt::LeftButton)
+        return;
+    // Fechar o polígono com duplo-clique. O primeiro clique do duplo-clique
+    // pode já ter fechado (click-near-first) ou adicionado um vértice.
+    if (m_points.isEmpty()) {
+        if (event) event->accept(); // aceitar evita fallback (ex.: edição de texto)
+        return;
+    }
+    commit(event ? event->modifiers() : Qt::NoModifier, ctx);
+    if (event) event->accept();
 }
 
 void LassoTool::keyPress(QKeyEvent* event, const ToolContext& ctx)
@@ -421,6 +464,7 @@ void LassoTool::cancel(const ToolContext& ctx)
     m_previewPath.clear();
     m_dragging = false;
     m_hoverValid = false;
+    m_previewValid = false;
     if (ctx.requestUpdate) ctx.requestUpdate();
 }
 

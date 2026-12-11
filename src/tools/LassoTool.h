@@ -23,6 +23,7 @@ public:
     void mousePress(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
     void mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
     void mouseRelease(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
+    void mouseDoubleClick(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
     void deactivate(const ToolContext& ctx) override;
     void keyPress(QKeyEvent* event, const ToolContext& ctx) override;
     void drawOverlay(QPainter* painter, const ToolContext& ctx) override;
@@ -66,6 +67,11 @@ private:
     QPointF m_currentDoc;         // live pointer (overlay rubber band)
     QPointF m_lastSnapped;        // last committed magnetic vertex
     bool m_hoverValid = false;
+    // cache da prévia magnética (recomputar Dijkstra por mouse-move pesava)
+    QPointF m_previewFrom;
+    QPointF m_previewTarget;
+    int m_previewRadius = -1;
+    bool m_previewValid = false;
 
     // cached edge map of the flattened document (invalidated by revision)
     quint64 m_edgeRevision = 0;

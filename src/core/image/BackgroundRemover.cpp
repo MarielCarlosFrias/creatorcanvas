@@ -905,7 +905,11 @@ QString BackgroundRemover::findModelPath(const QString& preferredName)
         appDir + QStringLiteral("/../share/creatorcanvas/models"),
         appDir + QStringLiteral("/share/creatorcanvas/models"),
         appDir + QStringLiteral("/models"),
-        // Development build: bin/ -> linux-debug/ -> build/ -> project root.
+        // Development build (build/bin or build/linux-debug/bin):
+        // +2/+3 levels up reaches the project root, where resources/models
+        // (e.g. u2netp.onnx) lives. Without these, findModelPath("u2netp.onnx")
+        // falls back to a slower full-size model.
+        appDir + QStringLiteral("/../../resources/models"),
         appDir + QStringLiteral("/../../../resources/models"),
         appDir,
         appDataDir + QStringLiteral("/models"),

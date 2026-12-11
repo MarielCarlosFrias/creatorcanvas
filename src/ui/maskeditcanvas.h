@@ -56,6 +56,11 @@ private:
     QPoint m_cursorPos{-1, -1};
     QImage m_undoBuffer;
     bool m_hasUndo = false;
+    // cache da composição (checkerboard/fundo + alfa): rebuild só quando a
+    // imagem ou a cor de fundo mudam, não a cada repaint/mouse-move.
+    mutable QImage m_compositeCache;
+    mutable quint64 m_compositeCacheKey = 0;
+    mutable QColor m_compositeCacheBg;
 };
 
 } // namespace cc

@@ -2318,25 +2318,35 @@ void CanvasView::openAiBackgroundRemoval(const LayerId& id)
         return;
 
     auto* imgLayer = static_cast<ImageLayer*>(layer);
+    const LayerId layerId = imgLayer->id();
     const QImage srcImg = m_document->assets().decodedImage(imgLayer->assetId);
     if (srcImg.isNull())
         return;
 
     AiBackgroundDialog dlg(srcImg, m_i18n, this);
-    if (dlg.exec() == QDialog::Accepted) {
-        const QImage result = dlg.finalImage();
-        if (!result.isNull() && result.size() == srcImg.size()) {
-            const QString cmdName = m_i18n ? m_i18n->t("editor", "canvas.command.aiBackground")
-                                           : QStringLiteral("AI Background Removal");
-            const QImage oldMask = imgLayer->alphaMask;
-            const QImage newMask = composeAlphaMask(oldMask, alphaMaskFromImage(result));
-            if (m_history)
-                m_history->execute(std::make_unique<LayerPropertyCommand<QImage>>(
-                    *m_document, imgLayer->id(), cmdName,
-                    &Document::setLayerAlphaMask, oldMask, newMask));
-            update();
-        }
-    }
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    const QImage result = dlg.finalImage();
+    if (result.isNull() || result.size() != srcImg.size())
+        return;
+    // Re-resolve após o dialog aninhado: undo/async podem ter apagado a
+    // camada enquanto estava aberto; o ponteiro `imgLayer` anterior seria
+    // dangling. oldMask é lido agora (pode ter mudado no meio tempo).
+    Layer* current = m_document ? m_document->findLayer(layerId) : nullptr;
+    if (!current || current->type() != LayerType::Image)
+        return;
+    auto* currentImg = static_cast<ImageLayer*>(current);
+    const QString cmdName = m_i18n ? m_i18n->t("editor", "canvas.command.aiBackground")
+                                   : QStringLiteral("AI Background Removal");
+    const QImage oldMask = currentImg->alphaMask;
+    const QImage newMask = composeAlphaMask(oldMask, alphaMaskFromImage(result));
+    if (m_history)
+        m_history->execute(std::make_unique<LayerPropertyCommand<QImage>>(
+            *m_document, layerId, cmdName,
+            &Document::setLayerAlphaMask, oldMask, newMask));
+    else
+        m_document->setLayerAlphaMask(layerId, newMask);
+    update();
 }
 bool CanvasView::isQuickAiRunning() const
 {

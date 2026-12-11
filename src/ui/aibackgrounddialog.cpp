@@ -118,6 +118,16 @@ void AiBackgroundDialog::setupUi()
 
     m_modelCombo = new QComboBox(this);
 
+    // Modelo leve PRIMEIRO (u2netp, ~4.5 MB / entrada 320px, ~5x mais rápido
+    // que o ISNet de 1024px; a qualidade é suficiente para recorte rápido).
+    // Quando disponível torna-se o modelo por defeito; senão fica ainda
+    // listado para escolha manual e o findModelPath resolve-o em runtime.
+    const QString u2netpPath = BackgroundRemover::findModelPath(QStringLiteral("u2netp.onnx"));
+    const bool hasU2netp = !u2netpPath.isEmpty() && QFileInfo::exists(u2netpPath);
+    if (hasU2netp) {
+        m_modelCombo->addItem(m_i18n ? m_i18n->t("editor", "aiBackground.model.u2netp") : QStringLiteral("U²-Netp (Ultraleve)"), QStringLiteral("u2netp.onnx"));
+    }
+
     const QString isnetPath = BackgroundRemover::findModelPath(QStringLiteral("isnet-general-use.onnx"));
     if (!isnetPath.isEmpty() && QFileInfo::exists(isnetPath)) {
         m_modelCombo->addItem(QStringLiteral("ISNet General (1024px Ultra HD)"), QStringLiteral("isnet-general-use.onnx"));
@@ -133,7 +143,9 @@ void AiBackgroundDialog::setupUi()
         m_modelCombo->addItem(QStringLiteral("ISNet Anime (Ilustrações)"), QStringLiteral("isnet-anime.onnx"));
     }
 
-    m_modelCombo->addItem(m_i18n ? m_i18n->t("editor", "aiBackground.model.u2netp") : QStringLiteral("U²-Netp (Ultraleve)"), QStringLiteral("u2netp.onnx"));
+    if (!hasU2netp) {
+        m_modelCombo->addItem(m_i18n ? m_i18n->t("editor", "aiBackground.model.u2netp") : QStringLiteral("U²-Netp (Ultraleve)"), QStringLiteral("u2netp.onnx"));
+    }
     connect(m_modelCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, &AiBackgroundDialog::onModelChanged);
     topLayout->addWidget(m_modelCombo, 0, 1);
 

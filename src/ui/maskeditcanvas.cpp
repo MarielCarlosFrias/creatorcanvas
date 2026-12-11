@@ -3,6 +3,8 @@
 #include <QMouseEvent>
 #include <QResizeEvent>
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 
 namespace cc {
 
@@ -25,13 +27,17 @@ void MaskEditCanvas::setImage(const QImage& original, const QImage& currentMaske
     m_hasUndo = false;
     m_painting = false;
     m_cursorPos = QPoint(-1, -1);
+    m_compositeCacheKey = 0;
+    m_compositeCache = QImage();
     update();
 }
 
 void MaskEditCanvas::setBackgroundColor(const QColor& bgColor)
 {
+    if (m_bgColor == bgColor)
+        return;
     m_bgColor = bgColor;
-    update();
+    update(); // invalidação da cache por m_compositeCacheBg != m_bgColor
 }
 
 void MaskEditCanvas::setMode(Mode mode)
@@ -67,6 +73,8 @@ void MaskEditCanvas::undo()
         return;
     m_editBuffer = m_undoBuffer.copy();
     m_hasUndo = false;
+    m_compositeCacheKey = 0;
+    m_compositeCache = QImage();
     update();
     emit editingDone();
 }
@@ -80,6 +88,8 @@ void MaskEditCanvas::clearEdits()
     m_hasUndo = false;
     m_painting = false;
     m_cursorPos = QPoint(-1, -1);
+    m_compositeCacheKey = 0;
+    m_compositeCache = QImage();
     update();
     emit editingDone();
 }
@@ -131,58 +141,93 @@ void MaskEditCanvas::applyBrush(const QPoint& imgPos)
     const int w = m_editBuffer.width();
     const int h = m_editBuffer.height();
 
-    for (int dy = -r; dy <= r; ++dy) {
-        for (int dx = -r; dx <= r; ++dx) {
-            if (dx * dx + dy * dy > r * r)
-                continue;
-            const int px = imgPos.x() + dx;
-            const int py = imgPos.y() + dy;
-            if (px < 0 || px >= w || py < 0 || py >= h)
-                continue;
-
-            if (m_mode == Restore) {
-                m_editBuffer.setPixel(px, py, m_originalImage.pixel(px, py));
-            } else {
-                const QRgb pxl = m_editBuffer.pixel(px, py);
-                m_editBuffer.setPixel(px, py, qRgba(qRed(pxl), qGreen(pxl), qBlue(pxl), 0));
-            }
+    // scanLine em vez de QImage::pixel/setPixel (muito mais lento); operar
+    // linha a linha no círculo, por spans horizontais em vez de ponto a ponto.
+    const int rSq = r * r;
+    const int y0 = std::max(0, imgPos.y() - r);
+    const int y1 = std::min(h - 1, imgPos.y() + r);
+    for (int py = y0; py <= y1; ++py) {
+        const int dy = py - imgPos.y();
+        const int dxMax = static_cast<int>(std::sqrt(static_cast<double>(rSq - dy * dy)));
+        const int px0 = std::max(0, imgPos.x() - dxMax);
+        const int px1 = std::min(w - 1, imgPos.x() + dxMax);
+        if (px0 > px1)
+            continue;
+        uchar* dstRow = m_editBuffer.scanLine(py);
+        if (m_mode == Restore) {
+            const uchar* srcRow = m_originalImage.constScanLine(py);
+            const int bytes = (px1 - px0 + 1) * 4; // RGBA8888
+            std::memcpy(dstRow + px0 * 4, srcRow + px0 * 4, static_cast<std::size_t>(bytes));
+        } else {
+            for (int px = px0; px <= px1; ++px)
+                dstRow[px * 4 + 3] = 0; // Erase: só limpa o alfa, mantém RGB
         }
     }
+    // QImage::cacheKey NÃO é bumpado por escrita direta em scanLine; invalidar
+    // a cache de composição explicitamente.
+    m_compositeCacheKey = 0;
+    m_compositeCache = QImage();
 }
 
 QImage MaskEditCanvas::renderWithBackground(const QImage& img, const QColor& bgColor)
 {
     if (img.isNull())
         return QImage();
-    QImage result(img.size(), QImage::Format_RGBA8888);
+    // Format_RGBA8888: scanlines em RGBA por byte, sem QImage::pixel/setPixel
+    // (que são drasticamente mais lentos por píxel).
+    const QImage src = img.format() == QImage::Format_RGBA8888
+                           ? img
+                           : img.convertToFormat(QImage::Format_RGBA8888);
+    QImage result(src.size(), QImage::Format_RGBA8888);
+
+    const int w = src.width();
+    const int h = src.height();
 
     if (!bgColor.isValid()) {
-        for (int y = 0; y < img.height(); ++y) {
-            for (int x = 0; x < img.width(); ++x) {
-                const bool light = ((x / 10) + (y / 10)) % 2 == 0;
-                result.setPixel(x, y, qRgba(
-                    light ? 0xDD : 0xBB,
-                    light ? 0xDD : 0xBB,
-                    light ? 0xDD : 0xBB, 0xFF));
+        // checkerboard 10x10 por spans horizontais
+        const QRgb light = qRgba(0xDD, 0xDD, 0xDD, 0xFF);
+        const QRgb dark = qRgba(0xBB, 0xBB, 0xBB, 0xFF);
+        for (int y = 0; y < h; ++y) {
+            uchar* dstRow = result.scanLine(y);
+            const int rowSel = (y / 10) % 2;
+            int x = 0;
+            while (x < w) {
+                const bool lightCell = ((x / 10) + rowSel) % 2 == 0;
+                const int runEnd = std::min(w, (x / 10 + 1) * 10);
+                const QRgb v = lightCell ? light : dark;
+                for (; x < runEnd; ++x) {
+                    uchar* px = dstRow + x * 4;
+                    px[0] = static_cast<uchar>(qRed(v));
+                    px[1] = static_cast<uchar>(qGreen(v));
+                    px[2] = static_cast<uchar>(qBlue(v));
+                    px[3] = 0xFF;
+                }
             }
         }
     } else {
         result.fill(bgColor);
+        if (result.format() != QImage::Format_RGBA8888)
+            result = result.convertToFormat(QImage::Format_RGBA8888);
     }
 
-    for (int y = 0; y < img.height(); ++y) {
-        for (int x = 0; x < img.width(); ++x) {
-            const QRgb src = img.pixel(x, y);
-            const int alpha = qAlpha(src);
+    for (int y = 0; y < h; ++y) {
+        const uchar* srcRow = src.constScanLine(y);
+        uchar* dstRow = result.scanLine(y);
+        for (int x = 0; x < w; ++x) {
+            const int si = x * 4;
+            const int alpha = srcRow[si + 3];
             if (alpha == 255) {
-                result.setPixel(x, y, src);
+                dstRow[si + 0] = srcRow[si + 0];
+                dstRow[si + 1] = srcRow[si + 1];
+                dstRow[si + 2] = srcRow[si + 2];
+                dstRow[si + 3] = 255;
             } else if (alpha > 0) {
-                const QRgb dst = result.pixel(x, y);
                 const float a = alpha / 255.0f;
-                const int r = static_cast<int>(qRed(src) * a + qRed(dst) * (1.0f - a));
-                const int g = static_cast<int>(qGreen(src) * a + qGreen(dst) * (1.0f - a));
-                const int b = static_cast<int>(qBlue(src) * a + qBlue(dst) * (1.0f - a));
-                result.setPixel(x, y, qRgba(r, g, b, 255));
+                const float inv = 1.0f - a;
+                dstRow[si + 0] = static_cast<uchar>(srcRow[si + 0] * a + dstRow[si + 0] * inv);
+                dstRow[si + 1] = static_cast<uchar>(srcRow[si + 1] * a + dstRow[si + 1] * inv);
+                dstRow[si + 2] = static_cast<uchar>(srcRow[si + 2] * a + dstRow[si + 2] * inv);
+                dstRow[si + 3] = 255;
             }
         }
     }
@@ -202,8 +247,15 @@ void MaskEditCanvas::paintEvent(QPaintEvent*)
     }
 
     const QRect pr = getPixmapRect();
-    const QImage composited = renderWithBackground(m_editBuffer, m_bgColor);
-    painter.drawImage(pr, composited);
+    const quint64 key = m_editBuffer.cacheKey();
+    if (m_compositeCache.isNull()
+        || m_compositeCacheKey != key
+        || m_compositeCacheBg != m_bgColor) {
+        m_compositeCache = renderWithBackground(m_editBuffer, m_bgColor);
+        m_compositeCacheKey = key;
+        m_compositeCacheBg = m_bgColor;
+    }
+    painter.drawImage(pr, m_compositeCache);
 
     // Borda ao redor da imagem
     painter.setPen(QColor(70, 75, 85));
@@ -238,15 +290,19 @@ void MaskEditCanvas::mousePressEvent(QMouseEvent* event)
 
 void MaskEditCanvas::mouseMoveEvent(QMouseEvent* event)
 {
+    const QPoint oldCursor = m_cursorPos;
     m_cursorPos = event->pos();
+    bool needRepaint = m_cursorPos != oldCursor; // só o anel do pincel mudou
     if (m_painting && (event->buttons() & Qt::LeftButton)) {
         const QPoint imgPos = widgetToImage(event->pos());
         if (imgPos.x() >= 0 && imgPos.y() >= 0) {
             applyBrush(imgPos);
             m_lastPoint = imgPos;
+            needRepaint = true;
         }
     }
-    update();
+    if (needRepaint)
+        update();
 }
 
 void MaskEditCanvas::mouseReleaseEvent(QMouseEvent* event)
