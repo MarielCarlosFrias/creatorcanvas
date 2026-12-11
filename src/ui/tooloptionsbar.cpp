@@ -12,6 +12,7 @@
 #include <QScrollArea>
 #include <QColorDialog>
 #include <QSignalBlocker>
+#include <algorithm>
 
 #include "canvasview.h"
 #include "localization/i18nservice.h"
@@ -99,13 +100,26 @@ void ToolOptionsBar::refreshContextActions(const ContextState& state)
     auto text = [this](const QString& key, const QString& fallback) {
         return m_i18n ? m_i18n->t("editor", key) : fallback;
     };
-    auto addBtn = [this, &text](const QString& id, const QString& fallback) {
-        auto* btn = new QPushButton(text(QStringLiteral("tools.context.") + id, fallback), this);
-        btn->setObjectName(QStringLiteral("ContextAction_") + id);
-        connect(btn, &QPushButton::clicked, this, [this, id]() {
-            emit contextActionRequested(id);
-        });
-        m_selectContextLayout->addWidget(btn);
+    // Candidatas por relevância do estado; depois ordenadas pela frequência
+    // de uso nesta sessão (estável: empates mantêm a relevância).
+    QList<QPair<QString, QString>> candidates;
+    auto offer = [&candidates](const QString& id, const QString& fallback) {
+        candidates.append({id, fallback});
+    };
+    auto flush = [this, &text, &candidates]() {
+        std::stable_sort(candidates.begin(), candidates.end(),
+                         [this](const QPair<QString, QString>& a, const QPair<QString, QString>& b) {
+                             return m_contextUseCounts.value(a.first) > m_contextUseCounts.value(b.first);
+                         });
+        for (const auto& [id, fallback] : candidates) {
+            auto* btn = new QPushButton(text(QStringLiteral("tools.context.") + id, fallback), this);
+            btn->setObjectName(QStringLiteral("ContextAction_") + id);
+            connect(btn, &QPushButton::clicked, this, [this, id]() {
+                ++m_contextUseCounts[id];
+                emit contextActionRequested(id);
+            });
+            m_selectContextLayout->addWidget(btn);
+        }
     };
 
     QString title;
@@ -121,19 +135,29 @@ void ToolOptionsBar::refreshContextActions(const ContextState& state)
         m_selectHintLabel->setText(title);
 
     if (state.hasPixelSelection) {
-        addBtn(QStringLiteral("copySelection"), QStringLiteral("Copy selection to new layer"));
-        addBtn(QStringLiteral("maskFromSelection"), QStringLiteral("Mask from selection"));
-        addBtn(QStringLiteral("invertSelection"), QStringLiteral("Invert selection"));
-        addBtn(QStringLiteral("deselect"), QStringLiteral("Deselect"));
+        offer(QStringLiteral("copySelection"), QStringLiteral("Copy selection to new layer"));
+        offer(QStringLiteral("maskFromSelection"), QStringLiteral("Mask from selection"));
+        offer(QStringLiteral("invertSelection"), QStringLiteral("Invert selection"));
+        offer(QStringLiteral("deselect"), QStringLiteral("Deselect"));
     }
+    if (state.hasMultipleLayers) {
+        offer(QStringLiteral("groupLayers"), QStringLiteral("Group layers"));
+        offer(QStringLiteral("mergeSelected"), QStringLiteral("Merge selected"));
+    }
+    if (state.textBehindReady)
+        offer(QStringLiteral("textBehindSubject"), QStringLiteral("Text behind subject"));
     if (state.layerKind == 1) {
-        addBtn(QStringLiteral("selectSubject"), QStringLiteral("Select subject (AI)"));
-        addBtn(QStringLiteral("adjustments"), QStringLiteral("Adjustments"));
+        offer(QStringLiteral("quickRemoveBg"), QStringLiteral("Quick-remove background (AI)"));
+        offer(QStringLiteral("selectSubject"), QStringLiteral("Select subject (AI)"));
+        offer(QStringLiteral("adjustments"), QStringLiteral("Adjustments"));
     } else if (state.layerKind == 2) {
-        addBtn(QStringLiteral("editText"), QStringLiteral("Edit text"));
+        offer(QStringLiteral("editText"), QStringLiteral("Edit text"));
     }
-    addBtn(QStringLiteral("importImage"), QStringLiteral("Import image"));
-    addBtn(QStringLiteral("addText"), QStringLiteral("Add text"));
+    if (state.layerLocked)
+        offer(QStringLiteral("unlockLayer"), QStringLiteral("Unlock layer"));
+    offer(QStringLiteral("importImage"), QStringLiteral("Import image"));
+    offer(QStringLiteral("addText"), QStringLiteral("Add text"));
+    flush();
 }
 
 void ToolOptionsBar::setI18n(I18nService* i18n)

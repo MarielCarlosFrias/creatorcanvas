@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QWidget>
+#include <QHash>
 #include "tools/CanvasTool.h"
 
 class QLabel;
@@ -44,6 +45,9 @@ public:
         bool hasLayers = false;
         int layerKind = 0;
         bool hasPixelSelection = false;
+        bool hasMultipleLayers = false;
+        bool textBehindReady = false; // 1 texto + 1 imagem no mesmo grupo
+        bool layerLocked = false;
     };
     /// Rebuilds the contextual suggestion buttons for the current state and
     /// emits contextActionRequested when one is clicked.
@@ -77,6 +81,7 @@ private:
     QLabel* m_selectHintLabel = nullptr;
     QPushButton* m_selectAiBgBtn = nullptr;
     QHBoxLayout* m_selectContextLayout = nullptr;
+    QHash<QString, int> m_contextUseCounts; // frequência das sugestões (sessão)
     ContextState m_contextState;
 
     QLabel* m_cropAspectLabel = nullptr;

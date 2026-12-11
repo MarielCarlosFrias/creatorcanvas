@@ -153,6 +153,38 @@ void TestPanels::contextPanelSuggestsActionsForState()
     QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_editText")).size(), 1);
     QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_copySelection")).size(), 0);
     QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_selectSubject")).size(), 0);
+
+    // Multi-selection + locked + text-behind-ready -> those actions appear.
+    ToolOptionsBar::ContextState multi = imageSel;
+    multi.hasPixelSelection = false;
+    multi.hasMultipleLayers = true;
+    multi.textBehindReady = true;
+    multi.layerLocked = true;
+    options.refreshContextActions(multi);
+    QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_groupLayers")).size(), 1);
+    QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_mergeSelected")).size(), 1);
+    QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_textBehindSubject")).size(), 1);
+    QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_unlockLayer")).size(), 1);
+    QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_quickRemoveBg")).size(), 1);
+
+    // Frequency ordering: using "addText" twice moves it ahead of "importImage".
+    auto creationOrder = [&options]() {
+        QStringList names;
+        for (QPushButton* b : options.findChildren<QPushButton*>()) {
+            if (b->objectName().startsWith(QStringLiteral("ContextAction_")))
+                names.append(b->objectName());
+        }
+        return names;
+    };
+    options.refreshContextActions(empty);
+    auto* addTextBtn = buttonsByObjectName(QStringLiteral("ContextAction_addText")).first();
+    addTextBtn->click();
+    addTextBtn->click();
+    options.refreshContextActions(empty);
+    const QStringList order = creationOrder();
+    QVERIFY2(order.indexOf(QStringLiteral("ContextAction_addText"))
+                 < order.indexOf(QStringLiteral("ContextAction_importImage")),
+             qPrintable(order.join(QStringLiteral(","))));
 }
 
 QTEST_MAIN(TestPanels)

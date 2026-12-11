@@ -3234,6 +3234,16 @@ void MainWindow::buildToolBars()
             if (m_document && !m_selectedId.isNull())
                 SelectionOperations::extractToLayer(*m_document, m_history.get(),
                                                     m_selectedId, /*cut=*/false);
+        } else if (id == QLatin1String("quickRemoveBg")) {
+            if (m_actions && m_actions->removeBgAiQuickAction) m_actions->removeBgAiQuickAction->trigger();
+        } else if (id == QLatin1String("groupLayers")) {
+            if (m_groupAction) m_groupAction->trigger();
+        } else if (id == QLatin1String("mergeSelected")) {
+            if (m_mergeSelectedAction) m_mergeSelectedAction->trigger();
+        } else if (id == QLatin1String("textBehindSubject")) {
+            if (m_textBehindSubjectAction) m_textBehindSubjectAction->trigger();
+        } else if (id == QLatin1String("unlockLayer")) {
+            if (m_lockLayerAction) m_lockLayerAction->trigger();
         } else if (id == QLatin1String("maskFromSelection")) {
             if (m_document && !m_selectedId.isNull())
                 SelectionOperations::createMaskFromSelection(*m_document, m_history.get(),
@@ -3348,6 +3358,29 @@ void MainWindow::refreshContextualActions()
     }
     state.hasPixelSelection = state.hasDocument
         && !m_document->pixelSelection().isNull();
+    if (state.hasDocument && m_canvas) {
+        const QList<LayerId> multi = m_canvas->selectedLayers();
+        state.hasMultipleLayers = multi.size() >= 2;
+        // Texto atrás do sujeito: exatamente 1 texto + 1 imagem no mesmo pai
+        // (mesma condição que habilita a ação de menu).
+        if (multi.size() == 2) {
+            GroupLayer* parent = m_document->parentOf(multi.first());
+            if (parent && parent == m_document->parentOf(multi.last())) {
+                int texts = 0, images = 0;
+                for (const LayerId& id : multi) {
+                    const Layer* l = m_document->findLayer(id);
+                    if (!l) continue;
+                    texts += l->type() == LayerType::Text;
+                    images += l->type() == LayerType::Image;
+                }
+                state.textBehindReady = texts == 1 && images == 1;
+            }
+        }
+    }
+    if (state.hasDocument && !m_selectedId.isNull()) {
+        if (const Layer* sel = m_document->findLayer(m_selectedId))
+            state.layerLocked = sel->locked || sel->locks.all;
+    }
     m_toolOptionsBarWidget->refreshContextActions(state);
 }
 
@@ -4831,6 +4864,17 @@ void MainWindow::showToolHint(CanvasTool tool)
     if (!m_i18n || !statusBar())
         return;
 
+    // Dica contextual: com seleção de píxeis ativa, as ferramentas de
+    // pintura/preenchimento ficam confinadas a ela — dizer já na troca.
+    auto withContextSuffix = [this](const QString& hint) {
+        if (m_document && !m_document->pixelSelection().isNull()) {
+            const QString suffix = m_i18n->t("editor", "hints.selectionActiveSuffix");
+            if (!suffix.isEmpty() && !hint.endsWith(suffix))
+                return hint + QStringLiteral(" ") + suffix;
+        }
+        return hint;
+    };
+
     // O laço tem quatro combinações de modo; a dica certa depende do estado
     // actual (a tecla do meio dizia só "poligonal" e omitia o magnético).
     if (tool == CanvasTool::Lasso && m_canvas) {
@@ -4842,7 +4886,7 @@ void MainWindow::showToolHint(CanvasTool tool)
                                                       : "tool.lasso";
         const QString lassoHint = m_i18n->t("editor", QStringLiteral("hints.") + QLatin1String(lassoKey));
         if (!lassoHint.isEmpty()) {
-            statusBar()->showMessage(lassoHint, 6000);
+            statusBar()->showMessage(withContextSuffix(lassoHint), 6000);
             return;
         }
     }
@@ -4868,7 +4912,7 @@ void MainWindow::showToolHint(CanvasTool tool)
     }
     const QString hint = m_i18n->t("editor", QStringLiteral("hints.") + QLatin1String(key));
     if (!hint.isEmpty())
-        statusBar()->showMessage(hint, 6000);
+        statusBar()->showMessage(withContextSuffix(hint), 6000);
 }
 
 void MainWindow::updateCanvasEmptyHint()
