@@ -223,6 +223,38 @@ private slots:
         QVERIFY(sel.constScanLine(2)[2] == 0);    // fora
     }
 
+    void tabletPressureScalesStrokeOpacity()
+    {
+        // ctx.eventPressure (tablet) multiplies stroke opacity: a 0.4
+        // pressure dot on white lands far lighter than a full-pressure one.
+        auto paintDot = [](qreal pressure) {
+            Document doc(40, 40);
+            QImage bitmap(40, 40, QImage::Format_ARGB32);
+            bitmap.fill(Qt::white);
+            auto layer = makeImageLayer(doc, 40, 40, bitmap);
+            const LayerId layerId = layer->id();
+            doc.addLayer(std::move(layer));
+            ToolContext ctx;
+            ctx.document = &doc;
+            ctx.selectedLayerId = layerId;
+            ctx.eventPressure = pressure;
+            PaintTool tool;
+            tool.setColor(Qt::black);
+            tool.setSize(8);
+            tool.setOpacity(1.0);
+            auto press = makeMouse(QEvent::MouseButtonPress, QPointF(20, 20));
+            auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(20, 20));
+            tool.mousePress(&press, QPointF(20, 20), ctx);
+            tool.mouseRelease(&release, QPointF(20, 20), ctx);
+            const auto* result = static_cast<const ImageLayer*>(doc.findLayer(layerId));
+            return doc.assets().decodedImage(result->assetId).pixel(20, 20);
+        };
+        const QRgb full = paintDot(1.0);
+        const QRgb light = paintDot(0.4);
+        QVERIFY(qRed(full) < 60);
+        QVERIFY(qRed(light) > 120 && qRed(light) < 210);
+    }
+
     void marqueeFixedSizePreviewAndLatchedSubtract()
     {
         Document doc(100, 80);

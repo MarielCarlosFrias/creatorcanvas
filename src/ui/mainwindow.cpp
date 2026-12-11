@@ -3228,9 +3228,9 @@ void MainWindow::buildToolBars()
     m_toolOptionsBarWidget->setSettings(m_settings);
     // Sub-modos como ações (menu/paleta): aplicar + sincronizar o combo.
     // Ordem das ações difere do enum (Scatter=6 vem depois de Eraser=4).
-    static const int kBrushEnumForAction[] = {0, 1, 2, 3, 4, 6};
+    static const int kBrushEnumForAction[] = {0, 1, 2, 3, 4, 6, 5};
     for (int i = 0; i < m_actions->paintBrushActions.size(); ++i) {
-        const int brushEnum = kBrushEnumForAction[qMin(i, 5)];
+        const int brushEnum = kBrushEnumForAction[qMin(i, 6)];
         connect(m_actions->paintBrushActions.at(i), &QAction::triggered, this,
                 [this, brushEnum]() {
                     if (m_canvas) m_canvas->setPaintBrush(brushEnum);
@@ -3246,7 +3246,7 @@ void MainWindow::buildToolBars()
     }
     connect(m_toolOptionsBarWidget, &ToolOptionsBar::paintBrushTypeChosen, this,
             [this](int brushEnum) {
-                static const int kActionForBrushEnum[] = {0, 1, 2, 3, 4, -1, 5};
+                static const int kActionForBrushEnum[] = {0, 1, 2, 3, 4, 6, 5};
                 if (brushEnum >= 0 && brushEnum < 7) {
                     const int idx = kActionForBrushEnum[brushEnum];
                     if (idx >= 0 && idx < m_actions->paintBrushActions.size())

@@ -45,6 +45,7 @@ public:
     void syncRetouchMode(int index);
     /// Reflects marquee fixed geometry (set via menu dialogs) into page 8.
     void syncMarqueeControls();
+    void syncCropControls();
     /// Paint target badge: 0 normal, 1 color channel, 2 mask.
     void setPaintTargetMode(int mode);
 
@@ -174,6 +175,10 @@ private:
     QLabel* m_cropCustomLabel = nullptr;
     QDoubleSpinBox* m_cropCustomSpin = nullptr;
     QPushButton* m_cropCustomBtn = nullptr;
+    QDoubleSpinBox* m_cropXSpin = nullptr;
+    QDoubleSpinBox* m_cropYSpin = nullptr;
+    QDoubleSpinBox* m_cropWSpin = nullptr;
+    QDoubleSpinBox* m_cropHSpin = nullptr;
     QLabel* m_wandModeLabel = nullptr;
     QComboBox* m_wandModeCombo = nullptr;
     QLabel* m_lassoModeLabel = nullptr;
@@ -185,6 +190,19 @@ private:
     QSlider* m_paintJitterSlider = nullptr;
     QLabel* m_paintJitterValueLabel = nullptr;
     QLabel* m_paintTargetLabel = nullptr;
+    QLabel* m_paintHardnessLabel = nullptr;
+    QSlider* m_paintHardnessSlider = nullptr;
+    QLabel* m_paintHardnessValueLabel = nullptr;
+    QPushButton* m_paintTextureBtn = nullptr;
+    QLabel* m_paintTextureScaleLabel = nullptr;
+    QSlider* m_paintTextureScaleSlider = nullptr;
+    QLabel* m_paintTextureScaleValueLabel = nullptr;
+    QLabel* m_paintRotationLabel = nullptr;
+    QSlider* m_paintRotationSlider = nullptr;
+    QLabel* m_paintRotationValueLabel = nullptr;
+    QLabel* m_paintRotationJitterLabel = nullptr;
+    QSlider* m_paintRotationJitterSlider = nullptr;
+    QLabel* m_paintRotationJitterValueLabel = nullptr;
     int m_paintTargetMode = 0;
     QLabel* m_penFillLabel = nullptr;
     QPushButton* m_penFillBtn = nullptr;

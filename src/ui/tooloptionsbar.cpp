@@ -11,6 +11,8 @@
 #include <QStackedWidget>
 #include <QScrollArea>
 #include <QColorDialog>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QSignalBlocker>
 #include <algorithm>
 
@@ -66,6 +68,23 @@ void ToolOptionsBar::setCanvas(CanvasView* canvas)
     m_canvas = canvas;
     syncInitialValues();
     if (m_canvas) {
+        connect(m_canvas, &CanvasView::cropRectChanged, this, [this](const QRectF&) {
+            syncCropControls();
+        });
+        auto syncSlider = [this](QSlider* slider, QLabel* label, int v, const char* suffix) {
+            if (!slider || slider->value() == v)
+                return;
+            const QSignalBlocker blocker(slider);
+            slider->setValue(v);
+            if (label)
+                label->setText(QString::number(v) + QLatin1String(suffix));
+        };
+        connect(m_canvas, &CanvasView::cloneRadiusChanged, this,
+                [this, syncSlider](int v) { syncSlider(m_cloneRadiusSlider, m_cloneRadiusValueLabel, v, "px"); });
+        connect(m_canvas, &CanvasView::retouchSizeChanged, this,
+                [this, syncSlider](int v) { syncSlider(m_retouchSizeSlider, m_retouchSizeValueLabel, v, "px"); });
+        connect(m_canvas, &CanvasView::healingRadiusChanged, this,
+                [this, syncSlider](int v) { syncSlider(m_healingRadiusSlider, m_healingRadiusValueLabel, v, "px"); });
         // [ ] muda o tamanho do pincel no CanvasView: manter o slider em dia.
         connect(m_canvas, &CanvasView::paintSizeChanged, this, [this](int size) {
             if (!m_paintSizeSlider || m_paintSizeSlider->value() == size)
@@ -134,6 +153,22 @@ void ToolOptionsBar::syncMarqueeControls()
         const QSignalBlocker bh(m_marqueeFixedHSpin);
         m_marqueeFixedHSpin->setValue(static_cast<int>(m_canvas->marqueeFixedHeight()));
     }
+}
+
+void ToolOptionsBar::syncCropControls()
+{
+    if (!m_canvas || !m_cropXSpin)
+        return;
+    const QRectF r = m_canvas->cropRect();
+    auto setSpin = [](QDoubleSpinBox* spin, double v) {
+        if (!spin) return;
+        const QSignalBlocker blocker(spin);
+        spin->setValue(v);
+    };
+    setSpin(m_cropXSpin, r.x());
+    setSpin(m_cropYSpin, r.y());
+    setSpin(m_cropWSpin, r.width());
+    setSpin(m_cropHSpin, r.height());
 }
 
 void ToolOptionsBar::setPaintTargetMode(int mode)
@@ -260,6 +295,8 @@ void ToolOptionsBar::setCurrentTool(CanvasTool tool)
         syncLassoControls();
     if (tool == CanvasTool::Marquee)
         syncMarqueeControls();
+    if (tool == CanvasTool::Crop)
+        syncCropControls();
 }
 
 void ToolOptionsBar::syncLassoControls()
@@ -424,6 +461,34 @@ void ToolOptionsBar::buildUi()
     cropLayout->addWidget(m_cropCustomLabel);
     cropLayout->addWidget(m_cropCustomSpin);
     cropLayout->addWidget(m_cropCustomBtn);
+
+    auto makeCropSpin = [this](const QString& objectName) {
+        auto* spin = new QDoubleSpinBox(this);
+        spin->setObjectName(objectName);
+        spin->setRange(-10000.0, 10000.0);
+        spin->setDecimals(1);
+        spin->setSingleStep(1.0);
+        spin->setFixedWidth(74);
+        return spin;
+    };
+    m_cropXSpin = makeCropSpin(QStringLiteral("CropXSpin"));
+    m_cropYSpin = makeCropSpin(QStringLiteral("CropYSpin"));
+    m_cropWSpin = makeCropSpin(QStringLiteral("CropWSpin"));
+    m_cropHSpin = makeCropSpin(QStringLiteral("CropHSpin"));
+    auto cropSpinChanged = [this]() {
+        if (!m_canvas || !m_cropXSpin)
+            return;
+        m_canvas->setCropRect(QRectF(m_cropXSpin->value(), m_cropYSpin->value(),
+                                     m_cropWSpin->value(), m_cropHSpin->value()));
+    };
+    connect(m_cropXSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, cropSpinChanged);
+    connect(m_cropYSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, cropSpinChanged);
+    connect(m_cropWSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, cropSpinChanged);
+    connect(m_cropHSpin, qOverload<double>(&QDoubleSpinBox::valueChanged), this, cropSpinChanged);
+    cropLayout->addWidget(m_cropXSpin);
+    cropLayout->addWidget(m_cropYSpin);
+    cropLayout->addWidget(m_cropWSpin);
+    cropLayout->addWidget(m_cropHSpin);
     cropLayout->addWidget(m_cropApplyBtn);
     cropLayout->addWidget(m_cropCancelBtn);
     cropLayout->addStretch();
@@ -612,6 +677,7 @@ void ToolOptionsBar::buildUi()
     m_paintBrushCombo->addItem(QStringLiteral("Airbrush"), 3);
     m_paintBrushCombo->addItem(QStringLiteral("Eraser"), 4);
     m_paintBrushCombo->addItem(QStringLiteral("Scatter"), 6); // BrushType::Scatter
+    m_paintBrushCombo->addItem(QStringLiteral("Texture"), 5);  // BrushType::Texture
     connect(m_paintBrushCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
         if (idx < 0) return;
         const int brushEnum = m_paintBrushCombo->itemData(idx).toInt();
@@ -693,6 +759,86 @@ void ToolOptionsBar::buildUi()
     paintLayout->addWidget(m_paintJitterLabel);
     paintLayout->addWidget(m_paintJitterSlider);
     paintLayout->addWidget(m_paintJitterValueLabel);
+
+    m_paintHardnessLabel = new QLabel(this);
+    m_paintHardnessSlider = new QSlider(Qt::Horizontal, this);
+    m_paintHardnessSlider->setRange(0, 100);
+    m_paintHardnessSlider->setValue(100);
+    m_paintHardnessSlider->setFixedWidth(78);
+    m_paintHardnessValueLabel = new QLabel(QStringLiteral("100%"), this);
+    m_paintHardnessValueLabel->setFixedWidth(40);
+    connect(m_paintHardnessSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_paintHardnessValueLabel->setText(QString::number(val) + QStringLiteral("%"));
+        if (m_canvas) m_canvas->setPaintHardness(val / 100.0);
+    });
+    paintLayout->addWidget(m_paintHardnessLabel);
+    paintLayout->addWidget(m_paintHardnessSlider);
+    paintLayout->addWidget(m_paintHardnessValueLabel);
+
+    m_paintTextureBtn = new QPushButton(this);
+    connect(m_paintTextureBtn, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(
+            this, QString(), QString(),
+            QStringLiteral("Images (*.png *.jpg *.jpeg *.webp *.bmp);;All Files (*)"));
+        if (path.isEmpty())
+            return;
+        const QImage texture(path);
+        if (texture.isNull())
+            return;
+        if (m_canvas) {
+            m_canvas->setPaintTexture(texture);
+            m_canvas->setPaintBrush(5); // BrushType::Texture
+        }
+        syncPaintBrushType(5);
+        emit paintBrushTypeChosen(5);
+        m_paintTextureBtn->setToolTip(QFileInfo(path).fileName());
+    });
+    paintLayout->addWidget(m_paintTextureBtn);
+
+    m_paintTextureScaleLabel = new QLabel(this);
+    m_paintTextureScaleSlider = new QSlider(Qt::Horizontal, this);
+    m_paintTextureScaleSlider->setRange(10, 300);
+    m_paintTextureScaleSlider->setValue(100);
+    m_paintTextureScaleSlider->setFixedWidth(78);
+    m_paintTextureScaleValueLabel = new QLabel(QStringLiteral("100%"), this);
+    m_paintTextureScaleValueLabel->setFixedWidth(40);
+    connect(m_paintTextureScaleSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_paintTextureScaleValueLabel->setText(QString::number(val) + QStringLiteral("%"));
+        if (m_canvas) m_canvas->setPaintTextureScale(val / 100.0);
+    });
+    paintLayout->addWidget(m_paintTextureScaleLabel);
+    paintLayout->addWidget(m_paintTextureScaleSlider);
+    paintLayout->addWidget(m_paintTextureScaleValueLabel);
+
+    m_paintRotationLabel = new QLabel(this);
+    m_paintRotationSlider = new QSlider(Qt::Horizontal, this);
+    m_paintRotationSlider->setRange(-180, 180);
+    m_paintRotationSlider->setValue(0);
+    m_paintRotationSlider->setFixedWidth(78);
+    m_paintRotationValueLabel = new QLabel(QStringLiteral("0°"), this);
+    m_paintRotationValueLabel->setFixedWidth(40);
+    connect(m_paintRotationSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_paintRotationValueLabel->setText(QString::number(val) + QStringLiteral("°"));
+        if (m_canvas) m_canvas->setPaintRotation(val);
+    });
+    paintLayout->addWidget(m_paintRotationLabel);
+    paintLayout->addWidget(m_paintRotationSlider);
+    paintLayout->addWidget(m_paintRotationValueLabel);
+
+    m_paintRotationJitterLabel = new QLabel(this);
+    m_paintRotationJitterSlider = new QSlider(Qt::Horizontal, this);
+    m_paintRotationJitterSlider->setRange(0, 180);
+    m_paintRotationJitterSlider->setValue(0);
+    m_paintRotationJitterSlider->setFixedWidth(78);
+    m_paintRotationJitterValueLabel = new QLabel(QStringLiteral("0°"), this);
+    m_paintRotationJitterValueLabel->setFixedWidth(40);
+    connect(m_paintRotationJitterSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_paintRotationJitterValueLabel->setText(QString::number(val) + QStringLiteral("°"));
+        if (m_canvas) m_canvas->setPaintRotationJitter(val);
+    });
+    paintLayout->addWidget(m_paintRotationJitterLabel);
+    paintLayout->addWidget(m_paintRotationJitterSlider);
+    paintLayout->addWidget(m_paintRotationJitterValueLabel);
 
     m_paintTargetLabel = new QLabel(this);
     m_paintTargetLabel->setObjectName(QStringLiteral("HintLabel"));
@@ -1316,13 +1462,14 @@ void ToolOptionsBar::retranslateUi()
 
     if (m_paintBrushLabel)
         m_paintBrushLabel->setText(m_i18n->t("editor", "tools.paint.brush"));
-    if (m_paintBrushCombo && m_paintBrushCombo->count() >= 5) {
+    if (m_paintBrushCombo && m_paintBrushCombo->count() >= 7) {
         m_paintBrushCombo->setItemText(0, m_i18n->t("editor", "tools.paint.brush"));
         m_paintBrushCombo->setItemText(1, m_i18n->t("editor", "tools.paint.pencil"));
         m_paintBrushCombo->setItemText(2, m_i18n->t("editor", "tools.paint.highlighter"));
         m_paintBrushCombo->setItemText(3, m_i18n->t("editor", "tools.paint.airbrush"));
         m_paintBrushCombo->setItemText(4, m_i18n->t("editor", "tools.paint.eraser"));
         m_paintBrushCombo->setItemText(5, m_i18n->t("editor", "tools.paint.scatter"));
+        m_paintBrushCombo->setItemText(6, m_i18n->t("editor", "tools.paint.texture"));
     }
     if (m_paintColorBtn)
         m_paintColorBtn->setToolTip(m_i18n->t("editor", "tools.paint.color"));
@@ -1345,6 +1492,20 @@ void ToolOptionsBar::retranslateUi()
         m_paintJitterLabel->setText(m_i18n->t("editor", "tools.paint.jitter") + QStringLiteral(":"));
     tipSlider(m_paintSpacingSlider, m_i18n->t("editor", "tools.paint.spacing"));
     tipSlider(m_paintJitterSlider, m_i18n->t("editor", "tools.paint.jitter"));
+    if (m_paintHardnessLabel)
+        m_paintHardnessLabel->setText(m_i18n->t("editor", "tools.paint.hardness") + QStringLiteral(":"));
+    tipSlider(m_paintHardnessSlider, m_i18n->t("editor", "tools.paint.hardness"));
+    if (m_paintTextureBtn)
+        m_paintTextureBtn->setText(m_i18n->t("editor", "tools.paint.textureFile"));
+    if (m_paintTextureScaleLabel)
+        m_paintTextureScaleLabel->setText(m_i18n->t("editor", "tools.paint.textureScale") + QStringLiteral(":"));
+    tipSlider(m_paintTextureScaleSlider, m_i18n->t("editor", "tools.paint.textureScale"));
+    if (m_paintRotationLabel)
+        m_paintRotationLabel->setText(m_i18n->t("editor", "tools.paint.rotation") + QStringLiteral(":"));
+    tipSlider(m_paintRotationSlider, m_i18n->t("editor", "tools.paint.rotation"));
+    if (m_paintRotationJitterLabel)
+        m_paintRotationJitterLabel->setText(m_i18n->t("editor", "tools.paint.rotationJitter") + QStringLiteral(":"));
+    tipSlider(m_paintRotationJitterSlider, m_i18n->t("editor", "tools.paint.rotationJitter"));
     setPaintTargetMode(m_paintTargetMode);
     tipSlider(m_paintOpacitySlider, m_i18n->t("editor", "tools.paint.opacity"));
     tipSlider(m_wandTolSlider, m_i18n->t("editor", "tools.wand.tolerance"));

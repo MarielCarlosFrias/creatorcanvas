@@ -241,7 +241,7 @@ void TestPanels::variantActionsAreRegisteredAndExclusive()
     QVERIFY(i18n.loadAvailableLanguages());
     ActionManager actions;
     actions.createActions(&i18n);
-    QCOMPARE(actions.paintBrushActions.size(), 6); // Brush..Eraser + Scatter
+    QCOMPARE(actions.paintBrushActions.size(), 7); // Brush..Eraser + Scatter + Texture
     QCOMPARE(actions.retouchModeActions.size(), 6);
     QVERIFY(actions.paintBrushActions.at(0)->isChecked());
     QVERIFY(actions.retouchModeActions.at(0)->isChecked());

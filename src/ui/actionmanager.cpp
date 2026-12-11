@@ -543,7 +543,7 @@ void ActionManager::createActions(I18nService* i18n)
             list.first()->setChecked(true);
         return list;
     };
-    paintBrushActions = makeVariantGroup(6); // +Scatter (enum 6) no fim
+    paintBrushActions = makeVariantGroup(7); // +Scatter (enum 6) +Texture (enum 5) no fim
     for (QAction* act : paintBrushActions)
         act->setIcon(ThemeIcons::toolPaint());
     retouchModeActions = makeVariantGroup(6);
@@ -1020,8 +1020,9 @@ void ActionManager::retranslate(I18nService* i18n)
     static const char* const kBrushKeys[] = {
         "tools.paint.brush", "tools.paint.pencil", "tools.paint.highlighter",
         "tools.paint.airbrush", "tools.paint.eraser", "tools.paint.scatter",
+        "tools.paint.texture",
     };
-    for (int i = 0; i < paintBrushActions.size() && i < 6; ++i) {
+    for (int i = 0; i < paintBrushActions.size() && i < 7; ++i) {
         const QString name = i18n->t("editor", QLatin1String(kBrushKeys[i]));
         paintBrushActions.at(i)->setText(name);
         paintBrushActions.at(i)->setToolTip(name);
@@ -1280,8 +1281,9 @@ void ActionManager::registerShortcutActions()
     static const char* const kBrushIds[] = {
         "tool.paint.brush", "tool.paint.pencil", "tool.paint.highlighter",
         "tool.paint.airbrush", "tool.paint.eraser", "tool.paint.scatter",
+        "tool.paint.texture",
     };
-    for (int i = 0; i < paintBrushActions.size() && i < 6; ++i)
+    for (int i = 0; i < paintBrushActions.size() && i < 7; ++i)
         add(kBrushIds[i], paintBrushActions.at(i));
     static const char* const kRetouchIds[] = {
         "tool.retouch.blur", "tool.retouch.sharpen", "tool.retouch.smudge",
