@@ -21,13 +21,32 @@ void HealingTool::activate(const ToolContext& ctx)
     m_isHealing = false;
     m_hoverValid = false;
     if (ctx.requestStatusMessage) {
-        const QString msg = (m_mode == Mode::RedEye)
-            ? (ctx.i18n ? ctx.i18n->t("editor", "canvas.status.redEyeHelp")
-                        : QStringLiteral("Red Eye: click the red pupil to neutralize it."))
-            : (ctx.i18n ? ctx.i18n->t("editor", "canvas.status.healHelp")
-                        : QStringLiteral("Spot Healing: Right-Click or Shift+Click to set source, then click to heal."));
+        QString msg;
+        if (m_mode == Mode::RedEye) {
+            msg = ctx.i18n ? ctx.i18n->t("editor", "canvas.status.redEyeHelp")
+                           : QStringLiteral("Red Eye: click the red pupil to neutralize it.");
+        } else if (m_hasSource && ctx.document) {
+            // Fonte já definida: dizer isso em vez de repetir "define a fonte".
+            QPointF docPos(m_srcPointLocal);
+            if (Layer* srcLayer = ctx.document->findLayer(m_srcLayerId))
+                docPos = layerToDocumentTransform(*ctx.document, *srcLayer).map(QPointF(m_srcPointLocal));
+            msg = ctx.i18n ? ctx.i18n->t("editor", "canvas.status.healSourceSet")
+                                 .arg(qRound(docPos.x())).arg(qRound(docPos.y()))
+                           : QStringLiteral("Healing source set at (%1, %2). Click to heal.")
+                                 .arg(qRound(docPos.x())).arg(qRound(docPos.y()));
+        } else {
+            msg = ctx.i18n ? ctx.i18n->t("editor", "canvas.status.healHelp")
+                           : QStringLiteral("Spot Healing: Right-Click, Alt or Shift+Click to set source, then click to heal.");
+        }
         ctx.requestStatusMessage(msg);
     }
+    if (ctx.requestUpdate)
+        ctx.requestUpdate();
+}
+
+void HealingTool::mouseLeave(const ToolContext& ctx)
+{
+    m_hoverValid = false;
     if (ctx.requestUpdate)
         ctx.requestUpdate();
 }
@@ -285,20 +304,33 @@ void HealingTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
             const QTransform layerToDevice = layerToDoc * ctx.docToDevice;
             const QPointF srcScreen = layerToDevice.map(QPointF(m_srcPointLocal));
 
+            const double srcRadius = layerBrushScreenRadius(ctx, *srcLayer, m_radius);
             QPen srcPen(QColor(255, 60, 60), 2.0);
             srcPen.setCosmetic(true);
             painter->setPen(srcPen);
             painter->setBrush(Qt::NoBrush);
-            painter->drawEllipse(srcScreen, 6, 6);
-            painter->drawLine(srcScreen.x() - 10, srcScreen.y(), srcScreen.x() + 10, srcScreen.y());
-            painter->drawLine(srcScreen.x(), srcScreen.y() - 10, srcScreen.x(), srcScreen.y() + 10);
+            painter->drawEllipse(srcScreen, srcRadius, srcRadius);
+            painter->drawLine(srcScreen.x() - srcRadius - 4, srcScreen.y(), srcScreen.x() + srcRadius + 4, srcScreen.y());
+            painter->drawLine(srcScreen.x(), srcScreen.y() - srcRadius - 4, srcScreen.x(), srcScreen.y() + srcRadius + 4);
+            if (m_hoverValid && !m_isHealing) {
+                QPen linkPen(QColor(255, 60, 60, 140), 1.0, Qt::DashLine);
+                linkPen.setCosmetic(true);
+                painter->setPen(linkPen);
+                painter->drawLine(srcScreen, ctx.docToDevice.map(m_hoverDocPos));
+            }
         }
     }
 
     // Desenha círculo do cursor
     if (m_hoverValid) {
         const QPointF hoverScreen = ctx.docToDevice.map(m_hoverDocPos);
-        const double screenRadius = std::max(2.0, m_radius * ctx.zoom);
+        double screenRadius = std::max(2.0, m_radius * ctx.zoom);
+        if (Layer* ringLayer = (!m_srcLayerId.isNull() ? ctx.document->findLayer(m_srcLayerId) : nullptr)) {
+            screenRadius = layerBrushScreenRadius(ctx, *ringLayer, m_radius);
+        } else if (!ctx.selectedLayerId.isNull()) {
+            if (Layer* sel = ctx.document->findLayer(ctx.selectedLayerId); sel)
+                screenRadius = layerBrushScreenRadius(ctx, *sel, m_radius);
+        }
 
         QPen brushPen(QColor(255, 255, 255, 220), 1.5, Qt::DashLine);
         brushPen.setCosmetic(true);

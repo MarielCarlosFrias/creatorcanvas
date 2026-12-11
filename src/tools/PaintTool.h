@@ -25,6 +25,7 @@ public:
     void mouseRelease(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
     void drawOverlay(QPainter* painter, const ToolContext& ctx) override;
     void cancel(const ToolContext& ctx) override;
+    void mouseLeave(const ToolContext& ctx) override;
 
     void setBrushType(int type) { m_params.type = static_cast<ImageProcessing::BrushType>(type); }
     ImageProcessing::BrushType brushType() const { return m_params.type; }

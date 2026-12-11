@@ -387,8 +387,12 @@ void RetouchTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Too
     Q_UNUSED(event);
     m_currentDoc = docPos;
     m_hoverValid = true;
-    if (!m_active || !ctx.document)
+    if (!m_active || !ctx.document) {
+        // Hover sem arrasto: o anel tem de aparecer (como no Paint/Clone).
+        if (ctx.requestUpdate)
+            ctx.requestUpdate();
         return;
+    }
     Layer* layer = ctx.document->findLayer(m_layerId);
     if (!layer || layer->type() != LayerType::Image)
         return;
@@ -423,6 +427,13 @@ void RetouchTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const 
         ctx.requestUpdate();
 }
 
+void RetouchTool::mouseLeave(const ToolContext& ctx)
+{
+    m_hoverValid = false;
+    if (ctx.requestUpdate)
+        ctx.requestUpdate();
+}
+
 void RetouchTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
 {
     if (!m_hoverValid)
@@ -430,7 +441,11 @@ void RetouchTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
     const QPointF p = ctx.docToDevice.map(m_currentDoc);
-    const double radius = std::max(2.0, (m_size / 2.0) * ctx.zoom);
+    double radius = std::max(2.0, (m_size / 2.0) * ctx.zoom);
+    if (ctx.document) {
+        if (Layer* layer = ctx.document->findLayer(m_layerId); layer)
+            radius = layerBrushScreenRadius(ctx, *layer, m_size * 0.5);
+    }
     painter->setPen(QPen(QColor(255, 255, 255, 210), 1.0));
     painter->setBrush(Qt::NoBrush);
     painter->drawEllipse(p, radius, radius);

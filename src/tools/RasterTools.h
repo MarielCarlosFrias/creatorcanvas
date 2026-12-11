@@ -3,6 +3,7 @@
 #include "CanvasTool.h"
 #include <QColor>
 #include <QImage>
+#include <chrono>
 
 namespace cc {
 
@@ -17,15 +18,32 @@ public:
 
     void activate(const ToolContext& ctx) override;
     void mousePress(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
+    void mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
+    void mouseLeave(const ToolContext& ctx) override;
+    void drawOverlay(QPainter* painter, const ToolContext& ctx) override;
 
     void setTolerance(int tol) { m_tolerance = tol; }
     int tolerance() const { return m_tolerance; }
     void setContiguous(bool contiguous) { m_contiguous = contiguous; }
     bool contiguous() const { return m_contiguous; }
+    /// Modo combinável fixado (0=novo,1=adicionar,2=subtrair,3=intersetar):
+    /// alternativa sem teclado ao Shift/Alt (Alt pode estar ocupado pelo SO).
+    void setCombineMode(int mode) { m_combineMode = qBound(0, mode, 3); }
+    int combineMode() const { return m_combineMode; }
 
 private:
     int m_tolerance = 25;
     bool m_contiguous = true;
+    int m_combineMode = 0;
+    // Prévia de hover (tintada), com cache por (asset,pos,tolerância) e throttle.
+    QImage m_previewSource;
+    QImage m_previewTint;
+    LayerId m_previewAssetId;
+    LayerId m_previewLayerId;
+    QPoint m_previewPos = QPoint(-1, -1);
+    int m_previewTolerance = -1;
+    bool m_previewContiguous = false;
+    std::chrono::steady_clock::time_point m_lastPreview{};
 };
 
 /// Modular Tool for Clone Stamp sampling
@@ -44,6 +62,7 @@ public:
     void mouseRelease(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
     void drawOverlay(QPainter* painter, const ToolContext& ctx) override;
     void cancel(const ToolContext& ctx) override;
+    void mouseLeave(const ToolContext& ctx) override;
 
     void setRadius(int radius) { m_radius = radius; }
     int radius() const { return m_radius; }
@@ -86,7 +105,10 @@ public:
     CanvasToolType type() const override { return CanvasToolType::FloodFill; }
 
     void activate(const ToolContext& ctx) override;
+    void deactivate(const ToolContext& ctx) override;
     void mousePress(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
+    void mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
+    void mouseLeave(const ToolContext& ctx) override;
 
     void setColor(const QColor& color) { m_color = color; }
     QColor color() const { return m_color; }
@@ -96,6 +118,15 @@ public:
 private:
     QColor m_color = QColor(47, 111, 237);
     int m_tolerance = 20;
+    // Prévia de hover via setLayerPreview (como o Gradiente), com cache+throttle.
+    QImage m_previewSource;
+    LayerId m_previewAssetId;
+    LayerId m_previewLayerId;
+    QPoint m_previewPos = QPoint(-1, -1);
+    int m_previewTolerance = -1;
+    QColor m_previewColor;
+    std::chrono::steady_clock::time_point m_lastPreview{};
+    void clearPreview(const ToolContext& ctx);
 };
 
 } // namespace cc

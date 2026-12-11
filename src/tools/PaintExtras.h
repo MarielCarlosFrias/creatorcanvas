@@ -77,6 +77,7 @@ public:
     void mouseRelease(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
     void drawOverlay(QPainter* painter, const ToolContext& ctx) override;
     void cancel(const ToolContext& ctx) override;
+    void mouseLeave(const ToolContext& ctx) override;
 
     void setMode(int mode) { m_mode = static_cast<ImageProcessing::RetouchMode>(mode); }
     int mode() const { return static_cast<int>(m_mode); }

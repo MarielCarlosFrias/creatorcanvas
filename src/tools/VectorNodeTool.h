@@ -32,6 +32,11 @@ public:
     /// Custo de acesso a um nó/handle em píxeis de documento.
     static constexpr double kHitDistance = 7.0;
 
+    /// Apaga o nó selecionado/sob o cursor e commita um passo (botão/tecla Delete).
+    void deleteSelectedNode(const ToolContext& ctx);
+    /// Fecha/abre o caminho e commita um passo (botão/Enter).
+    void toggleClosed(const ToolContext& ctx);
+
 private:
     enum class Drag { None, Node, HandleIn, HandleOut };
 
@@ -41,10 +46,6 @@ private:
 
     void rebuildPath();
 
-    /// Apaga o nó sob o cursor (ou o último arrastado) e commita um passo.
-    void deleteSelectedNode(const ToolContext& ctx);
-    /// Fecha/abre o caminho e commita um passo.
-    void toggleClosed(const ToolContext& ctx);
     /// Índice do nó selecionado (-1 = nenhum) para o readout de posição.
     int selectedNodeIndex() const { return m_dragIndex; }
 
@@ -55,6 +56,7 @@ private:
     int m_dragIndex = -1;
     /// Nó seleccionado (sobrevive ao release do mouse) — usado pelo Delete.
     int m_selectedNode = -1;
+    int m_hoveredNode = -1;
     bool m_altPressed = false;
 };
 

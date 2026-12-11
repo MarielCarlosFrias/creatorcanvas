@@ -37,8 +37,8 @@ void MarqueeTool::mousePress(QMouseEvent* event, const QPointF& docPos, const To
         return;
 
     m_dragging = true;
-    m_adding = event->modifiers().testFlag(Qt::ShiftModifier);
-    m_subtracting = event->modifiers().testFlag(Qt::AltModifier);
+    m_adding = event->modifiers().testFlag(Qt::ShiftModifier) || m_combineMode == 1 || m_combineMode == 3;
+    m_subtracting = event->modifiers().testFlag(Qt::AltModifier) || m_combineMode == 2 || m_combineMode == 3;
     m_startDoc = docPos;
     m_endDoc = docPos;
     if (ctx.requestUpdate)
@@ -46,19 +46,53 @@ void MarqueeTool::mousePress(QMouseEvent* event, const QPointF& docPos, const To
     event->accept();
 }
 
-void MarqueeTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
+QPointF MarqueeTool::constrainedEnd(const QPointF& docPos, Qt::KeyboardModifiers mods) const
 {
-    if (!m_dragging)
-        return;
-    QPointF end = docPos;
-    if (event && event->modifiers().testFlag(Qt::ShiftModifier)) {
+    // Fonte única do ponto final (prévia do arrasto E commit idênticos):
+    // tamanho fixo > proporção fixa > Shift=quadrado > livre.
+    if (m_fixedWidth > 0.0 && m_fixedHeight > 0.0)
+        return QPointF(m_startDoc.x() + m_fixedWidth, m_startDoc.y() + m_fixedHeight);
+    if (m_fixedRatio > 0.0) {
+        const double dx = docPos.x() - m_startDoc.x();
+        const double dy = docPos.y() - m_startDoc.y();
+        double ax = std::abs(dx);
+        double ay = std::abs(dy);
+        if (ax / m_fixedRatio > ay)
+            ay = ax / m_fixedRatio;
+        else
+            ax = ay * m_fixedRatio;
+        return QPointF(m_startDoc.x() + (dx >= 0 ? ax : -ax),
+                       m_startDoc.y() + (dy >= 0 ? ay : -ay));
+    }
+    if (mods.testFlag(Qt::ShiftModifier)) {
         const double dx = docPos.x() - m_startDoc.x();
         const double dy = docPos.y() - m_startDoc.y();
         const double side = std::max(std::abs(dx), std::abs(dy));
-        end = QPointF(m_startDoc.x() + (dx >= 0 ? side : -side),
-                      m_startDoc.y() + (dy >= 0 ? side : -side));
+        return QPointF(m_startDoc.x() + (dx >= 0 ? side : -side),
+                       m_startDoc.y() + (dy >= 0 ? side : -side));
     }
-    m_endDoc = end;
+    return docPos;
+}
+
+void MarqueeTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
+{
+    m_hoverDoc = docPos;
+    m_hoverValid = true;
+    if (!m_dragging) {
+        if ((m_fixedWidth > 0.0 && m_fixedHeight > 0.0) || m_fixedRatio > 0.0) {
+            if (ctx.requestUpdate)
+                ctx.requestUpdate(); // fantasma de geometria fixa
+        }
+        return;
+    }
+    m_endDoc = constrainedEnd(docPos, event ? event->modifiers() : Qt::NoModifier);
+    if (ctx.requestUpdate)
+        ctx.requestUpdate();
+}
+
+void MarqueeTool::mouseLeave(const ToolContext& ctx)
+{
+    m_hoverValid = false;
     if (ctx.requestUpdate)
         ctx.requestUpdate();
 }
@@ -69,31 +103,7 @@ void MarqueeTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const 
         return;
 
     m_dragging = false;
-    QPointF end = docPos;
-    if (m_fixedWidth > 0.0 && m_fixedHeight > 0.0) {
-        // Fixed output size (px), anchored at drag start, positive direction.
-        end = QPointF(m_startDoc.x() + m_fixedWidth, m_startDoc.y() + m_fixedHeight);
-    } else if (m_fixedRatio > 0.0) {
-        // Fixed proportions (width/height); dominant drag axis wins, direction
-        // preserved per axis. Overrides shift-square.
-        const double dx = docPos.x() - m_startDoc.x();
-        const double dy = docPos.y() - m_startDoc.y();
-        double ax = std::abs(dx);
-        double ay = std::abs(dy);
-        if (ax / m_fixedRatio > ay)
-            ay = ax / m_fixedRatio;
-        else
-            ax = ay * m_fixedRatio;
-        end = QPointF(m_startDoc.x() + (dx >= 0 ? ax : -ax),
-                      m_startDoc.y() + (dy >= 0 ? ay : -ay));
-    } else if (event && event->modifiers().testFlag(Qt::ShiftModifier)) {
-        const double dx = docPos.x() - m_startDoc.x();
-        const double dy = docPos.y() - m_startDoc.y();
-        const double side = std::max(std::abs(dx), std::abs(dy));
-        end = QPointF(m_startDoc.x() + (dx >= 0 ? side : -side),
-                      m_startDoc.y() + (dy >= 0 ? side : -side));
-    }
-    m_endDoc = end;
+    m_endDoc = constrainedEnd(docPos, event ? event->modifiers() : Qt::NoModifier);
 
     QRectF rect(m_startDoc, m_endDoc);
     rect = rect.normalized();
@@ -234,8 +244,28 @@ void MarqueeTool::keyPress(QKeyEvent* event, const ToolContext& ctx)
 
 void MarqueeTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
 {
-    if (!m_dragging)
+    if (!m_dragging) {
+        // Fantasma pré-clique com geometria fixa (tamanho fixo ou proporção).
+        if (m_hoverValid && ((m_fixedWidth > 0.0 && m_fixedHeight > 0.0) || m_fixedRatio > 0.0)) {
+            QSizeF ghostSize;
+            if (m_fixedWidth > 0.0 && m_fixedHeight > 0.0)
+                ghostSize = QSizeF(m_fixedWidth, m_fixedHeight);
+            else
+                ghostSize = QSizeF(120.0, 120.0 / m_fixedRatio);
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing, true);
+            const QRectF ghost = QRectF(m_hoverDoc, m_hoverDoc + QPointF(ghostSize.width(), ghostSize.height()));
+            const QRectF devGhost = ctx.docToDevice.map(ghost).boundingRect();
+            painter->setPen(QPen(QColor(255, 255, 255, 150), 1.0, Qt::DashLine));
+            painter->setBrush(Qt::NoBrush);
+            if (m_ellipse)
+                painter->drawEllipse(devGhost);
+            else
+                painter->drawRect(devGhost);
+            painter->restore();
+        }
         return;
+    }
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
 

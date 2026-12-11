@@ -438,8 +438,8 @@ void LassoTool::commit(Qt::KeyboardModifiers mods, const ToolContext& ctx)
 {
     if (!ctx.document)
         return;
-    const bool adding = mods.testFlag(Qt::ShiftModifier);
-    const bool subtracting = mods.testFlag(Qt::AltModifier);
+    const bool adding = mods.testFlag(Qt::ShiftModifier) || m_combineMode == 1 || m_combineMode == 3;
+    const bool subtracting = mods.testFlag(Qt::AltModifier) || m_combineMode == 2 || m_combineMode == 3;
 
     // Build closed polygon. Need at least 3 vertices + non-trivial area.
     QPolygonF polygon = m_points;
@@ -519,6 +519,15 @@ void LassoTool::commit(Qt::KeyboardModifiers mods, const ToolContext& ctx)
     if (ctx.requestUpdate) ctx.requestUpdate();
 }
 
+void LassoTool::mouseLeave(const ToolContext& ctx)
+{
+    m_hoverValid = false;
+    m_previewPath.clear();
+    m_previewValid = false;
+    if (ctx.requestUpdate)
+        ctx.requestUpdate();
+}
+
 void LassoTool::cancel(const ToolContext& ctx)
 {
     m_points.clear();
@@ -563,11 +572,22 @@ void LassoTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
         painter->setPen(QPen(QColor(0,0,0,120),1.0,Qt::DotLine));
         painter->drawPolyline(devicePoly);
     }
-    // mark first point + close proximity
+    // mark first point + close proximity (12 px de DISPOSITIVO: a 25% de zoom
+    // os 8 px de documento equivaliam a 2 px no ecrã e o fecho era invisível)
     if (m_polygonal && !m_points.isEmpty()) {
         const QPointF firstDev = toDevice.map(m_points.first());
-        painter->setPen(QPen(QColor(255,255,255,200),1.0));
-        painter->drawEllipse(firstDev, 3.0, 3.0);
+        const bool nearClose = m_hoverValid
+            && QLineF(firstDev, toDevice.map(m_currentDoc)).length() <= 12.0
+            && m_points.size() >= 3;
+        if (nearClose) {
+            painter->setPen(QPen(QColor(255,255,255,230),1.5));
+            painter->setBrush(QColor(60, 235, 120, 220));
+            painter->drawEllipse(firstDev, 6.5, 6.5);
+        } else {
+            painter->setPen(QPen(QColor(255,255,255,200),1.0));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawEllipse(firstDev, 3.0, 3.0);
+        }
     }
     painter->restore();
 }

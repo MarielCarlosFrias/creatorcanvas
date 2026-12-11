@@ -615,6 +615,13 @@ void PaintTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const To
         ctx.requestUpdate();
 }
 
+void PaintTool::mouseLeave(const ToolContext& ctx)
+{
+    m_hoverValid = false;
+    if (ctx.requestUpdate)
+        ctx.requestUpdate();
+}
+
 void PaintTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
 {
     if (!m_hoverValid)
@@ -623,7 +630,11 @@ void PaintTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
     painter->setRenderHint(QPainter::Antialiasing, true);
 
     const QPointF devP = ctx.docToDevice.map(m_currentDocPos);
-    const double radius = std::max(2.0, (m_params.size * 0.5) * ctx.zoom);
+    double radius = std::max(2.0, (m_params.size * 0.5) * ctx.zoom);
+    if (ctx.document && !m_activeLayerId.isNull()) {
+        if (Layer* layer = ctx.document->findLayer(m_activeLayerId); layer)
+            radius = layerBrushScreenRadius(ctx, *layer, m_params.size * 0.5);
+    }
 
     QPen cursorPen(QColor(255, 255, 255, 200), 1.0);
     painter->setPen(cursorPen);

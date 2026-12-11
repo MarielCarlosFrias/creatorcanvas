@@ -31,6 +31,17 @@ inline QTransform layerToDocumentTransform(const Document& document, const Layer
     return layerToDocumentMatrix(document, layer);
 }
 
+/// Raio do pincel em píxeis de dispositivo, accountsing da transform da
+/// camada (escala/rotação): o anel do cursor tem de igualar a pegada real
+/// do carimbo, não radius*zoom em espaço de documento.
+inline double layerBrushScreenRadius(const ToolContext& ctx, const Layer& layer,
+                                     double localRadius)
+{
+    const QTransform m = layerToDocumentTransform(*ctx.document, layer) * ctx.docToDevice;
+    const QPointF origin = m.map(QPointF(0, 0));
+    return std::max(2.0, QLineF(origin, m.map(QPointF(localRadius, 0))).length());
+}
+
 inline QPointF documentToLayerPoint(const Document& document, const Layer& layer,
                                     const QPointF& documentPoint)
 {

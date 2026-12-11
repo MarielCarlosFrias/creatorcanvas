@@ -261,8 +261,19 @@ void VectorNodeTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const 
     // Re-resolve em CADA evento: undo/delete pode ter apagado a camada desde o
     // último evento e m_layer ficaria dangling (UAF no drag de nós).
     m_layer = selectedVector(ctx);
-    if (!m_layer || m_layer->locked || !ctx.document || m_drag == Drag::None || m_dragIndex < 0
-        || m_dragIndex >= static_cast<int>(m_layer->nodes.size()))
+    if (!m_layer || m_layer->locked || !ctx.document)
+        return;
+    if (m_drag == Drag::None) {
+        // Hover sem arrasto: destacar o nó sob o cursor (feedback pré-clique).
+        const int hov = nodeAt(toLocal(ctx, m_layer, docPos), kHitDistance);
+        if (hov != m_hoveredNode) {
+            m_hoveredNode = hov;
+            if (ctx.requestUpdate)
+                ctx.requestUpdate();
+        }
+        return;
+    }
+    if (m_dragIndex < 0 || m_dragIndex >= static_cast<int>(m_layer->nodes.size()))
         return;
 
     const QPointF localPos = toLocal(ctx, m_layer, docPos);
@@ -510,11 +521,20 @@ void VectorNodeTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
     }
 
     // Nós: quadrados; handles: círculos pequenos.
+    int nodeIndex = -1;
     for (const VectorNode& n : m_layer->nodes) {
+        ++nodeIndex;
         const QPointF p = nodeMatrix(ctx, m_layer).map(n.position);
-        painter->setPen(QPen(Qt::white, 1));
+        const bool hovered = nodeIndex == m_hoveredNode;
+        painter->setPen(QPen(Qt::white, hovered ? 2.0 : 1.0));
         painter->setBrush(n.smooth ? QColor(0x43, 0x78, 0xff) : QColor(0xec, 0x48, 0x99));
-        painter->drawRect(QRectF(p.x() - 4, p.y() - 4, 8, 8));
+        const double half = hovered ? 6.5 : 4.0;
+        painter->drawRect(QRectF(p.x() - half, p.y() - half, half * 2, half * 2));
+        if (hovered) {
+            painter->setBrush(Qt::NoBrush);
+            painter->setPen(QPen(QColor(250, 204, 21), 1.5));
+            painter->drawEllipse(p, 11, 11);
+        }
         for (const QPointF& h : {n.position + n.handleIn, n.position + n.handleOut}) {
             if ((h - n.position).isNull())
                 continue;

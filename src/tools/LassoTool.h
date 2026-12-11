@@ -28,11 +28,16 @@ public:
     void keyPress(QKeyEvent* event, const ToolContext& ctx) override;
     void drawOverlay(QPainter* painter, const ToolContext& ctx) override;
     void cancel(const ToolContext& ctx) override;
+    void mouseLeave(const ToolContext& ctx) override;
 
     void setPolygonal(bool polygonal) { m_polygonal = polygonal; }
     bool isPolygonal() const { return m_polygonal; }
     void setFeather(int feather) { m_feather = qBound(0, feather, 50); }
     int feather() const { return m_feather; }
+
+    /// Modo combinável fixado (0=novo,1=adicionar,2=subtrair,3=intersetar).
+    void setCombineMode(int mode) { m_combineMode = qBound(0, mode, 3); }
+    int combineMode() const { return m_combineMode; }
 
     void setMagnetic(bool magnetic) { m_magnetic = magnetic; }
     bool isMagnetic() const { return m_magnetic; }
@@ -58,6 +63,7 @@ private:
     void appendMagneticTo(const QPointF& docPos, const ToolContext& ctx);
 
     bool m_polygonal = false;
+    int m_combineMode = 0;
     bool m_magnetic = false;
     bool m_dragging = false;      // freehand dragging in progress
     int m_feather = 0;

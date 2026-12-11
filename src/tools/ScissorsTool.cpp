@@ -226,6 +226,16 @@ void ScissorsTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
     for (const QPointF& pt : screenPoly) {
         painter->drawEllipse(pt, 3.5, 3.5);
     }
+    // Primeiro ponto destacado quando o cursor está a ≤12 px (dispositivo)
+    // de fechar o contorno.
+    if (m_isDrawing && screenPoly.size() >= 3) {
+        const QPointF hoverPt = pointToDevice.map(m_currentHover);
+        if (QLineF(screenPoly.first(), hoverPt).length() <= 12.0) {
+            painter->setBrush(QColor(60, 235, 120, 230));
+            painter->setPen(QPen(QColor(255, 255, 255, 230), 1.5));
+            painter->drawEllipse(screenPoly.first(), 6.5, 6.5);
+        }
+    }
 
     painter->restore();
 }

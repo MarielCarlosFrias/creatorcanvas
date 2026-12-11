@@ -43,6 +43,13 @@ public:
     double fixedHeight() const { return m_fixedHeight; }
     void clearFixedGeometry() { m_fixedRatio = 0.0; m_fixedWidth = 0.0; m_fixedHeight = 0.0; }
 
+    /// Modo de combinação fixado (0=novo, 1=adicionar, 2=subtrair,
+    /// 3=intersetar): alternativa sem teclado ao Shift/Alt do gesto —
+    /// útil onde Alt está ocupado (mover janela no SO, etc.).
+    void setCombineMode(int mode) { m_combineMode = qBound(0, mode, 3); }
+    int combineMode() const { return m_combineMode; }
+    void mouseLeave(const ToolContext& ctx) override;
+
 private:
     bool m_ellipse = false;
     int m_feather = 0;
@@ -52,8 +59,12 @@ private:
     bool m_dragging = false;
     bool m_adding = false;
     bool m_subtracting = false;
+    int m_combineMode = 0;
     QPointF m_startDoc;
     QPointF m_endDoc;
+    QPointF m_hoverDoc;
+    bool m_hoverValid = false;
+    QPointF constrainedEnd(const QPointF& docPos, Qt::KeyboardModifiers mods) const;
 };
 
 } // namespace cc

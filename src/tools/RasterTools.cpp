@@ -26,9 +26,99 @@ void MagicWandTool::activate(const ToolContext& ctx)
     }
 }
 
+void MagicWandTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
+{
+    Q_UNUSED(event);
+    if (!ctx.document)
+        return;
+    Layer* layer = nullptr;
+    if (!ctx.selectedLayerId.isNull())
+        layer = ctx.document->findLayer(ctx.selectedLayerId);
+    if (!layer || layer->type() != LayerType::Image)
+        layer = topmostImageLayerAt(ctx, docPos);
+    if (!layer || layer->type() != LayerType::Image) {
+        if (!m_previewTint.isNull()) { m_previewTint = QImage(); if (ctx.requestUpdate) ctx.requestUpdate(); }
+        return;
+    }
+    auto* imgLayer = static_cast<ImageLayer*>(layer);
+    if (m_previewAssetId != imgLayer->assetId || m_previewSource.isNull()) {
+        m_previewSource = ctx.document->assets().decodedImage(imgLayer->assetId);
+        m_previewAssetId = imgLayer->assetId;
+        m_previewPos = QPoint(-1, -1);
+    }
+    if (m_previewSource.isNull())
+        return;
+    const QPoint imgPos = documentToLayerPoint(*ctx.document, *imgLayer, docPos).toPoint();
+    if (imgPos.x() < 0 || imgPos.y() < 0 || imgPos.x() >= m_previewSource.width()
+        || imgPos.y() >= m_previewSource.height()) {
+        if (!m_previewTint.isNull()) { m_previewTint = QImage(); if (ctx.requestUpdate) ctx.requestUpdate(); }
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    const bool sameKey = imgPos == m_previewPos && m_tolerance == m_previewTolerance
+                         && m_contiguous == m_previewContiguous && m_previewLayerId == imgLayer->id();
+    if (sameKey || now - m_lastPreview < std::chrono::milliseconds(50))
+        return;
+    m_lastPreview = now;
+    QImage mask;
+    try {
+        mask = SelectionEngine::magicWand(m_previewSource, m_previewSource.rect(),
+                                          imgPos.x(), imgPos.y(),
+                                          static_cast<float>(m_tolerance), m_contiguous,
+                                          /*antiAlias=*/true)
+                   .convertToFormat(QImage::Format_Alpha8);
+    } catch (...) {
+        return;
+    }
+    if (mask.isNull())
+        return;
+    QImage tint(mask.size(), QImage::Format_ARGB32_Premultiplied);
+    tint.fill(Qt::transparent);
+    for (int y = 0; y < mask.height(); ++y) {
+        const uchar* mRow = mask.constScanLine(y);
+        QRgb* tRow = reinterpret_cast<QRgb*>(tint.scanLine(y));
+        for (int x = 0; x < mask.width(); ++x) {
+            const int a = mRow[x] * 97 / 255; // ~38% de vermelho
+            tRow[x] = qRgba(a, a * 40 / 255, a * 40 / 255, a);
+        }
+    }
+    m_previewTint = std::move(tint);
+    m_previewLayerId = imgLayer->id();
+    m_previewPos = imgPos;
+    m_previewTolerance = m_tolerance;
+    m_previewContiguous = m_contiguous;
+    if (ctx.requestUpdate)
+        ctx.requestUpdate();
+}
+
+void MagicWandTool::mouseLeave(const ToolContext& ctx)
+{
+    if (!m_previewTint.isNull()) {
+        m_previewTint = QImage();
+        if (ctx.requestUpdate)
+            ctx.requestUpdate();
+    }
+}
+
+void MagicWandTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
+{
+    if (m_previewTint.isNull() || !ctx.document || !painter)
+        return;
+    Layer* layer = ctx.document->findLayer(m_previewLayerId);
+    if (!layer)
+        return;
+    const QTransform m = layerToDocumentTransform(*ctx.document, *layer) * ctx.docToDevice;
+    painter->save();
+    painter->setTransform(m);
+    painter->drawImage(0, 0, m_previewTint);
+    painter->restore();
+}
+
 void MagicWandTool::mousePress(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
     if (!ctx.document || event->button() != Qt::LeftButton) return;
+    m_previewTint = QImage();
+    m_previewPos = QPoint(-1, -1);
 
     Layer* layer = nullptr;
     if (!ctx.selectedLayerId.isNull())
@@ -63,8 +153,10 @@ void MagicWandTool::mousePress(QMouseEvent* event, const QPointF& docPos, const 
                     incomingLayer = QImage();
                 }
 
-                const bool adding = event->modifiers().testFlag(Qt::ShiftModifier);
-                const bool subtracting = event->modifiers().testFlag(Qt::AltModifier);
+                const bool adding = event->modifiers().testFlag(Qt::ShiftModifier)
+                                      || m_combineMode == 1 || m_combineMode == 3;
+                const bool subtracting = event->modifiers().testFlag(Qt::AltModifier)
+                                         || m_combineMode == 2 || m_combineMode == 3;
                 Document& doc = *ctx.document;
 
                 if (adding || subtracting) {
@@ -138,10 +230,21 @@ void CloneStampTool::activate(const ToolContext& ctx)
     m_isCloning = false;
     m_hoverValid = false;
     if (ctx.requestStatusMessage) {
-        const QString msg = ctx.i18n ? ctx.i18n->t("editor", "canvas.status.cloneHelp")
-                                     : QStringLiteral("Clone Stamp: Right-Click or Shift+Click to set origin, then drag to paint.");
+        // Fonte já definida (mira visível) ≠ "define a origem" outra vez.
+        const QString msg = m_hasSource
+            ? (ctx.i18n ? ctx.i18n->t("editor", "canvas.status.cloneOriginActive")
+                        : QStringLiteral("✓ Origin set! Click and drag to clone (Right-Click resets)"))
+            : (ctx.i18n ? ctx.i18n->t("editor", "canvas.status.cloneHelp")
+                        : QStringLiteral("Clone Stamp: Right-Click, Alt or Shift+Click to set origin, then drag to paint."));
         ctx.requestStatusMessage(msg);
     }
+}
+
+void CloneStampTool::mouseLeave(const ToolContext& ctx)
+{
+    m_hoverValid = false;
+    if (ctx.requestUpdate)
+        ctx.requestUpdate();
 }
 
 void CloneStampTool::deactivate(const ToolContext& ctx)
@@ -200,6 +303,17 @@ void CloneStampTool::mousePress(QMouseEvent* event, const QPointF& docPos, const
             event->accept();
             return;
         }
+    }
+
+    if (event->button() == Qt::LeftButton && !m_hasSource) {
+        // Sem origem o arrasto não fazia nada em silêncio: dizer o que falta.
+        if (ctx.requestStatusMessage) {
+            const QString msg = ctx.i18n ? ctx.i18n->t("editor", "canvas.status.cloneNoOrigin")
+                                         : QStringLiteral("Origin not set! Right-click, Alt or Shift+Click on the image to set the origin before cloning.");
+            ctx.requestStatusMessage(msg);
+        }
+        event->accept();
+        return;
     }
 
     if (event->button() == Qt::LeftButton && m_hasSource) {
@@ -330,20 +444,33 @@ void CloneStampTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
             const QPoint displaySrc = m_isCloning ? m_currentSrcLocal : m_srcPointLocal;
             const QPointF srcScreen = layerToDevice.map(QPointF(displaySrc));
 
+            const double srcRadius = layerBrushScreenRadius(ctx, *srcLayer, m_radius);
             QPen srcPen(QColor(255, 60, 60), 2.0);
             srcPen.setCosmetic(true);
             painter->setPen(srcPen);
             painter->setBrush(Qt::NoBrush);
-            painter->drawEllipse(srcScreen, 6, 6);
-            painter->drawLine(srcScreen.x() - 10, srcScreen.y(), srcScreen.x() + 10, srcScreen.y());
-            painter->drawLine(srcScreen.x(), srcScreen.y() - 10, srcScreen.x(), srcScreen.y() + 10);
+            painter->drawEllipse(srcScreen, srcRadius, srcRadius);
+            painter->drawLine(srcScreen.x() - srcRadius - 4, srcScreen.y(), srcScreen.x() + srcRadius + 4, srcScreen.y());
+            painter->drawLine(srcScreen.x(), srcScreen.y() - srcRadius - 4, srcScreen.x(), srcScreen.y() + srcRadius + 4);
+            if (m_hoverValid && !m_isCloning) {
+                QPen linkPen(QColor(255, 60, 60, 140), 1.0, Qt::DashLine);
+                linkPen.setCosmetic(true);
+                painter->setPen(linkPen);
+                painter->drawLine(srcScreen, ctx.docToDevice.map(m_hoverDocPos));
+            }
         }
     }
 
     // Draw cursor circle
     if (m_hoverValid) {
         const QPointF hoverScreen = ctx.docToDevice.map(m_hoverDocPos);
-        const double screenRadius = std::max(2.0, m_radius * ctx.zoom);
+        double screenRadius = std::max(2.0, m_radius * ctx.zoom);
+        if (Layer* ringLayer = (!m_srcLayerId.isNull() ? ctx.document->findLayer(m_srcLayerId) : nullptr)) {
+            screenRadius = layerBrushScreenRadius(ctx, *ringLayer, m_radius);
+        } else if (!ctx.selectedLayerId.isNull()) {
+            if (Layer* sel = ctx.document->findLayer(ctx.selectedLayerId); sel)
+                screenRadius = layerBrushScreenRadius(ctx, *sel, m_radius);
+        }
 
         QPen brushPen(QColor(255, 255, 255, 220), 1.5, Qt::DashLine);
         brushPen.setCosmetic(true);
@@ -381,10 +508,82 @@ void FloodFillTool::activate(const ToolContext& ctx)
     }
 }
 
+void FloodFillTool::clearPreview(const ToolContext& ctx)
+{
+    if (ctx.clearLayerPreview && !m_previewLayerId.isNull())
+        ctx.clearLayerPreview();
+    m_previewLayerId = LayerId();
+    m_previewPos = QPoint(-1, -1);
+    m_previewTolerance = -1;
+}
+
+void FloodFillTool::deactivate(const ToolContext& ctx)
+{
+    clearPreview(ctx);
+}
+
+void FloodFillTool::mouseLeave(const ToolContext& ctx)
+{
+    clearPreview(ctx);
+    if (ctx.requestUpdate)
+        ctx.requestUpdate();
+}
+
+void FloodFillTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
+{
+    Q_UNUSED(event);
+    if (!ctx.document || !ctx.setLayerPreview)
+        return;
+    Layer* layer = nullptr;
+    if (!ctx.selectedLayerId.isNull())
+        layer = ctx.document->findLayer(ctx.selectedLayerId);
+    if (!layer || layer->type() != LayerType::Image)
+        layer = topmostImageLayerAt(ctx, docPos);
+    if (!layer || layer->type() != LayerType::Image) {
+        if (!m_previewLayerId.isNull())
+            clearPreview(ctx);
+        return;
+    }
+    auto* imgLayer = static_cast<ImageLayer*>(layer);
+    if (!SelectionOperations::canEditPixels(*ctx.document, imgLayer->id()))
+        return;
+    if (m_previewAssetId != imgLayer->assetId || m_previewSource.isNull()) {
+        m_previewSource = ctx.document->assets().decodedImage(imgLayer->assetId);
+        m_previewAssetId = imgLayer->assetId;
+        m_previewPos = QPoint(-1, -1);
+    }
+    if (m_previewSource.isNull())
+        return;
+    const QPoint imgPos = documentToLayerPoint(*ctx.document, *imgLayer, docPos).toPoint();
+    if (imgPos.x() < 0 || imgPos.y() < 0 || imgPos.x() >= m_previewSource.width()
+        || imgPos.y() >= m_previewSource.height()) {
+        if (!m_previewLayerId.isNull())
+            clearPreview(ctx);
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    const bool sameKey = imgPos == m_previewPos && m_tolerance == m_previewTolerance
+                         && m_color == m_previewColor && m_previewLayerId == imgLayer->id();
+    if (sameKey || now - m_lastPreview < std::chrono::milliseconds(50))
+        return;
+    m_lastPreview = now;
+    const QImage filled = ImageProcessing::floodFill(m_previewSource, imgPos, m_color, m_tolerance);
+    if (filled.isNull())
+        return;
+    ctx.setLayerPreview(imgLayer->id(), filled);
+    m_previewLayerId = imgLayer->id();
+    m_previewPos = imgPos;
+    m_previewTolerance = m_tolerance;
+    m_previewColor = m_color;
+    if (ctx.requestUpdate)
+        ctx.requestUpdate();
+}
+
 void FloodFillTool::mousePress(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
     // Photocraft: pixels trancados bloqueiam o balde de tinta.
     if (!ctx.document || event->button() != Qt::LeftButton) return;
+    clearPreview(ctx);
 
     // Verifica locks na camada alvo (hit-tested), não apenas na selecionada.
     Layer* targetLayer = nullptr;

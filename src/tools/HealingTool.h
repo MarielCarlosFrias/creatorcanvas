@@ -26,6 +26,7 @@ public:
     void mouseRelease(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
     void drawOverlay(QPainter* painter, const ToolContext& ctx) override;
     void cancel(const ToolContext& ctx) override;
+    void mouseLeave(const ToolContext& ctx) override;
 
     void setRadius(int radius) { m_radius = qBound(2, radius, 400); }
     int radius() const { return m_radius; }
