@@ -28,6 +28,50 @@
 #include <optional>
 #include <utility>
 
+namespace {
+
+// Limite "sanity" para parâmetros numéricos lidos de um projeto (input não
+// fiável): valores enormes causavam loops com milhares de milhões de
+// iterações no renderer (outline.width=1e9) ou UB em conversões double→int.
+double clampEffect(double v, double lo, double hi)
+{
+    if (!std::isfinite(v))
+        return lo;
+    return std::clamp(v, lo, hi);
+}
+
+// Profundidade máxima de aninhamento do JSON cru, medida antes de chamar o
+// parser do Qt (que é recursivo — um ficheiro com milhões de '[' derrubava a
+// stack com stack-overflow no load). Ignora chavetas dentro de strings.
+int jsonNestingDepth(const QByteArray& bytes, bool* ok)
+{
+    int depth = 0, maxDepth = 0;
+    bool inString = false, escape = false;
+    *ok = true;
+    for (const char c : bytes) {
+        if (inString) {
+            if (escape) escape = false;
+            else if (c == '\\') escape = true;
+            else if (c == '"') inString = false;
+            continue;
+        }
+        if (c == '"') { inString = true; continue; }
+        if (c == '{' || c == '[') {
+            ++depth;
+            maxDepth = std::max(maxDepth, depth);
+        } else if (c == '}' || c == ']') {
+            if (--depth < 0) { *ok = false; return 0; }
+        }
+    }
+    if (inString)
+        *ok = false;
+    return maxDepth;
+}
+
+constexpr int kMaxJsonNesting = 512;
+
+} // namespace
+
 namespace cc {
 
 /// Nomes estáveis do tipo de gradiente (serializados no manifest).
@@ -1346,10 +1390,30 @@ public:
             Asset asset;
             asset.id = LayerId(o.value(QStringLiteral("id")).toString());
             const QString file = o.value(QStringLiteral("file")).toString();
-            asset.format = o.value(QStringLiteral("format")).toString();
+            asset.format = o.value(QStringLiteral("format")).toString().toLower();
             asset.width = o.value(QStringLiteral("width")).toInt();
             asset.height = o.value(QStringLiteral("height")).toInt();
             asset.sha256 = o.value(QStringLiteral("sha256")).toString();
+
+            // Whitelist: só formatos raster que o importador pode ter gravado
+            // (svg/psd são re-codificados para PNG no import). Assim um projeto
+            // malicioso não consegue declarar "svg" e fazer o QtSVG renderizar
+            // o conteúdo, contornando o isSafeSvg do caminho de importação.
+            static const QSet<QString> kAssetFormats = {
+                QStringLiteral("png"), QStringLiteral("jpeg"), QStringLiteral("jpg"),
+                QStringLiteral("webp"), QStringLiteral("bmp"),
+            };
+            if (!kAssetFormats.contains(asset.format)) {
+                *error = QStringLiteral(
+                    "The project contains an embedded asset with an unsupported format.");
+                return nullptr;
+            }
+            if (asset.width <= 0 || asset.height <= 0
+                || !ImageLimits::isSupportedSize(QSize(asset.width, asset.height))) {
+                *error = QStringLiteral(
+                    "The project contains an embedded asset with invalid dimensions.");
+                return nullptr;
+            }
 
             if (asset.id.isNull() || file.isEmpty() || asset.sha256.isEmpty()) {
                 *error = QStringLiteral(
@@ -1558,17 +1622,31 @@ public:
 
         if (m_root.contains(QStringLiteral("webSlices"))) {
             const QJsonArray slicesArr = m_root.value(QStringLiteral("webSlices")).toArray();
+            static const QSet<QString> kSliceFormats = {
+                QStringLiteral("png"), QStringLiteral("jpeg"), QStringLiteral("jpg"),
+                QStringLiteral("webp"), QStringLiteral("bmp"),
+            };
             for (const QJsonValue& val : slicesArr) {
                 const QJsonObject sliceObj = val.toObject();
                 WebSlice slice;
                 slice.id = sliceObj.value(QStringLiteral("id")).toString();
+                if (slice.id.isEmpty())
+                    slice.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
                 slice.name = sliceObj.value(QStringLiteral("name")).toString();
-                slice.rect = QRectF(sliceObj.value(QStringLiteral("x")).toDouble(),
-                                    sliceObj.value(QStringLiteral("y")).toDouble(),
-                                    sliceObj.value(QStringLiteral("w")).toDouble(),
-                                    sliceObj.value(QStringLiteral("h")).toDouble());
+                const QRectF rect(sliceObj.value(QStringLiteral("x")).toDouble(),
+                                  sliceObj.value(QStringLiteral("y")).toDouble(),
+                                  sliceObj.value(QStringLiteral("w")).toDouble(),
+                                  sliceObj.value(QStringLiteral("h")).toDouble());
+                // Fatia inválida (não-finita ou sem área) é ignorada em vez de
+                // abortar o projeto inteiro.
+                if (!std::isfinite(rect.x()) || !std::isfinite(rect.y())
+                    || !std::isfinite(rect.width()) || !std::isfinite(rect.height())
+                    || rect.width() <= 0.0 || rect.height() <= 0.0)
+                    continue;
+                slice.rect = rect;
                 slice.kind = sliceObj.value(QStringLiteral("kind")).toString() == QLatin1String("noImage") ? SliceKind::NoImage : SliceKind::Image;
-                slice.exportFormat = sliceObj.value(QStringLiteral("format")).toString(QStringLiteral("png"));
+                const QString fmt = sliceObj.value(QStringLiteral("format")).toString(QStringLiteral("png")).toLower();
+                slice.exportFormat = kSliceFormats.contains(fmt) ? fmt : QStringLiteral("png");
                 doc->addWebSlice(std::move(slice));
             }
         }
@@ -1699,6 +1777,13 @@ private:
         image->assetId = LayerId(o.value(QStringLiteral("assetId")).toString());
         image->naturalWidth = o.value(QStringLiteral("naturalWidth")).toInt();
         image->naturalHeight = o.value(QStringLiteral("naturalHeight")).toInt();
+        // naturalWidth/Height alimentam buffers de render (contentBounds);
+        // sem validación um projeto declarava 46341x46341 e matava a memória.
+        if (image->naturalWidth <= 0 || image->naturalHeight <= 0
+            || !ImageLimits::isSupportedSize(QSize(image->naturalWidth, image->naturalHeight))) {
+            *error = QStringLiteral("An image layer has invalid dimensions.");
+            return false;
+        }
         const int colorSpace = o.value(QStringLiteral("colorSpace"))
                                    .toInt(static_cast<int>(ColorSpace::sRGB));
         if (colorSpace >= static_cast<int>(ColorSpace::sRGB) &&
@@ -1731,30 +1816,30 @@ private:
         const QJsonObject outline = effects.value(QStringLiteral("outline")).toObject();
         image->effects.outline.enabled = outline.value(QStringLiteral("enabled")).toBool(false);
         image->effects.outline.color = colorFromString(outline.value(QStringLiteral("color")).toString(QStringLiteral("#ffffff")));
-        image->effects.outline.width = outline.value(QStringLiteral("width")).toDouble(8.0);
-        image->effects.outline.blur = outline.value(QStringLiteral("blur")).toDouble(0.0);
-        image->effects.outline.opacity = outline.value(QStringLiteral("opacity")).toDouble(1.0);
+        image->effects.outline.width = clampEffect(outline.value(QStringLiteral("width")).toDouble(8.0), 0.0, 4096.0);
+        image->effects.outline.blur = clampEffect(outline.value(QStringLiteral("blur")).toDouble(0.0), 0.0, 1024.0);
+        image->effects.outline.opacity = clampEffect(outline.value(QStringLiteral("opacity")).toDouble(1.0), 0.0, 1.0);
 
         const QJsonObject dropShadow = effects.value(QStringLiteral("dropShadow")).toObject();
         image->effects.dropShadow.enabled = dropShadow.value(QStringLiteral("enabled")).toBool(false);
         image->effects.dropShadow.color = colorFromString(dropShadow.value(QStringLiteral("color")).toString(QStringLiteral("#000000")));
-        image->effects.dropShadow.distance = dropShadow.value(QStringLiteral("distance")).toDouble(10.0);
+        image->effects.dropShadow.distance = clampEffect(dropShadow.value(QStringLiteral("distance")).toDouble(10.0), -100000.0, 100000.0);
         image->effects.dropShadow.angleDeg = dropShadow.value(QStringLiteral("angleDeg")).toDouble(120.0);
-        image->effects.dropShadow.blur = dropShadow.value(QStringLiteral("blur")).toDouble(15.0);
-        image->effects.dropShadow.opacity = dropShadow.value(QStringLiteral("opacity")).toDouble(0.75);
+        image->effects.dropShadow.blur = clampEffect(dropShadow.value(QStringLiteral("blur")).toDouble(15.0), 0.0, 1024.0);
+        image->effects.dropShadow.opacity = clampEffect(dropShadow.value(QStringLiteral("opacity")).toDouble(0.75), 0.0, 1.0);
 
         const QJsonObject innerShadow = effects.value(QStringLiteral("innerShadow")).toObject();
         image->effects.innerShadow.enabled = innerShadow.value(QStringLiteral("enabled")).toBool(false);
         image->effects.innerShadow.color = colorFromString(innerShadow.value(QStringLiteral("color")).toString(QStringLiteral("#000000")));
-        image->effects.innerShadow.distance = innerShadow.value(QStringLiteral("distance")).toDouble(8.0);
+        image->effects.innerShadow.distance = clampEffect(innerShadow.value(QStringLiteral("distance")).toDouble(8.0), -100000.0, 100000.0);
         image->effects.innerShadow.angleDeg = innerShadow.value(QStringLiteral("angleDeg")).toDouble(120.0);
-        image->effects.innerShadow.blur = innerShadow.value(QStringLiteral("blur")).toDouble(10.0);
-        image->effects.innerShadow.opacity = innerShadow.value(QStringLiteral("opacity")).toDouble(0.6);
+        image->effects.innerShadow.blur = clampEffect(innerShadow.value(QStringLiteral("blur")).toDouble(10.0), 0.0, 1024.0);
+        image->effects.innerShadow.opacity = clampEffect(innerShadow.value(QStringLiteral("opacity")).toDouble(0.6), 0.0, 1.0);
 
         const QJsonObject colorOverlay = effects.value(QStringLiteral("colorOverlay")).toObject();
         image->effects.colorOverlay.enabled = colorOverlay.value(QStringLiteral("enabled")).toBool(false);
         image->effects.colorOverlay.color = colorFromString(colorOverlay.value(QStringLiteral("color")).toString(QStringLiteral("#ff0000")));
-        image->effects.colorOverlay.opacity = colorOverlay.value(QStringLiteral("opacity")).toDouble(0.5);
+        image->effects.colorOverlay.opacity = clampEffect(colorOverlay.value(QStringLiteral("opacity")).toDouble(0.5), 0.0, 1.0);
 
         finishLayer(*image, o, id);
         *out = std::move(image);
@@ -1768,21 +1853,21 @@ private:
         text->content = o.value(QStringLiteral("content")).toString();
         text->fontFamily = o.value(QStringLiteral("fontFamily"))
                                .toString(QStringLiteral("Sans Serif"));
-        text->sizePt = o.value(QStringLiteral("sizePt")).toDouble(48.0);
+        text->sizePt = clampEffect(o.value(QStringLiteral("sizePt")).toDouble(48.0), 1.0, 10000.0);
         text->bold = o.value(QStringLiteral("bold")).toBool(false);
         text->italic = o.value(QStringLiteral("italic")).toBool(false);
         text->underline = o.value(QStringLiteral("underline")).toBool(false);
         text->color =
             colorFromString(o.value(QStringLiteral("color")).toString());
         text->letterSpacingPx =
-            o.value(QStringLiteral("letterSpacingPx")).toDouble(0.0);
+            clampEffect(o.value(QStringLiteral("letterSpacingPx")).toDouble(0.0), -10000.0, 10000.0);
         text->lineHeightMult =
-            o.value(QStringLiteral("lineHeightMult")).toDouble(1.0);
+            clampEffect(o.value(QStringLiteral("lineHeightMult")).toDouble(1.0), 0.1, 100.0);
         text->align =
             textAlignFromString(o.value(QStringLiteral("align")).toString())
                 .value_or(TextAlignment::Center);
-        text->box = QSizeF(o.value(QStringLiteral("boxW")).toDouble(0.0),
-                           o.value(QStringLiteral("boxH")).toDouble(0.0));
+        text->box = QSizeF(clampEffect(o.value(QStringLiteral("boxW")).toDouble(0.0), 0.0, 1000000.0),
+                           clampEffect(o.value(QStringLiteral("boxH")).toDouble(0.0), 0.0, 1000000.0));
         // Texto em caminho (avançado): valida o id lido — caminho removido
         // ou de outro tipo equivem a "sem caminho" na renderização.
         const QString pathId = o.value(QStringLiteral("pathLayerId")).toString();
@@ -1797,14 +1882,14 @@ private:
         const QJsonObject outline = effects.value(QStringLiteral("outline")).toObject();
         text->effects.outline.enabled = outline.value(QStringLiteral("enabled")).toBool(false);
         text->effects.outline.color = colorFromString(outline.value(QStringLiteral("color")).toString());
-        text->effects.outline.width = outline.value(QStringLiteral("width")).toDouble(4.0);
+        text->effects.outline.width = clampEffect(outline.value(QStringLiteral("width")).toDouble(4.0), 0.0, 4096.0);
 
         const QJsonObject shadow = effects.value(QStringLiteral("shadow")).toObject();
         text->effects.shadow.enabled = shadow.value(QStringLiteral("enabled")).toBool(false);
         text->effects.shadow.color = colorFromString(shadow.value(QStringLiteral("color")).toString());
-        text->effects.shadow.offsetX = shadow.value(QStringLiteral("offsetX")).toDouble(4.0);
-        text->effects.shadow.offsetY = shadow.value(QStringLiteral("offsetY")).toDouble(4.0);
-        text->effects.shadow.blur = shadow.value(QStringLiteral("blur")).toDouble(6.0);
+        text->effects.shadow.offsetX = clampEffect(shadow.value(QStringLiteral("offsetX")).toDouble(4.0), -100000.0, 100000.0);
+        text->effects.shadow.offsetY = clampEffect(shadow.value(QStringLiteral("offsetY")).toDouble(4.0), -100000.0, 100000.0);
+        text->effects.shadow.blur = clampEffect(shadow.value(QStringLiteral("blur")).toDouble(6.0), 0.0, 1024.0);
 
         const QJsonObject gradient = effects.value(QStringLiteral("gradient")).toObject();
         text->effects.gradient.enabled = gradient.value(QStringLiteral("enabled")).toBool(false);
@@ -1816,14 +1901,14 @@ private:
         const QJsonObject texture = effects.value(QStringLiteral("texture")).toObject();
         text->effects.texture.enabled = texture.value(QStringLiteral("enabled")).toBool(false);
         text->effects.texture.assetId = QUuid::fromString(texture.value(QStringLiteral("assetId")).toString());
-        text->effects.texture.opacity = texture.value(QStringLiteral("opacity")).toDouble(1.0);
+        text->effects.texture.opacity = clampEffect(texture.value(QStringLiteral("opacity")).toDouble(1.0), 0.0, 1.0);
 
         const QJsonObject badge = effects.value(QStringLiteral("badge")).toObject();
         text->effects.badge.enabled = badge.value(QStringLiteral("enabled")).toBool(false);
         text->effects.badge.color = colorFromString(badge.value(QStringLiteral("color")).toString(QStringLiteral("#b4000000")));
-        text->effects.badge.paddingX = badge.value(QStringLiteral("paddingX")).toDouble(14.0);
-        text->effects.badge.paddingY = badge.value(QStringLiteral("paddingY")).toDouble(8.0);
-        text->effects.badge.cornerRadius = badge.value(QStringLiteral("cornerRadius")).toDouble(8.0);
+        text->effects.badge.paddingX = clampEffect(badge.value(QStringLiteral("paddingX")).toDouble(14.0), 0.0, 1024.0);
+        text->effects.badge.paddingY = clampEffect(badge.value(QStringLiteral("paddingY")).toDouble(8.0), 0.0, 1024.0);
+        text->effects.badge.cornerRadius = clampEffect(badge.value(QStringLiteral("cornerRadius")).toDouble(8.0), 0.0, 1024.0);
 
         text->effects.hollow = effects.value(QStringLiteral("hollow")).toBool(false);
         text->effects.knockout = effects.value(QStringLiteral("knockout")).toBool(false);
@@ -1844,9 +1929,9 @@ private:
         shape->stroke =
             colorFromString(o.value(QStringLiteral("stroke")).toString());
         shape->strokeWidth =
-            o.value(QStringLiteral("strokeWidth")).toDouble(0.0);
+            clampEffect(o.value(QStringLiteral("strokeWidth")).toDouble(0.0), 0.0, 100000.0);
         shape->cornerRadius =
-            o.value(QStringLiteral("cornerRadius")).toDouble(0.0);
+            clampEffect(o.value(QStringLiteral("cornerRadius")).toDouble(0.0), 0.0, 100000.0);
         if (o.contains(QStringLiteral("gradient")))
             shape->gradient =
                 gradientFromJson(o.value(QStringLiteral("gradient")).toObject());
@@ -1857,14 +1942,17 @@ private:
             const QJsonObject sh = o.value(QStringLiteral("shadow")).toObject();
             shape->shadow.enabled = true;
             shape->shadow.color = colorFromString(sh.value(QStringLiteral("color")).toString());
-            shape->shadow.offsetX = sh.value(QStringLiteral("offsetX")).toDouble(5.0);
-            shape->shadow.offsetY = sh.value(QStringLiteral("offsetY")).toDouble(5.0);
-            shape->shadow.blur = sh.value(QStringLiteral("blur")).toDouble(8.0);
+            shape->shadow.offsetX = clampEffect(sh.value(QStringLiteral("offsetX")).toDouble(5.0), -100000.0, 100000.0);
+            shape->shadow.offsetY = clampEffect(sh.value(QStringLiteral("offsetY")).toDouble(5.0), -100000.0, 100000.0);
+            shape->shadow.blur = clampEffect(sh.value(QStringLiteral("blur")).toDouble(8.0), 0.0, 1024.0);
         }
 
         const QJsonArray points = o.value(QStringLiteral("points")).toArray();
-        for (const QJsonValue& point : points) {
-            const QJsonArray pair = point.toArray();
+        // Cap de vértices: um polígono com milhões de pontos congelaria o
+        // renderer a cada pintura (o JSON é limitado a 128 MB).
+        const int maxPoints = qMin(points.size(), 100000);
+        for (int pi = 0; pi < maxPoints; ++pi) {
+            const QJsonArray pair = points.at(pi).toArray();
             if (pair.size() == 2)
                 shape->points.append(QPointF(pair.at(0).toDouble(),
                                              pair.at(1).toDouble()));
@@ -2135,20 +2223,25 @@ bool saveDocument(const Document& doc, const QString& filePath,
     return true;
 }
 
+
 bool validateProjectJsonNumbers(const QJsonValue& value, QString* error,
-                                const QString& path = QStringLiteral("project"))
+                                const QString& path = QStringLiteral("project"),
+                                int depth = 0)
 {
     const auto fail = [&](const QString& message) {
         if (error) *error = message;
         return false;
     };
+    if (depth > kMaxJsonNesting)
+        return fail(QStringLiteral("JSON nested too deeply at %1.").arg(path));
     if (value.isDouble() && !std::isfinite(value.toDouble()))
         return fail(QStringLiteral("Non-finite number at %1.").arg(path));
     if (value.isArray()) {
         const QJsonArray array = value.toArray();
         for (int i = 0; i < array.size(); ++i) {
             if (!validateProjectJsonNumbers(array.at(i), error,
-                                            QStringLiteral("%1[%2]").arg(path).arg(i)))
+                                            QStringLiteral("%1[%2]").arg(path).arg(i),
+                                            depth + 1))
                 return false;
         }
         return true;
@@ -2218,7 +2311,7 @@ bool validateProjectJsonNumbers(const QJsonValue& value, QString* error,
                     return fail(QStringLiteral("Invalid guide at %1[%2].").arg(childPath).arg(i));
             }
         }
-        if (!validateProjectJsonNumbers(it.value(), error, childPath))
+        if (!validateProjectJsonNumbers(it.value(), error, childPath, depth + 1))
             return false;
     }
     return true;
@@ -2315,6 +2408,13 @@ std::unique_ptr<Document> loadDocument(const QString& filePath,
         return loadFail(errorMessage, QStringLiteral(
             "The project archive does not contain a readable project "
             "description (project.json)."));
+    }
+
+    bool scanOk = true;
+    const int nesting = jsonNestingDepth(bytes, &scanOk);
+    if (!scanOk || nesting > kMaxJsonNesting) {
+        return loadFail(errorMessage, QStringLiteral(
+            "The project description is malformed or nested too deeply."), filePath);
     }
 
     QJsonParseError parseError{};

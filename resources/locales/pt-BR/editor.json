@@ -713,6 +713,8 @@
     "exportTitle": "Exportar fatias para",
     "exportDone": "Exportação de fatias",
     "exportSummary": "%1/%2 fatias exportadas para %3",
+    "exportExists": "já existe — não foi sobrescrito",
+    "exportEscapesDir": "caminho escapa do diretório de exportação",
     "namePlaceholder": "Nome da fatia"
   },
   "transformBar": {

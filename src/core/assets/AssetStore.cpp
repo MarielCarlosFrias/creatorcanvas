@@ -1,5 +1,7 @@
 #include "AssetStore.h"
 
+#include "core/image/ImageLimits.h"
+
 #include <QBuffer>
 #include <QCryptographicHash>
 
@@ -98,7 +100,7 @@ LayerId AssetStore::add(const QByteArray& encoded, const QString& format)
 {
     QImage decoded;
     decoded.loadFromData(encoded, format.toLatin1().constData());
-    if (decoded.isNull())
+    if (decoded.isNull() || !ImageLimits::isSupportedSize(decoded.size()))
         return {};
 
     Asset asset;
@@ -138,8 +140,17 @@ QImage AssetStore::decodedImage(const LayerId& id) const
     if (asset->decoded.isNull()) {
         asset->decoded.loadFromData(asset->encoded,
                                     asset->format.toLatin1().constData());
-        if (!asset->decoded.isNull() && asset->decoded.format() != QImage::Format_ARGB32_Premultiplied) {
-            asset->decoded = asset->decoded.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        // Cap explícito de píxeis no decode preguiçoso (o limite padrão do Qt
+        // só cobre ~64 MP; o limite do projeto é 256 MP — e acima disso nem
+        // deviamos estar aqui).
+        if (!asset->decoded.isNull()
+            && (!ImageLimits::isSupportedSize(asset->decoded.size())
+                || asset->decoded.format() != QImage::Format_ARGB32_Premultiplied)) {
+            if (!ImageLimits::isSupportedSize(asset->decoded.size())) {
+                asset->decoded = QImage();
+            } else {
+                asset->decoded = asset->decoded.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            }
         }
     }
     return asset->decoded;

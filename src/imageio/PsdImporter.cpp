@@ -150,6 +150,13 @@ bool decodePsdComposite(const QByteArray& bytes, QImage* out, QString* error,
         return fail(QStringLiteral("Only 8/16-bit PSD is supported."));
     const int bytesPerSample = depth / 8;
 
+    // Cap de alocação TOTAL (não só de píxeis): 16-bit RGB a 256 MP alocaria
+    // ~1.5 GB só nos planos + ~1 GB no QImage final — e isso a partir de um
+    // ficheiro minúsculo, porque RLE comprime zeros quase de graça.
+    constexpr qint64 kMaxPsdDecodeBytes = 512LL * 1024LL * 1024LL;
+    if (pixels * bytesPerSample * qint64(channels) + pixels * 4 > kMaxPsdDecodeBytes)
+        return fail(QStringLiteral("PSD decode would exceed the memory limit."));
+
     quint16 mode = 0;
     if (!r.readU16(mode))
         return fail(QStringLiteral("Truncated PSD header."));

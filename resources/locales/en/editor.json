@@ -713,6 +713,8 @@
     "exportTitle": "Export slices to",
     "exportDone": "Slice export",
     "exportSummary": "%1/%2 slices exported to %3",
+    "exportExists": "already exists — not overwritten",
+    "exportEscapesDir": "path escapes the export directory",
     "namePlaceholder": "Slice name"
   },
   "transformBar": {

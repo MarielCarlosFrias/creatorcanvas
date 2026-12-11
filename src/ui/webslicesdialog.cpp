@@ -8,12 +8,14 @@
 #include "core/selection/SelectionEngine.h"
 #include "rendering/CanvasRenderer.h"
 #include "imageio/DocumentExporter.h"
+#include "exportcoordinator.h"
 #include "localization/i18nservice.h"
 
 #include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QSet>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -373,17 +375,44 @@ void WebSlicesDialog::exportAll()
     if (dir.isEmpty())
         return;
 
+    // Formatos aceites para fatias (whitelist: o formato vem do ficheiro de
+    // projeto, que é input não-fiável).
+    static const QSet<QString> kSliceFormats = {
+        QStringLiteral("png"), QStringLiteral("jpeg"), QStringLiteral("jpg"),
+        QStringLiteral("webp"), QStringLiteral("bmp"),
+    };
+
     int exported = 0;
     QStringList failures;
     for (const auto& slice : slices) {
         if (slice.kind != SliceKind::Image)
             continue;
-        const QString fileName = QStringLiteral("%1.%2")
-                .arg(slice.name.isEmpty() ? slice.id : slice.name, slice.exportFormat);
+        QString format = slice.exportFormat.toLower();
+        if (!kSliceFormats.contains(format))
+            format = QStringLiteral("png");
+        // O nome da fatia vem do projeto (input não-fiável): sanitizeFileStem
+        // remove separadores de path, "..", caracteres de controlo etc., pelo
+        // que o ficheiro fica sempre DENTRO do diretório escolhido — antes um
+        // nome como "../../x" escapava do diretório (path traversal).
+        const QString stem = ExportCoordinator::sanitizeFileStem(
+            slice.name.isEmpty() ? slice.id : slice.name, slice.id).left(100);
+        const QString fileName = QStringLiteral("%1.%2").arg(stem, format);
         const QString path = QDir(dir).filePath(fileName);
+        // Defesa em profundidade: o caminho final tem de ficar dentro de dir.
+        if (QFileInfo(path).absolutePath() != QDir(dir).absolutePath()) {
+            failures << fileName + QStringLiteral(" (") +
+                tr("exportEscapesDir", QStringLiteral("path escapes the export directory")) + QStringLiteral(")");
+            continue;
+        }
+        // Nunca sobrescrever silenciosamente (o export em lote não pedia confirmação).
+        if (QFileInfo::exists(path)) {
+            failures << fileName + QStringLiteral(" (") +
+                tr("exportExists", QStringLiteral("already exists — not overwritten")) + QStringLiteral(")");
+            continue;
+        }
         QString error;
-        if (cc::exportSliceToImage(m_doc, slice.rect, path, slice.exportFormat,
-                                   slice.exportFormat == QLatin1String("jpeg") ? 92 : -1,
+        if (cc::exportSliceToImage(m_doc, slice.rect, path, format,
+                                   format == QLatin1String("jpeg") ? 92 : -1,
                                    1.0, &error)) {
             ++exported;
         } else {

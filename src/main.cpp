@@ -21,6 +21,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImageReader>
 #include <QImageWriter>
 #include <QMenu>
 #include <QMenuBar>
@@ -66,6 +67,12 @@ int main(int argc, char *argv[])
     QApplication::setApplicationVersion(QStringLiteral(APP_VERSION));
 
     app.setWindowIcon(cc::ThemeIcons::appIcon());
+
+    // Limite explícito de alocação do decodificador: o default do Qt (256 MB)
+    // só cobre ~64 MP e falhava com erro enganoso em imagens válidas até ao
+    // nosso cap de 256 MP (ARGB32 ≈ 977 MB). Acima disto, os nossos próprios
+    // checks (ImageLimits::isSupportedSize) rejeitam antes de alocar.
+    QImageReader::setAllocationLimit(1100); // MB
 
     cc::SettingsService settings;
     cc::applyTheme(app, settings.darkModeEnabled());

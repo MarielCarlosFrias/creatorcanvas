@@ -218,6 +218,7 @@ ImportResult importImageFromFile(const QString& filePath,
         }
         QImageReader reader(&readerBuffer, QByteArray("svg"));
         reader.setAutoTransform(true);
+        reader.setAllocationLimit(1100); // MB — cobre o cap de 256 MP
         QSize outputSize = reader.size();
         if (!outputSize.isValid() || outputSize.isEmpty())
             outputSize = QSize(1024, 1024);
@@ -289,6 +290,10 @@ ImportResult importImageFromFile(const QString& filePath,
     readerBuffer.open(QIODevice::ReadOnly);
     QImageReader reader(&readerBuffer, result.format.toLatin1());
     reader.setAutoTransform(true);
+    // Permitir até ao cap do projeto (256 MP ≈ 977 MB ARGB32); o check de
+    // píxeis abaixo rejeita o que passar disso. Sem isto, o limite default do
+    // Qt (256 MB) bloqueava imagens válidas entre 64–256 MP.
+    reader.setAllocationLimit(1100); // MB
 
     const QSize headerSize = reader.size();
     if (headerSize.isValid()) {

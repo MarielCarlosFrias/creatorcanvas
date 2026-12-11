@@ -712,6 +712,8 @@
     "exportTitle": "Exportera skivor till",
     "exportDone": "Skivexport",
     "exportSummary": "%1/%2 slices exporterade till %3",
+    "exportExists": "finns redan — skrivs inte över",
+    "exportEscapesDir": "sökvägen ligger utanför exportmappen",
     "namePlaceholder": "Skivans namn"
   },
   "transformBar": {
