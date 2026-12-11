@@ -54,7 +54,18 @@
     "settings.shortcuts": "&Kortkommandon...",
     "file.export": "E&xportera...",
     "file.socialExport": "Socialt &Paket...",
-    "file.socialExport.tooltip": "Skapa utdata för YouTube, Instagram, Story/TikTok, X och LinkedIn"
+    "file.socialExport.tooltip": "Skapa utdata för YouTube, Instagram, Story/TikTok, X och LinkedIn",
+    "file.exportSub": "Exportera",
+    "layer.newSub": "Nytt",
+    "layer.arrange": "Ordna",
+    "layer.maskSub": "Mask och klippning",
+    "layer.mergeSub": "Sammanfoga",
+    "layer.versions": "Versioner och återställning",
+    "select.lassoSub": "Lasso",
+    "select.marqueeSub": "Markering",
+    "view.zoomSub": "Zoom",
+    "view.channelsSub": "Kanaler",
+    "tools.macros": "Makron och skript"
   },
   "workspaceDialog": {
     "title": "Arbetsyte-layouter",

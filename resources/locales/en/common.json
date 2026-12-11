@@ -58,7 +58,18 @@
     "file.batch": "Ba&tch...",
     "file.batch.tooltip": "Process multiple images at once",
     "workspace.layout": "&Workspace Layout",
-    "workspace.layout.tooltip": "Save and restore workspace layouts"
+    "workspace.layout.tooltip": "Save and restore workspace layouts",
+    "file.exportSub": "Export",
+    "layer.newSub": "New",
+    "layer.arrange": "Arrange",
+    "layer.maskSub": "Mask & Clipping",
+    "layer.mergeSub": "Merge",
+    "layer.versions": "Versions & Checkpoints",
+    "select.lassoSub": "Lasso",
+    "select.marqueeSub": "Marquee",
+    "view.zoomSub": "Zoom",
+    "view.channelsSub": "Channels",
+    "tools.macros": "Macros & Scripts"
   },
   "workspaceDialog": {
     "title": "Workspace Layouts",

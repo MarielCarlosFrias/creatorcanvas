@@ -23,6 +23,7 @@ public:
     // Menus principais e submenus
     QMenu* fileMenu = nullptr;
     QMenu* openRecentMenu = nullptr;
+    QMenu* exportMenu = nullptr;
     QMenu* editMenu = nullptr;
     QMenu* imageMenu = nullptr;
     QMenu* adjustmentsMenu = nullptr;
@@ -36,17 +37,27 @@ public:
     QMenu* selectMenu = nullptr;
     QMenu* modifyMenu = nullptr;
     QMenu* loadSelectionMenu = nullptr;
+    QMenu* selectLassoMenu = nullptr;
+    QMenu* selectMarqueeMenu = nullptr;
     QMenu* layerMenu = nullptr;
+    QMenu* newLayerMenu = nullptr;
+    QMenu* arrangeMenu = nullptr;
+    QMenu* layerMaskMenu = nullptr;
+    QMenu* mergeMenu = nullptr;
+    QMenu* versionsMenu = nullptr;
     QMenu* addShapeMenu = nullptr;
     QMenu* alignMenu = nullptr;
     QMenu* viewMenu = nullptr;
     QMenu* safeZoneMenu = nullptr;
     QMenu* panelsMenu = nullptr;
     QMenu* guidesMenu = nullptr;
+    QMenu* zoomMenu = nullptr;
+    QMenu* viewChannelsMenu = nullptr;
     QMenu* toolsMenu = nullptr;
     QMenu* selectionToolsMenu = nullptr;
     QMenu* retouchToolsMenu = nullptr;
     QMenu* createToolsMenu = nullptr;
+    QMenu* macrosMenu = nullptr;
     QMenu* windowMenu = nullptr;
     QMenu* settingsMenu = nullptr;
     QMenu* helpMenu = nullptr;

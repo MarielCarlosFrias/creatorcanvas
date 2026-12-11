@@ -54,7 +54,18 @@
     "settings.shortcuts": "&Atalhos de teclado...",
     "file.export": "&Exportar...",
     "file.socialExport": "Pacote &Social...",
-    "file.socialExport.tooltip": "Cria outputs para YouTube, Instagram, Story/TikTok, X e LinkedIn"
+    "file.socialExport.tooltip": "Cria outputs para YouTube, Instagram, Story/TikTok, X e LinkedIn",
+    "file.exportSub": "Exportar",
+    "layer.newSub": "Novo",
+    "layer.arrange": "Organizar",
+    "layer.maskSub": "Máscara e Recorte",
+    "layer.mergeSub": "Mesclar",
+    "layer.versions": "Versões e Restaurações",
+    "select.lassoSub": "Laço",
+    "select.marqueeSub": "Seleção (marquee)",
+    "view.zoomSub": "Zoom",
+    "view.channelsSub": "Canais",
+    "tools.macros": "Macros e Scripts"
   },
   "workspaceDialog": {
     "title": "Layouts de Workspace",

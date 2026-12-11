@@ -28,14 +28,15 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     fileMenu->addAction(m_actions->saveAsAction);
     fileMenu->addSeparator();
     fileMenu->addAction(m_actions->importAction);
-    fileMenu->addAction(m_actions->exportAction);
-    fileMenu->addAction(m_actions->exportDocumentPngAction);
-    fileMenu->addAction(m_actions->exportSocialPackageAction);
-    fileMenu->addAction(m_actions->batchAction);
-    fileMenu->addAction(m_actions->dataMergeAction);
-    fileMenu->addAction(m_actions->webSlicesAction);
-    fileMenu->addAction(m_actions->workspaceLayoutAction);
+    exportMenu = fileMenu->addMenu(QString());
+    exportMenu->addAction(m_actions->exportAction);
+    exportMenu->addAction(m_actions->exportDocumentPngAction);
+    exportMenu->addAction(m_actions->exportSocialPackageAction);
+    exportMenu->addAction(m_actions->batchAction);
+    exportMenu->addAction(m_actions->dataMergeAction);
+    exportMenu->addAction(m_actions->webSlicesAction);
     fileMenu->addSeparator();
+    fileMenu->addAction(m_actions->workspaceLayoutAction);
     fileMenu->addAction(m_actions->revealInFolderAction);
     fileMenu->addAction(m_actions->copyPathAction);
     fileMenu->addSeparator();
@@ -108,43 +109,53 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     selectMenu->addAction(m_actions->deselectAction);
     selectMenu->addAction(m_actions->invertSelectionAction);
     selectMenu->addAction(m_actions->reselectAction);
-    selectMenu->addAction(m_actions->transformSelectionAction);
-    selectMenu->addAction(m_actions->rotateSelectionCWAction);
-    selectMenu->addAction(m_actions->rotateSelectionCCWAction);
     selectMenu->addSeparator();
     selectMenu->addAction(m_actions->saveSelectionAction);
     loadSelectionMenu = selectMenu->addMenu(QString());
     selectMenu->addSeparator();
-    selectMenu->addAction(m_actions->lassoPolygonalAction);
-    selectMenu->addAction(m_actions->lassoFeatherAction);
-    selectMenu->addAction(m_actions->lassoMagneticAction);
-    selectMenu->addAction(m_actions->lassoMagneticRadiusAction);
+    selectMenu->addAction(m_actions->selectSubjectAction);
+    selectMenu->addAction(m_actions->refineEdgeAction);
+    selectMenu->addAction(m_actions->colorRangeAction);
     selectMenu->addSeparator();
-    // Marquee geometry constraints + numeric rect/ellipse
-    selectMenu->addAction(m_actions->marqueeFixedRatioAction);
-    selectMenu->addAction(m_actions->marqueeFixedSizeAction);
-    selectMenu->addAction(m_actions->marqueeFixedClearAction);
-    selectMenu->addAction(m_actions->marqueeNumericAction);
-    selectMenu->addSeparator();
-    selectMenu->addAction(m_actions->selectionOpsAction);
-
+    // Modificar: ops de forma da seleção (expandir, suavizar, transformar…)
     modifyMenu = selectMenu->addMenu(QStringLiteral("Modify"));
     for (QAction* act : m_actions->modifyActions) {
         modifyMenu->addAction(act);
     }
-    selectMenu->addAction(m_actions->colorRangeAction);
+    modifyMenu->addSeparator();
+    modifyMenu->addAction(m_actions->selectionOpsAction);
+    modifyMenu->addAction(m_actions->transformSelectionAction);
+    modifyMenu->addAction(m_actions->rotateSelectionCWAction);
+    modifyMenu->addAction(m_actions->rotateSelectionCCWAction);
     selectMenu->addSeparator();
-    selectMenu->addAction(m_actions->selectSubjectAction);
-    selectMenu->addAction(m_actions->refineEdgeAction);
+    // Laço: modos + ajustes finos num sítio só.
+    selectLassoMenu = selectMenu->addMenu(QString());
+    selectLassoMenu->addAction(m_actions->lassoPolygonalAction);
+    selectLassoMenu->addAction(m_actions->lassoMagneticAction);
+    selectLassoMenu->addSeparator();
+    selectLassoMenu->addAction(m_actions->lassoFeatherAction);
+    selectLassoMenu->addAction(m_actions->lassoMagneticRadiusAction);
+    // Marquee: geometria fixa + seleção numérica.
+    selectMarqueeMenu = selectMenu->addMenu(QString());
+    selectMarqueeMenu->addAction(m_actions->marqueeFixedRatioAction);
+    selectMarqueeMenu->addAction(m_actions->marqueeFixedSizeAction);
+    selectMarqueeMenu->addAction(m_actions->marqueeFixedClearAction);
+    selectMarqueeMenu->addSeparator();
+    selectMarqueeMenu->addAction(m_actions->marqueeNumericAction);
 
     // --- Camada ---
+    // Organizado por tarefa (antes: ~38 itens soltos numa pilha só):
+    //   Nova ▸ · Duplicar · Organizar ▸ · Máscara ▸ · Mesclar ▸ ·
+    //   Rasterizar · Estilo · Versões ▸ · Notas · Exportar PNG · Excluir
     layerMenu = m_menuBar->addMenu(QString());
-    layerMenu->addAction(m_actions->backgroundsAction);
-    layerMenu->addAction(m_actions->addTextAction);
-    layerMenu->addAction(m_actions->addFillLayerAction);
-    layerMenu->addAction(m_actions->addAdjustmentLayerAction);
 
-    addShapeMenu = layerMenu->addMenu(QString());
+    newLayerMenu = layerMenu->addMenu(QString());
+    newLayerMenu->addAction(m_actions->backgroundsAction);
+    newLayerMenu->addAction(m_actions->addTextAction);
+    newLayerMenu->addAction(m_actions->addFillLayerAction);
+    newLayerMenu->addAction(m_actions->addAdjustmentLayerAction);
+    newLayerMenu->addSeparator();
+    addShapeMenu = newLayerMenu->addMenu(QString());
     addShapeMenu->addAction(m_actions->addRectAction);
     addShapeMenu->addAction(m_actions->addRoundedRectAction);
     addShapeMenu->addAction(m_actions->addEllipseAction);
@@ -159,8 +170,14 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     for (QAction* act : m_actions->addNewShapeActions) {
         addShapeMenu->addAction(act);
     }
+    layerMenu->addAction(m_actions->duplicateLayerAction);
+    layerMenu->addSeparator();
 
-    alignMenu = layerMenu->addMenu(QString());
+    arrangeMenu = layerMenu->addMenu(QString());
+    arrangeMenu->addAction(m_actions->groupAction);
+    arrangeMenu->addAction(m_actions->ungroupAction);
+    arrangeMenu->addSeparator();
+    alignMenu = arrangeMenu->addMenu(QString());
     alignMenu->addAction(m_actions->alignLeftAction);
     alignMenu->addAction(m_actions->alignCenterXAction);
     alignMenu->addAction(m_actions->alignRightAction);
@@ -174,47 +191,49 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     alignMenu->addSeparator();
     alignMenu->addAction(m_actions->distributeHAction);
     alignMenu->addAction(m_actions->distributeVAction);
+    arrangeMenu->addSeparator();
+    arrangeMenu->addAction(m_actions->textBehindSubjectAction);
+    arrangeMenu->addAction(m_actions->lockLayerAction);
 
-    layerMenu->addSeparator();
-    layerMenu->addAction(m_actions->groupAction);
-    layerMenu->addAction(m_actions->ungroupAction);
-    layerMenu->addSeparator();
-    layerMenu->addAction(m_actions->mergeSelectedAction);
-    layerMenu->addAction(m_actions->mergeDownAction);
-    layerMenu->addAction(m_actions->mergeVisibleAction);
-    layerMenu->addAction(m_actions->flattenAction);
-    layerMenu->addSeparator();
-    layerMenu->addAction(m_actions->layerCompsAction);
-    layerMenu->addAction(m_actions->documentCheckpointAction);
-    layerMenu->addAction(m_actions->restoreCheckpointAction);
-    layerMenu->addSeparator();
-    layerMenu->addAction(m_actions->textBehindSubjectAction);
-    layerMenu->addSeparator();
-    layerMenu->addAction(m_actions->lockLayerAction);
-    layerMenu->addAction(m_actions->createClippingMaskAction);
-    layerMenu->addAction(m_actions->releaseClippingMaskAction);
-    layerMenu->addSeparator();
+    layerMaskMenu = layerMenu->addMenu(QString());
+    layerMaskMenu->addAction(m_actions->createClippingMaskAction);
+    layerMaskMenu->addAction(m_actions->releaseClippingMaskAction);
+    layerMaskMenu->addSeparator();
     // Máscara de camada (alphaMask): inverter / aplicar / remover / extrair.
-    layerMenu->addAction(m_actions->invertMaskAction);
-    layerMenu->addAction(m_actions->applyMaskAction);
-    layerMenu->addAction(m_actions->removeMaskAction);
-    layerMenu->addAction(m_actions->maskToSelectionAction);
-    layerMenu->addAction(m_actions->disableMaskAction);
-    layerMenu->addAction(m_actions->editMaskAction);
-    layerMenu->addAction(m_actions->viewMaskAction);
-    layerMenu->addAction(m_actions->editChannelAction);
-    layerMenu->addAction(m_actions->maskFeatherAction);
-    layerMenu->addAction(m_actions->maskDensityAction);
-    layerMenu->addAction(m_actions->maskFromLayerAlphaAction);
+    layerMaskMenu->addAction(m_actions->invertMaskAction);
+    layerMaskMenu->addAction(m_actions->applyMaskAction);
+    layerMaskMenu->addAction(m_actions->removeMaskAction);
+    layerMaskMenu->addAction(m_actions->maskToSelectionAction);
+    layerMaskMenu->addAction(m_actions->disableMaskAction);
+    layerMaskMenu->addSeparator();
+    layerMaskMenu->addAction(m_actions->editMaskAction);
+    layerMaskMenu->addAction(m_actions->viewMaskAction);
+    layerMaskMenu->addAction(m_actions->editChannelAction);
+    layerMaskMenu->addSeparator();
+    layerMaskMenu->addAction(m_actions->maskFeatherAction);
+    layerMaskMenu->addAction(m_actions->maskDensityAction);
+    layerMaskMenu->addAction(m_actions->maskFromLayerAlphaAction);
     layerMenu->addSeparator();
+
+    mergeMenu = layerMenu->addMenu(QString());
+    mergeMenu->addAction(m_actions->mergeSelectedAction);
+    mergeMenu->addAction(m_actions->mergeDownAction);
+    mergeMenu->addAction(m_actions->mergeVisibleAction);
+    mergeMenu->addSeparator();
+    mergeMenu->addAction(m_actions->flattenAction);
+    layerMenu->addAction(m_actions->rasterizeLayerAction);
+    layerMenu->addSeparator();
+
     // Copiar/colar estilo de camada (blend, opacidade, efeitos...)
     layerMenu->addAction(m_actions->copyStyleAction);
     layerMenu->addAction(m_actions->pasteStyleAction);
     layerMenu->addSeparator();
+
+    versionsMenu = layerMenu->addMenu(QString());
+    versionsMenu->addAction(m_actions->layerCompsAction);
+    versionsMenu->addAction(m_actions->documentCheckpointAction);
+    versionsMenu->addAction(m_actions->restoreCheckpointAction);
     layerMenu->addAction(m_actions->editNotesAction);
-    layerMenu->addSeparator();
-    layerMenu->addAction(m_actions->duplicateLayerAction);
-    layerMenu->addAction(m_actions->rasterizeLayerAction);
     layerMenu->addSeparator();
     // Exportação rápida da camada: antes só existia no menu de contexto.
     layerMenu->addAction(m_actions->quickExportLayerPngAction);
@@ -223,15 +242,16 @@ void MenuBuilder::buildMenus(I18nService* i18n)
 
     // --- Exibir ---
     viewMenu = m_menuBar->addMenu(QString());
-    viewMenu->addAction(m_actions->zoomInAction);
-    viewMenu->addAction(m_actions->zoomOutAction);
-    viewMenu->addAction(m_actions->zoomFitAction);
-    viewMenu->addAction(m_actions->zoomToSelectionAction);
+    zoomMenu = viewMenu->addMenu(QString());
+    zoomMenu->addAction(m_actions->zoomInAction);
+    zoomMenu->addAction(m_actions->zoomOutAction);
+    zoomMenu->addAction(m_actions->zoomFitAction);
+    zoomMenu->addAction(m_actions->zoomToSelectionAction);
     viewMenu->addSeparator();
     viewMenu->addAction(m_actions->quickMaskAction);
-    viewMenu->addSeparator();
-    viewMenu->addAction(m_actions->channelsSoloAction);
-    viewMenu->addAction(m_actions->channelsOpacityAction);
+    viewChannelsMenu = viewMenu->addMenu(QString());
+    viewChannelsMenu->addAction(m_actions->channelsSoloAction);
+    viewChannelsMenu->addAction(m_actions->channelsOpacityAction);
     viewMenu->addSeparator();
     viewMenu->addAction(m_actions->toggleGridAction);
     viewMenu->addAction(m_actions->toggleSnapAction);
@@ -289,16 +309,16 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     createToolsMenu->addAction(m_actions->toolVectorNodesAction);
     createToolsMenu->addAction(m_actions->addRectAction);
 
-    toolsMenu->addSeparator();
-    toolsMenu->addAction(m_actions->macroStartAction);
-    toolsMenu->addAction(m_actions->macroStopAction);
-    toolsMenu->addAction(m_actions->macroReplayAction);
-    toolsMenu->addAction(m_actions->macroClearAction);
-    toolsMenu->addAction(m_actions->macroRunScriptAction);
+    macrosMenu = toolsMenu->addMenu(QString());
+    macrosMenu->addAction(m_actions->macroStartAction);
+    macrosMenu->addAction(m_actions->macroStopAction);
+    macrosMenu->addAction(m_actions->macroReplayAction);
+    macrosMenu->addAction(m_actions->macroClearAction);
+    macrosMenu->addSeparator();
+    macrosMenu->addAction(m_actions->macroRunScriptAction);
 
     // --- Janela ---
     windowMenu = m_menuBar->addMenu(QStringLiteral("Window"));
-    windowMenu->addSeparator();
     windowMenu->addAction(m_actions->newTabAction);
     windowMenu->addAction(m_actions->openInNewTabAction);
     windowMenu->addAction(m_actions->closeTabAction);
@@ -337,6 +357,8 @@ void MenuBuilder::retranslate(I18nService* i18n)
         fileMenu->setTitle(i18n->t("common", "menu.file"));
     if (openRecentMenu)
         openRecentMenu->setTitle(i18n->t("common", "menu.file.openRecent"));
+    if (exportMenu)
+        exportMenu->setTitle(i18n->t("common", "menu.file.exportSub"));
     if (editMenu)
         editMenu->setTitle(i18n->t("common", "menu.edit"));
     if (imageMenu)
@@ -361,12 +383,26 @@ void MenuBuilder::retranslate(I18nService* i18n)
         modifyMenu->setTitle(i18n->t("editor", "selection.modify.title"));
     if (loadSelectionMenu)
         loadSelectionMenu->setTitle(i18n->t("editor", "selection.loadMenu"));
+    if (selectLassoMenu)
+        selectLassoMenu->setTitle(i18n->t("common", "menu.select.lassoSub"));
+    if (selectMarqueeMenu)
+        selectMarqueeMenu->setTitle(i18n->t("common", "menu.select.marqueeSub"));
     if (layerMenu)
         layerMenu->setTitle(i18n->t("common", "menu.layer"));
     if (addShapeMenu)
         addShapeMenu->setTitle(i18n->t("common", "menu.layer.addShape"));
     if (alignMenu)
         alignMenu->setTitle(i18n->t("common", "menu.layer.align"));
+    if (newLayerMenu)
+        newLayerMenu->setTitle(i18n->t("common", "menu.layer.newSub"));
+    if (arrangeMenu)
+        arrangeMenu->setTitle(i18n->t("common", "menu.layer.arrange"));
+    if (layerMaskMenu)
+        layerMaskMenu->setTitle(i18n->t("common", "menu.layer.maskSub"));
+    if (mergeMenu)
+        mergeMenu->setTitle(i18n->t("common", "menu.layer.mergeSub"));
+    if (versionsMenu)
+        versionsMenu->setTitle(i18n->t("common", "menu.layer.versions"));
     if (viewMenu)
         viewMenu->setTitle(i18n->t("common", "menu.view"));
     if (safeZoneMenu)
@@ -375,6 +411,10 @@ void MenuBuilder::retranslate(I18nService* i18n)
         panelsMenu->setTitle(i18n->t("common", "menu.view.panels"));
     if (guidesMenu)
         guidesMenu->setTitle(i18n->t("editor", "guides.title"));
+    if (zoomMenu)
+        zoomMenu->setTitle(i18n->t("common", "menu.view.zoomSub"));
+    if (viewChannelsMenu)
+        viewChannelsMenu->setTitle(i18n->t("common", "menu.view.channelsSub"));
     if (toolsMenu)
         toolsMenu->setTitle(i18n->t("editor", "tools.title"));
     if (selectionToolsMenu)
@@ -383,6 +423,8 @@ void MenuBuilder::retranslate(I18nService* i18n)
         retouchToolsMenu->setTitle(i18n->t("common", "menu.tools.retouch"));
     if (createToolsMenu)
         createToolsMenu->setTitle(i18n->t("common", "menu.tools.create"));
+    if (macrosMenu)
+        macrosMenu->setTitle(i18n->t("common", "menu.tools.macros"));
     if (windowMenu)
         windowMenu->setTitle(i18n->t("common", "menu.window"));
     if (settingsMenu)

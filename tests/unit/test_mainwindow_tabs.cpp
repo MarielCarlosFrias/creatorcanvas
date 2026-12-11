@@ -26,6 +26,7 @@
 #include <QComboBox>
 #include <QListWidget>
 #include <QMenu>
+#include <QMenuBar>
 
 #include "core/Document.h"
 #include "core/commands/SelectionCommands.h"
@@ -2162,6 +2163,81 @@ loadMenu->popup(QPoint(0, 0));
         actions->undoAction->trigger();
         QVERIFY(!img->alphaMask.isNull());
     }
+
+    void layerMenuIsGroupedAndShort()
+    {
+        // Regression: the Layer menu was a flat stack of ~38 entries. It must
+        // stay short at the top level, grouped into submenus, without losing
+        // any action.
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        MainWindow window(&settings, &i18n, nullptr, /*suppressStartupInteractions=*/true);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ActionManager* actions = window.actions();
+        QVERIFY(actions);
+
+        auto findMenu = [&window](const QStringList& titles) {
+            for (QAction* a : window.menuBar()->actions()) {
+                if (auto* m = a->menu()) {
+                    const QString title = m->title().remove(QLatin1Char('&'));
+                    for (const QString& want : titles)
+                        if (title.contains(want, Qt::CaseInsensitive))
+                            return m;
+                }
+            }
+            return static_cast<QMenu*>(nullptr);
+        };
+        QMenu* layerMenu = findMenu({QStringLiteral("Layer"), QStringLiteral("Camada")});
+        QVERIFY(layerMenu != nullptr);
+
+        int topLevel = 0;
+        int submenus = 0;
+        for (QAction* a : layerMenu->actions()) {
+            if (a->isSeparator())
+                continue;
+            ++topLevel;
+            if (a->menu())
+                ++submenus;
+        }
+        QVERIFY2(topLevel <= 14, qPrintable(QStringLiteral("Layer menu has %1 top-level entries").arg(topLevel)));
+        QVERIFY(submenus >= 4);
+
+        QList<QAction*> found;
+        std::function<void(QMenu*)> collect = [&](QMenu* m) {
+            for (QAction* a : m->actions()) {
+                found.append(a);
+                if (a->menu())
+                    collect(a->menu());
+            }
+        };
+        collect(layerMenu);
+        for (QAction* want : {actions->duplicateLayerAction, actions->deleteAction,
+                              actions->createClippingMaskAction, actions->flattenAction,
+                              actions->groupAction, actions->rasterizeLayerAction,
+                              actions->quickExportLayerPngAction, actions->addAdjustmentLayerAction,
+                              actions->lockLayerAction, actions->mergeDownAction}) {
+            QVERIFY2(found.contains(want), qPrintable(QStringLiteral("missing from Layer menu: %1").arg(want->text())));
+        }
+
+        // File > Export is a submenu now; the export action is nested, not flat.
+        QMenu* fileMenu = findMenu({QStringLiteral("File"), QStringLiteral("Arquivo")});
+        QVERIFY(fileMenu != nullptr);
+        QVERIFY(!fileMenu->actions().contains(actions->exportAction));
+        QList<QAction*> fileFound;
+        std::function<void(QMenu*)> collectFile = [&](QMenu* m) {
+            for (QAction* a : m->actions()) {
+                fileFound.append(a);
+                if (a->menu())
+                    collectFile(a->menu());
+            }
+        };
+        collectFile(fileMenu);
+        QVERIFY(fileFound.contains(actions->exportAction));
+    }
+
 
 };
 
