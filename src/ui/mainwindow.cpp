@@ -1198,7 +1198,7 @@ void MainWindow::buildCentralWidget()
                 for (QAction* act : m_adjustmentActions) {
                     if (act) act->setEnabled(imageSelected);
                 }
-                if (m_transformBar)
+                if (m_transformBar && m_document)
                     m_transformBar->setLayer(*m_document, id);
                 updateTransformBarVisibility();
                 updateResponsiveLayout();
@@ -2192,6 +2192,10 @@ void MainWindow::connectActionSignals()
         ImageLayer* img = selectedImageWithMask();
         if (!img || img->alphaMask.isNull())
             return;
+        // Snapshot ANTES do QInputDialog (loop de eventos aninhado: a camada
+        // pode ser apagada por undo/async enquanto o diálogo está aberto).
+        const LayerId id = img->id();
+        const QImage oldMask = img->alphaMask.convertToFormat(QImage::Format_Alpha8);
         bool ok = false;
         const double r = QInputDialog::getDouble(
             this,
@@ -2200,14 +2204,15 @@ void MainWindow::connectActionSignals()
             4.0, 0.0, 200.0, 1, &ok);
         if (!ok || r <= 0.0)
             return;
-        const QImage oldMask = img->alphaMask.convertToFormat(QImage::Format_Alpha8);
+        if (!m_document || !m_document->findLayer(id))
+            return;
         const QImage feathered = SelectionEngine::feather(oldMask, static_cast<float>(r));
         if (m_history) {
             m_history->execute(std::make_unique<LayerPropertyCommand<QImage>>(
-                *m_document, m_selectedId, QStringLiteral("layer.maskFeather"),
+                *m_document, id, QStringLiteral("layer.maskFeather"),
                 &Document::setLayerAlphaMask, oldMask, feathered));
         } else {
-            m_document->setLayerAlphaMask(m_selectedId, feathered);
+            m_document->setLayerAlphaMask(id, feathered);
         }
     });
 
@@ -2215,6 +2220,9 @@ void MainWindow::connectActionSignals()
         ImageLayer* img = selectedImageWithMask();
         if (!img || img->alphaMask.isNull())
             return;
+        // Snapshot antes do QInputDialog (pode correr undo dentro do diálogo).
+        const LayerId id = img->id();
+        const QImage oldMask = img->alphaMask.convertToFormat(QImage::Format_Alpha8);
         bool ok = false;
         const double percent = QInputDialog::getDouble(
             this,
@@ -2223,8 +2231,9 @@ void MainWindow::connectActionSignals()
             100.0, 0.0, 100.0, 1, &ok);
         if (!ok)
             return;
-        QImage density = img->alphaMask.convertToFormat(QImage::Format_Alpha8);
-        const QImage oldMask = density;
+        if (!m_document || !m_document->findLayer(id))
+            return;
+        QImage density = oldMask;
         const int numerator = static_cast<int>(percent + 0.5);
         for (int y = 0; y < density.height(); ++y) {
             uchar* row = density.scanLine(y);
@@ -2233,10 +2242,10 @@ void MainWindow::connectActionSignals()
         }
         if (m_history) {
             m_history->execute(std::make_unique<LayerPropertyCommand<QImage>>(
-                *m_document, m_selectedId, QStringLiteral("layer.maskDensity"),
+                *m_document, id, QStringLiteral("layer.maskDensity"),
                 &Document::setLayerAlphaMask, oldMask, density));
         } else {
-            m_document->setLayerAlphaMask(m_selectedId, density);
+            m_document->setLayerAlphaMask(id, density);
         }
     });
 
@@ -2681,6 +2690,15 @@ void MainWindow::connectActionSignals()
         QImage selection = ImageProcessing::makeShapeSelection(
             QSize(docW, docH), QRectF(x, y, w, h), ellipse, feather);
         if (selection.isNull()) return;
+        // Rect totalmente fora do canvas -> seleção vazia (tudo zero). Antes
+        // instalava-se essa máscara ativa e a pintura/fill ficavam bloqueados
+        // em silêncio; agora limpa a seleção.
+        if (SelectionEngine::boundingBox(selection).isEmpty()) {
+            executeSetPixelSelection(*m_document, m_history.get(), QImage(),
+                                     QStringLiteral("selection.clear"),
+                                     SelectionSpace::Document);
+            return;
+        }
         executeSetPixelSelection(*m_document, m_history.get(), selection,
                                  QStringLiteral("selection.marqueeNumeric"),
                                  SelectionSpace::Document);
@@ -4642,14 +4660,18 @@ void MainWindow::applyPackItem(const QString& resource, const QSize& naturalSize
     const cc::PackItem packItem = cc::PackStore::itemForResource(resource);
     if (hadDocument && m_document && packItem.blend == QLatin1String("screen")
         && !imported.isNull()) {
-        if (Layer* layer = m_document->findLayer(imported)) {
-            layer->transform.scaleX = static_cast<double>(m_document->width())
+        if (m_document->findLayer(imported)) {
+            // Via API do Document (bumpRevision + sinal): mutar os campos
+            // directamente deixava a cache do renderer com conteúdo stale.
+            AffineTransform t = m_document->findLayer(imported)->transform;
+            t.scaleX = static_cast<double>(m_document->width())
                 / qMax(1, naturalSize.width());
-            layer->transform.scaleY = static_cast<double>(m_document->height())
+            t.scaleY = static_cast<double>(m_document->height())
                 / qMax(1, naturalSize.height());
-            layer->transform.position = QPointF(m_document->width() / 2.0,
-                                                m_document->height() / 2.0);
-            layer->blendMode = cc::BlendMode::Screen;
+            t.position = QPointF(m_document->width() / 2.0,
+                                 m_document->height() / 2.0);
+            m_document->setLayerTransform(imported, t);
+            m_document->setLayerBlendMode(imported, cc::BlendMode::Screen);
             if (m_docController)
                 m_docController->setModified(true);
         }

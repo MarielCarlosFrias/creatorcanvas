@@ -602,10 +602,12 @@ void AiBackgroundDialog::runAiInference()
     });
 
     connect(m_workerThread, &QThread::finished, m_workerThread, &QObject::deleteLater);
-    connect(m_workerThread, &QThread::finished, this, [this]() {
-        // QPointer já zera quando o deleteLater roda; limpar aqui mantém o
-        // guard de re-entrada coerente se o evento rodar antes do delete.
-        m_workerThread = nullptr;
+    connect(m_workerThread, &QThread::finished, this, [this, worker = m_workerThread]() {
+        // QPointer já zera quando o deleteLater roda; só limpa se for ESTE
+        // worker — um finished atrasado não pode anular um worker novo e
+        // deixar dois Run() concorrentes na mesma sessão ONNX cacheada.
+        if (m_workerThread == worker)
+            m_workerThread = nullptr;
     });
     m_workerThread->start();
 }

@@ -1584,6 +1584,13 @@ void LayersPanel::showContextMenu(const QPoint& pos)
 
     QMenu menu(this);
     const bool isCurrentlyLocked = layer->locked || layer->locks.all;
+    // Snapshots de escalares ANTES de qualquer loop de eventos aninhado
+    // (menu.exec/QInputDialog): undo/async podem apagar a camada enquanto o
+    // menu está aberto, e o ponteiro `layer` ficaria dangling.
+    const bool isGroup = layer->type() == LayerType::Group;
+    const bool isImage = layer->type() == LayerType::Image;
+    const QString oldName = layer->name;
+    const LayerColorTag oldColorTag = layer->colorTag;
     QAction* lockAction = menu.addAction(ThemeIcons::layerLock(isCurrentlyLocked), isCurrentlyLocked
         ? m_i18n->t("common", "panel.unlock")
         : m_i18n->t("common", "panel.lock"));
@@ -1603,8 +1610,8 @@ void LayersPanel::showContextMenu(const QPoint& pos)
     QAction* ungroupAction = menu.addAction(ThemeIcons::layerTypeGroup(), m_i18n->t("common", "menu.layer.ungroup"));
     QAction* maskAction = menu.addAction(ThemeIcons::actionMask(), QStringLiteral("Apply mask from selection"));
     groupAction->setEnabled(m_list->selectedItems().size() >= 2);
-    ungroupAction->setEnabled(layer->type() == LayerType::Group);
-    maskAction->setEnabled(layer->type() == LayerType::Image && !m_document->pixelSelection().isNull());
+    ungroupAction->setEnabled(isGroup);
+    maskAction->setEnabled(isImage && !m_document->pixelSelection().isNull());
     QAction* renameAction = menu.addAction(m_i18n->t("common", "action.rename"));
     QMenu* colorMenu = menu.addMenu(QStringLiteral("Color label"));
     const QList<QPair<QString, LayerColorTag>> colors = {
@@ -1624,8 +1631,13 @@ void LayersPanel::showContextMenu(const QPoint& pos)
     }
 
     QAction* chosen = menu.exec(m_list->mapToGlobal(pos));
+    // Re-fetch depois do exec(): se a camada foi apagada no meio (undo,
+    // ação async), `layer` é inválido — todas as ações sobre ela viram no-op.
+    Layer* cur = m_document ? m_document->findLayer(id) : nullptr;
+    if (!cur)
+        return;
     if (chosen == lockAction) {
-        const bool current = layer->locked || layer->locks.all;
+        const bool current = isCurrentlyLocked;
         const bool newLock = !current;
         if (m_history) {
             m_history->execute(std::make_unique<LayerLockCommand>(
@@ -1666,12 +1678,12 @@ void LayersPanel::showContextMenu(const QPoint& pos)
         rebuild();
         emit selectionRequested(groupId);
     } else if (chosen == ungroupAction) {
-        if (!m_history || layer->type() != LayerType::Group)
+        if (!m_history || cur->type() != LayerType::Group)
             return;
         m_history->execute(std::make_unique<UngroupLayersCommand>(*m_document, id));
         rebuild();
     } else if (chosen == maskAction) {
-        if (layer->type() != LayerType::Image || m_document->pixelSelection().isNull())
+        if (cur->type() != LayerType::Image || m_document->pixelSelection().isNull())
             return;
         if (SelectionOperations::createMaskFromSelection(*m_document, m_history, id, true))
             rebuild();
@@ -1679,12 +1691,15 @@ void LayersPanel::showContextMenu(const QPoint& pos)
         bool accepted = false;
         const QString name = QInputDialog::getText(this, m_i18n->t("common", "action.rename"),
                                                     m_i18n->t("common", "panel.layerName"),
-                                                    QLineEdit::Normal, layer->name, &accepted);
+                                                    QLineEdit::Normal, oldName, &accepted);
+        // QInputDialog é outro loop de eventos aninhado: re-fetch de novo.
+        if (!m_document || !m_document->findLayer(id))
+            return;
         if (accepted && !name.trimmed().isEmpty()) {
             if (m_history)
                 m_history->execute(std::make_unique<RenameLayerCommand>(
                     *m_document, id, QStringLiteral("layer.rename"),
-                    &Document::setLayerName, layer->name, name.trimmed()));
+                    &Document::setLayerName, oldName, name.trimmed()));
             else
                 m_document->setLayerName(id, name.trimmed());
             rebuild();
@@ -1694,7 +1709,7 @@ void LayersPanel::showContextMenu(const QPoint& pos)
         if (m_history)
             m_history->execute(std::make_unique<LayerColorTagCommand>(
                 *m_document, id, QStringLiteral("layer.colorTag"),
-                &Document::setLayerColorTag, layer->colorTag, next));
+                &Document::setLayerColorTag, oldColorTag, next));
         else
             m_document->setLayerColorTag(id, next);
         rebuild();

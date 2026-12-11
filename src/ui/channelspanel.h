@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPointer>
 #include <QWidget>
 #include <QUuid>
 
@@ -42,7 +43,9 @@ private:
     void onItemChanged(QListWidgetItem* item);
 
     I18nService* m_i18n = nullptr;
-    Document* m_document = nullptr;
+    // QPointer: se o Document for destruído (closeDocument/troca de tab) o
+    // ponteiro anula em vez de ficar dangling.
+    QPointer<Document> m_document;
     QListWidget* m_list = nullptr;
     int m_channelVisibility = 15; // mirror of CanvasView::m_channelVisibility
 };

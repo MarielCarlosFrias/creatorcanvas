@@ -144,11 +144,19 @@ bool show(QWidget* parent,
     QMenu menu(parent);
     MenuActions a = populateMenu(&menu, document, layer, i18n);
 
+    // Snapshots antes do exec() (loop de eventos aninhado: undo/async podem
+    // apagar a camada enquanto o menu está aberto → ponteiro dangling).
+    const LayerId id = layerId;
+    const AffineTransform oldTransform = layer->transform;
+    const bool wasLocked = layer->locked || layer->locks.all;
+
     QAction* chosen = menu.exec(globalPos);
     if (!chosen)
         return false;
 
-    const LayerId id = layer->id();
+    // Re-fetch depois do exec: se a camada foi apagada no meio, as ações que
+    // precisam dela viram no-op.
+    Layer* cur = document.findLayer(id);
 
     if (chosen == a.invertSelectionAction) {
         cc::executeSetPixelSelection(
@@ -161,6 +169,8 @@ bool show(QWidget* parent,
             document, history, QImage(), QStringLiteral("selection.clear"));
         if (canvas) canvas->update();
     } else if (chosen == a.copySelectionAction || chosen == a.cutSelectionAction) {
+        if (!cur)
+            return false;
         LayerId createdId;
         if (SelectionOperations::extractToLayer(
                 document, history, id, chosen == a.cutSelectionAction, &createdId)) {
@@ -170,16 +180,18 @@ bool show(QWidget* parent,
             if (canvas) canvas->update();
         }
     } else if (chosen == a.maskInsideAction || chosen == a.maskOutsideAction) {
+        if (!cur)
+            return false;
         if (SelectionOperations::createMaskFromSelection(
                 document, history, id, chosen == a.maskInsideAction)) {
             if (canvas) canvas->update();
         }
     } else if (chosen == a.removeBgAiDialogAction) {
-        if (canvas) canvas->openAiBackgroundRemoval(id);
+        if (canvas && cur) canvas->openAiBackgroundRemoval(id);
     } else if (chosen == a.removeBgAiQuickAction) {
-        if (canvas) canvas->removeBackgroundAiQuick(id);
+        if (canvas && cur) canvas->removeBackgroundAiQuick(id);
     } else if (chosen == a.selectSubjectAiAction) {
-        if (canvas) canvas->selectSubjectWithAi(id);
+        if (canvas && cur) canvas->selectSubjectWithAi(id);
     } else if (chosen == a.duplicateAction) {
         if (canvas) emit canvas->duplicateRequested(id);
     } else if (chosen == a.deleteAction) {
@@ -200,8 +212,8 @@ bool show(QWidget* parent,
         }
     } else if (chosen == a.flipHAction) {
         const auto locks = document.effectiveLocks(id);
-        if (!locks.all && !locks.position) {
-            const AffineTransform oldT = layer->transform;
+        if (cur && !locks.all && !locks.position) {
+            const AffineTransform oldT = oldTransform;
             AffineTransform newT = oldT;
             newT.scaleX = -newT.scaleX;
             document.setLayerTransform(id, newT);
@@ -209,8 +221,8 @@ bool show(QWidget* parent,
         }
     } else if (chosen == a.flipVAction) {
         const auto locks = document.effectiveLocks(id);
-        if (!locks.all && !locks.position) {
-            const AffineTransform oldT = layer->transform;
+        if (cur && !locks.all && !locks.position) {
+            const AffineTransform oldT = oldTransform;
             AffineTransform newT = oldT;
             newT.scaleY = -newT.scaleY;
             document.setLayerTransform(id, newT);
@@ -218,15 +230,15 @@ bool show(QWidget* parent,
         }
     } else if (chosen == a.centerAction) {
         const auto locks = document.effectiveLocks(id);
-        if (!locks.all && !locks.position) {
-            const AffineTransform oldT = layer->transform;
+        if (cur && !locks.all && !locks.position) {
+            const AffineTransform oldT = oldTransform;
             AffineTransform newT = oldT;
             newT.position = QPointF(document.width() / 2.0, document.height() / 2.0);
             document.setLayerTransform(id, newT);
             if (canvas) emit canvas->transformCommitted(id, oldT, newT);
         }
     } else if (chosen == a.lockAction) {
-        const bool current = layer->locked || layer->locks.all;
+        const bool current = wasLocked;
         const bool newLock = !current;
         if (history) {
             history->execute(std::make_unique<LayerLockCommand>(

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPointer>
 #include <QImage>
 #include <QPointF>
 #include <QTransform>
@@ -44,7 +45,9 @@ private:
     QPointF mapToDoc(const QPointF& widgetPos) const;
     QRectF thumbRect() const;
 
-    const Document* m_doc = nullptr;
+    // QPointer: anula sozinho se o Document for destruído (timer de 250 ms
+    // pintaria num ponteiro dangling caso contrário).
+    QPointer<const Document> m_doc;
     QImage m_thumb;
     quint64 m_thumbRevision = 0;
     QSize m_thumbDocSize;

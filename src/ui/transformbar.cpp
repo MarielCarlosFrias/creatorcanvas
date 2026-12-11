@@ -196,7 +196,9 @@ void TransformBar::emitEdit()
     AffineTransform t = m_current;
     t.position = QPointF(m_xSpin->value(), m_ySpin->value());
     t.rotationDeg = m_rotSpin->value();
-    t = numericResize(m_current, m_naturalWidth, m_naturalHeight,
+    // numericResize parte de `t` (com a posição/rotação novas), não de
+    // m_current — antes o resultado sobrescrevia t e X/Y/∠ eram descartados.
+    t = numericResize(t, m_naturalWidth, m_naturalHeight,
                       m_wSpin->value(), m_hSpin->value());
     m_current = t;
     emit transformEdited(m_id, oldTransform, t);

@@ -119,7 +119,7 @@ bool ExportCoordinator::startWrite(
 
     QPointer<ExportCoordinator> self(this);
     QThread* thread = QThread::create(
-        [payload, onFinished]() {
+        [payload, onFinished, self]() {
             QString error;
             bool success = false;
             try {
@@ -134,8 +134,12 @@ bool ExportCoordinator::startWrite(
                 error = QStringLiteral("Unknown error while writing export.");
             }
             if (QCoreApplication* app = QCoreApplication::instance()) {
-                QMetaObject::invokeMethod(app, [onFinished, path = payload.path,
+                QMetaObject::invokeMethod(app, [self, onFinished, path = payload.path,
                                                success, error]() {
+                    // Se o coordinator foi destruído durante a escrita, o
+                    // callback (que pode capturar o dono) não deve correr.
+                    if (!self)
+                        return;
                     if (onFinished) {
                         try {
                             onFinished(success, path, error);
@@ -151,10 +155,9 @@ bool ExportCoordinator::startWrite(
 
     m_thread = thread;
     connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    connect(thread, &QThread::finished, this, [this, thread, self]() {
+    connect(thread, &QThread::finished, this, [this, thread]() {
         if (m_thread == thread)
             m_thread = nullptr;
-        Q_UNUSED(self)
     });
     thread->start();
     return true;

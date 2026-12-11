@@ -2491,8 +2491,14 @@ void CanvasView::removeBackgroundAiQuick(const LayerId& id)
 
     m_quickAiThread = thread;
     connect(thread, &QThread::finished, thread, &QObject::deleteLater);
-    connect(thread, &QThread::finished, this, [self]() {
+    connect(thread, &QThread::finished, this, [self, thread]() {
         if (!self)
+            return;
+        // Só limpa se for ESTE thread: um finished atrasado (queued) de um
+        // thread antigo não pode anular o ponteiro do thread novo — senão
+        // começavamos threads concorrentes na mesma sessão ONNX (Run não é
+        // thread-safe).
+        if (self->m_quickAiThread != thread)
             return;
         self->m_quickAiThread = nullptr;
         if (!self->m_pendingQuickAiLayerId.isNull()) {
