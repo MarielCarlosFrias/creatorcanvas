@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QPushButton>
 #include <QTemporaryDir>
 #include <QSettings>
 
@@ -19,6 +20,7 @@ private slots:
     void navigatorRebuildsWhenDocumentChanges();
     void swatchesFollowToolOptionsColor();
     void toolOptionsEmitsColorChange();
+    void contextPanelSuggestsActionsForState();
 };
 
 static Document* makeRedDocument()
@@ -103,6 +105,54 @@ void TestPanels::toolOptionsEmitsColorChange()
     options.setPaintColor(color);
     QCOMPARE(spy.count(), 1);
     QCOMPARE(spy.takeFirst().at(0).value<QColor>(), color);
+}
+
+void TestPanels::contextPanelSuggestsActionsForState()
+{
+    // Smart context: suggestions follow document/layer/selection state, and
+    // clicking one emits contextActionRequested for MainWindow to handle.
+    ToolOptionsBar options;
+    QSignalSpy spy(&options, &ToolOptionsBar::contextActionRequested);
+    QVERIFY(spy.isValid());
+
+    auto buttonsByObjectName = [&options](const QString& name) {
+        return options.findChildren<QPushButton*>(name);
+    };
+
+    // Empty document -> start-here actions.
+    ToolOptionsBar::ContextState empty;
+    empty.hasDocument = true;
+    empty.hasLayers = false;
+    options.refreshContextActions(empty);
+    QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_importImage")).size(), 1);
+    QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_selectSubject")).size(), 0);
+
+    // Image layer + pixel selection -> subject/selection actions.
+    ToolOptionsBar::ContextState imageSel;
+    imageSel.hasDocument = true;
+    imageSel.hasLayers = true;
+    imageSel.layerKind = 1;
+    imageSel.hasPixelSelection = true;
+    options.refreshContextActions(imageSel);
+    QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_selectSubject")).size(), 1);
+    QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_copySelection")).size(), 1);
+    QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_maskFromSelection")).size(), 1);
+
+    // Clicking a suggestion emits its id.
+    auto* btn = buttonsByObjectName(QStringLiteral("ContextAction_copySelection")).first();
+    btn->click();
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(spy.takeFirst().at(0).toString(), QStringLiteral("copySelection"));
+
+    // Text layer (no pixel selection) -> edit text, no selection actions.
+    ToolOptionsBar::ContextState text;
+    text.hasDocument = true;
+    text.hasLayers = true;
+    text.layerKind = 2;
+    options.refreshContextActions(text);
+    QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_editText")).size(), 1);
+    QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_copySelection")).size(), 0);
+    QCOMPARE(buttonsByObjectName(QStringLiteral("ContextAction_selectSubject")).size(), 0);
 }
 
 QTEST_MAIN(TestPanels)

@@ -4,6 +4,7 @@
 #include "tools/CanvasTool.h"
 
 class QLabel;
+class QHBoxLayout;
 class QSlider;
 class QComboBox;
 class QCheckBox;
@@ -34,11 +35,31 @@ public:
     /// Enables the Select-page AI background button (image layer selected).
     void setSelectAiEnabled(bool enabled);
 
+    /// Smart-context state for the Select page suggestions (see
+    /// refreshContextActions). layerKind: 0 none, 1 image, 2 text, 3 shape,
+    /// 4 other.
+    struct ContextState
+    {
+        bool hasDocument = false;
+        bool hasLayers = false;
+        int layerKind = 0;
+        bool hasPixelSelection = false;
+    };
+    /// Rebuilds the contextual suggestion buttons for the current state and
+    /// emits contextActionRequested when one is clicked.
+    void refreshContextActions(const ContextState& state);
+
     void applyCompact(bool compact);
     void retranslateUi();
 
     void setPaintColor(const QColor& color);
     QColor currentPaintColor() const { return m_currentPaintColor; }
+
+signals:
+    /// Smart-context suggestion clicked (id: importImage, addText,
+    /// selectSubject, adjustments, editText, copySelection,
+    /// maskFromSelection, invertSelection, deselect).
+    void contextActionRequested(const QString& actionId);
 
 signals:
     void paintColorChanged(const QColor& color);
@@ -55,6 +76,8 @@ private:
 
     QLabel* m_selectHintLabel = nullptr;
     QPushButton* m_selectAiBgBtn = nullptr;
+    QHBoxLayout* m_selectContextLayout = nullptr;
+    ContextState m_contextState;
 
     QLabel* m_cropAspectLabel = nullptr;
     QComboBox* m_cropAspectCombo = nullptr;

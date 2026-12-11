@@ -80,6 +80,9 @@ void QuickReferenceDialog::retranslateUi()
         row("row.toolText"),
         row("row.toolCrop"),
         row("row.toolWand"),
+        row("row.toolLasso"),
+        row("row.toolGroups"),
+        row("row.toolContext"),
     });
     addGroup(m_groups, m_i18n->t("editor", "quickRef.manage"), {
         row("row.duplicate"),

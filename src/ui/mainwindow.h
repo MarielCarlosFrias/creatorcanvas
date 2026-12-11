@@ -278,6 +278,7 @@ private:
     void retranslateUi();
     void restoreWindowLayout();
     void updateSelectionMenuEnabled();
+    void refreshContextualActions();
     void reselectSelection();
     void openTransformSelectionDialog();
     void rotateActiveSelection(double degrees);

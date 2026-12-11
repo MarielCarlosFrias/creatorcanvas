@@ -537,17 +537,10 @@ void MainWindow::updateResponsiveLayout()
         m_quickToolBar->setIconSize(QSize(plan.quickIconSize, plan.quickIconSize));
 
     applyToolOptionsCompact(plan.compactToolOptions);
-    // Página 0 (Select) escondida por omissão poupava uma linha, mas tornava
-    // inacessível o botão de remoção de fundo por IA. Com uma imagem
-    // selecionada a página passa a ser mostrada (aí o botão faz sentido).
-    bool selectPageRelevant = false;
-    if (m_toolOptionsBarWidget && m_toolOptionsBarWidget->currentToolIndex() == 0
-        && m_document && !m_selectedId.isNull()) {
-        const Layer* sel = m_document->findLayer(m_selectedId);
-        selectPageRelevant = sel && sel->type() == LayerType::Image;
-    }
-    const bool hasToolOptions = m_toolOptionsBarWidget
-        && (m_toolOptionsBarWidget->currentToolIndex() != 0 || selectPageRelevant);
+    // A barra de opções fica sempre visível no editor: a página 0 (Select)
+    // mostra as sugestões da ferramenta de contexto inteligente, que são o
+    // ponto de partida mais útil para quem abre o programa.
+    const bool hasToolOptions = m_toolOptionsBarWidget != nullptr;
     if (m_toolOptionsBarWidget)
         m_toolOptionsBarWidget->setVisible(hasToolOptions);
     if (m_toolOptionsBar) {
@@ -1213,8 +1206,10 @@ void MainWindow::buildCentralWidget()
                         m_imageDock->raise();
                 }
                 const bool imageSelected = selected && selected->type() == LayerType::Image;
-                if (m_toolOptionsBarWidget)
+                if (m_toolOptionsBarWidget) {
                     m_toolOptionsBarWidget->setSelectAiEnabled(imageSelected);
+                    refreshContextualActions();
+                }
                 if (m_removeBgAiAction) m_removeBgAiAction->setEnabled(imageSelected);
                 if (m_removeBgAiQuickAction) m_removeBgAiQuickAction->setEnabled(imageSelected);
                 if (m_editInMiniPaintAction)
@@ -3216,6 +3211,36 @@ void MainWindow::buildToolBars()
     m_toolOptionsBarWidget = new ToolOptionsBar(this);
     m_toolOptionsBarWidget->setCanvas(m_canvas);
     m_toolOptionsBarWidget->setI18n(m_i18n);
+    // Ferramenta de contexto inteligente: sugestões da página Select →
+    // ações que já existem (sem duplicar lógica nova).
+    connect(m_toolOptionsBarWidget, &ToolOptionsBar::contextActionRequested,
+            this, [this](const QString& id) {
+        if (id == QLatin1String("importImage")) {
+            if (m_actions && m_actions->importAction) m_actions->importAction->trigger();
+        } else if (id == QLatin1String("addText")) {
+            if (m_actions && m_actions->addTextAction) m_actions->addTextAction->trigger();
+        } else if (id == QLatin1String("invertSelection")) {
+            if (m_invertSelectionAction) m_invertSelectionAction->trigger();
+        } else if (id == QLatin1String("deselect")) {
+            if (m_deselectAction) m_deselectAction->trigger();
+        } else if (id == QLatin1String("selectSubject")) {
+            if (m_canvas && m_document && !m_selectedId.isNull())
+                m_canvas->selectSubjectWithAi(m_selectedId);
+        } else if (id == QLatin1String("adjustments")) {
+            if (m_imageDock) m_imageDock->raise();
+        } else if (id == QLatin1String("editText")) {
+            if (m_canvas && !m_selectedId.isNull()) m_canvas->beginTextEdit(m_selectedId);
+        } else if (id == QLatin1String("copySelection")) {
+            if (m_document && !m_selectedId.isNull())
+                SelectionOperations::extractToLayer(*m_document, m_history.get(),
+                                                    m_selectedId, /*cut=*/false);
+        } else if (id == QLatin1String("maskFromSelection")) {
+            if (m_document && !m_selectedId.isNull())
+                SelectionOperations::createMaskFromSelection(*m_document, m_history.get(),
+                                                             m_selectedId, /*keepInside=*/true);
+        }
+        if (m_canvas) m_canvas->update();
+    });
     m_toolOptionsBar->addWidget(m_toolOptionsBarWidget);
     // Transformação numérica (X/Y/W/H/rotação) da camada selecionada.
     m_transformBarAction = m_toolOptionsBar->addWidget(m_transformBar);
@@ -3303,8 +3328,32 @@ void MainWindow::applyToolOptionsCompact(bool compact)
         m_toolOptionsBarWidget->applyCompact(compact);
 }
 
+void MainWindow::refreshContextualActions()
+{
+    if (!m_toolOptionsBarWidget)
+        return;
+    ToolOptionsBar::ContextState state;
+    state.hasDocument = m_document != nullptr;
+    state.hasLayers = state.hasDocument && m_document->rootGroup()
+        && !m_document->rootGroup()->children.empty();
+    if (state.hasDocument && !m_selectedId.isNull()) {
+        if (const Layer* sel = m_document->findLayer(m_selectedId)) {
+            switch (sel->type()) {
+            case LayerType::Image: state.layerKind = 1; break;
+            case LayerType::Text: state.layerKind = 2; break;
+            case LayerType::Shape: state.layerKind = 3; break;
+            default: state.layerKind = 4; break;
+            }
+        }
+    }
+    state.hasPixelSelection = state.hasDocument
+        && !m_document->pixelSelection().isNull();
+    m_toolOptionsBarWidget->refreshContextActions(state);
+}
+
 void MainWindow::updateSelectionMenuEnabled()
 {
+    refreshContextualActions();
     // Menu Selecionar: Modify/Color Range só fazem sentido com uma seleção
     // ativa (antes ficavam habilitados e eram no-op silencioso — confuso).
     const bool hasSelection = m_document && !m_document->pixelSelection().isNull();
@@ -3479,6 +3528,7 @@ void MainWindow::enterEditor()
     if (m_imageDock) m_imageDock->show();
     if (m_historyDock) m_historyDock->show();
     if (m_toggleHistoryAction) m_toggleHistoryAction->setChecked(true);
+    refreshContextualActions();
     updateResponsiveLayout();
     updateWindowTitle();
 }

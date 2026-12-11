@@ -82,6 +82,60 @@ void ToolOptionsBar::setSelectAiEnabled(bool enabled)
         m_selectAiBgBtn->setEnabled(enabled);
 }
 
+void ToolOptionsBar::refreshContextActions(const ContextState& state)
+{
+    m_contextState = state;
+    // O botão de IA só faz sentido com uma camada de imagem selecionada.
+    setSelectAiEnabled(state.layerKind == 1);
+    if (!m_selectContextLayout)
+        return;
+
+    while (QLayoutItem* item = m_selectContextLayout->takeAt(0)) {
+        if (item->widget())
+            delete item->widget();
+        delete item;
+    }
+
+    auto text = [this](const QString& key, const QString& fallback) {
+        return m_i18n ? m_i18n->t("editor", key) : fallback;
+    };
+    auto addBtn = [this, &text](const QString& id, const QString& fallback) {
+        auto* btn = new QPushButton(text(QStringLiteral("tools.context.") + id, fallback), this);
+        btn->setObjectName(QStringLiteral("ContextAction_") + id);
+        connect(btn, &QPushButton::clicked, this, [this, id]() {
+            emit contextActionRequested(id);
+        });
+        m_selectContextLayout->addWidget(btn);
+    };
+
+    QString title;
+    if (!state.hasDocument || !state.hasLayers)
+        title = text(QStringLiteral("tools.context.empty"), QStringLiteral("Empty document - start here:"));
+    else if (state.hasPixelSelection)
+        title = text(QStringLiteral("tools.context.selectionTitle"), QStringLiteral("Selection active:"));
+    else if (state.layerKind == 0)
+        title = text(QStringLiteral("tools.context.noLayer"), QStringLiteral("No layer selected:"));
+    else
+        title = text(QStringLiteral("tools.context.title"), QStringLiteral("Suggested for this layer:"));
+    if (m_selectHintLabel)
+        m_selectHintLabel->setText(title);
+
+    if (state.hasPixelSelection) {
+        addBtn(QStringLiteral("copySelection"), QStringLiteral("Copy selection to new layer"));
+        addBtn(QStringLiteral("maskFromSelection"), QStringLiteral("Mask from selection"));
+        addBtn(QStringLiteral("invertSelection"), QStringLiteral("Invert selection"));
+        addBtn(QStringLiteral("deselect"), QStringLiteral("Deselect"));
+    }
+    if (state.layerKind == 1) {
+        addBtn(QStringLiteral("selectSubject"), QStringLiteral("Select subject (AI)"));
+        addBtn(QStringLiteral("adjustments"), QStringLiteral("Adjustments"));
+    } else if (state.layerKind == 2) {
+        addBtn(QStringLiteral("editText"), QStringLiteral("Edit text"));
+    }
+    addBtn(QStringLiteral("importImage"), QStringLiteral("Import image"));
+    addBtn(QStringLiteral("addText"), QStringLiteral("Add text"));
+}
+
 void ToolOptionsBar::setI18n(I18nService* i18n)
 {
     m_i18n = i18n;
@@ -182,6 +236,12 @@ void ToolOptionsBar::buildUi()
             m_canvas->openAiBackgroundRemoval(sel.first());
         }
     });
+
+    // Ações sugeridas pelo contexto inteligente (refreshContextActions).
+    m_selectContextLayout = new QHBoxLayout();
+    m_selectContextLayout->setContentsMargins(0, 0, 0, 0);
+    m_selectContextLayout->setSpacing(6);
+    selectLayout->addLayout(m_selectContextLayout);
     selectLayout->addWidget(m_selectAiBgBtn);
 
     selectLayout->addStretch();
@@ -865,8 +925,9 @@ void ToolOptionsBar::retranslateUi()
     if (!m_i18n)
         return;
 
-    if (m_selectHintLabel)
-        m_selectHintLabel->setText(m_i18n->t("editor", "tools.selectHint"));
+    // Rótulo da página Select = título do contexto inteligente (o texto com
+    // todos os atalhos vive agora na Referência Rápida).
+    refreshContextActions(m_contextState);
     if (m_selectAiBgBtn)
         m_selectAiBgBtn->setText(m_i18n ? m_i18n->t("editor", "aiBackground.quickBtn") : QStringLiteral("✂️ Remover Fundo com IA"));
 
