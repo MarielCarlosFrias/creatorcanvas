@@ -2430,21 +2430,42 @@ void CanvasView::removeBackgroundAiQuick(const LayerId& id)
     QPointer<CanvasView> self(this);
 
     auto* thread = QThread::create([self, cancelFlag, layerId, oldAssetId, oldW, oldH, oldT, srcImg]() {
-        BackgroundRemover remover;
-        const QImage result = remover.isLoaded()
-                                  ? remover.removeBackground(srcImg, cancelFlag.get())
-                                  : QImage();
+        // Modelo leve primeiro (u2netp/u2net rodam com entrada 320px — muito mais
+        // rápidos na CPU que o ISNet de 1024px); cai no padrão se não houver.
+        // A sessão vem do cache (sharedInstance): antes cada clique recarregava
+        // o ONNX do zero, deixando o "quick AI" com vários segundos de delay.
+        QString modelPath = BackgroundRemover::findModelPath(QStringLiteral("u2netp.onnx"));
+        if (modelPath.isEmpty())
+            modelPath = BackgroundRemover::findModelPath(QStringLiteral("u2net.onnx"));
+        if (modelPath.isEmpty())
+            modelPath = BackgroundRemover::findModelPath();
+
+        const auto remover = BackgroundRemover::sharedInstance(modelPath);
+        const bool loaded = remover && remover->isLoaded();
+        QImage rawAlpha;
+        QString inferenceError;
+        const QImage result = loaded
+            ? remover->removeBackground(srcImg, cancelFlag.get(), {}, &rawAlpha, &inferenceError)
+            : QImage();
+        // removeBackground devolve a ENTRADA em caso de erro — só é sucesso de
+        // verdade se a máscara bruta da IA veio junto, sem erro e no tamanho certo.
+        const bool ok = !cancelFlag->load() && loaded && !result.isNull()
+            && !rawAlpha.isNull() && inferenceError.isEmpty()
+            && result.size() == srcImg.size();
 
         if (cancelFlag->load())
             return;
 
-        QMetaObject::invokeMethod(qApp, [self, cancelFlag, layerId, oldAssetId, oldW, oldH, oldT, result]() {
+        QMetaObject::invokeMethod(qApp, [self, cancelFlag, layerId, oldAssetId, oldW, oldH, oldT, result, ok, loaded]() {
             if (!self || cancelFlag->load())
                 return;
 
-            if (!self->m_document || result.isNull()) {
-                const QString failMsg = self->m_i18n ? self->m_i18n->t("editor", "canvas.status.aiQuickFailed")
-                                                     : QStringLiteral("Failed to remove background with AI.");
+            if (!ok || !self->m_document || result.isNull()) {
+                const QString failMsg = !loaded
+                    ? (self->m_i18n ? self->m_i18n->t("editor", "canvas.status.aiQuickNoModel")
+                                    : QStringLiteral("No AI model found. Install an ONNX model (e.g. u2netp.onnx) in ~/.local/share/bg-remover/models or next to the app."))
+                    : (self->m_i18n ? self->m_i18n->t("editor", "canvas.status.aiQuickFailed")
+                                    : QStringLiteral("Failed to remove background with AI."));
                 emit self->statusMessageRequested(failMsg);
                 return;
             }

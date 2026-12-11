@@ -27,6 +27,8 @@ private slots:
     void testCanvasViewConsecutiveCalls();
     void testResultAppliedOnlyToTargetLayer();
     void testDialogResetActionReachesMaskCanvas();
+    void testSharedInstanceCachesSessionPerModelPath();
+    void testApplyMatteSubjectHoleSpecksAndCancel();
 };
 
 void TestAiQuick::testRemoverCancellationPreSet()
@@ -219,6 +221,55 @@ void TestAiQuick::testDialogResetActionReachesMaskCanvas()
     QVERIFY(resetAction);
     resetAction->trigger();
     QTRY_COMPARE_WITH_TIMEOUT(doneSpy.count(), 1, 1000);
+}
+
+void TestAiQuick::testSharedInstanceCachesSessionPerModelPath()
+{
+    // Mesma chave -> mesma instância (a sessão ONNX é carregada uma vez só).
+    const auto a = BackgroundRemover::sharedInstance();
+    const auto b = BackgroundRemover::sharedInstance();
+    QVERIFY(a);
+    QCOMPARE(a.get(), b.get());
+
+    const QString p = BackgroundRemover::findModelPath(QStringLiteral("u2netp.onnx"));
+    if (!p.isEmpty()) {
+        const auto c = BackgroundRemover::sharedInstance(p);
+        const auto d = BackgroundRemover::sharedInstance(p);
+        QVERIFY(c);
+        QCOMPARE(c.get(), d.get());
+        // Caminho diferente do default -> instância diferente.
+        if (BackgroundRemover::findModelPath() != p)
+            QVERIFY(c.get() != a.get());
+    }
+}
+
+void TestAiQuick::testApplyMatteSubjectHoleSpecksAndCancel()
+{
+    QImage input(16, 16, QImage::Format_ARGB32);
+    input.fill(Qt::red);
+
+    // Metade esquerda = sujeito, direita = fundo; furo 2x2 dentro do sujeito;
+    // 1 píxel isolado no canto inferior direito (mancha).
+    QImage raw(16, 16, QImage::Format_Grayscale8);
+    for (int y = 0; y < 16; ++y) {
+        uchar* row = raw.scanLine(y);
+        for (int x = 0; x < 16; ++x)
+            row[x] = x < 8 ? 255 : 0;
+    }
+    raw.scanLine(4)[4] = 0; raw.scanLine(4)[5] = 0;
+    raw.scanLine(5)[4] = 0; raw.scanLine(5)[5] = 0;
+    raw.scanLine(14)[14] = 255;
+
+    const QImage out = BackgroundRemover::applyMatte(input, raw);
+    QCOMPARE(out.size(), QSize(16, 16));
+    QCOMPARE(out.pixelColor(2, 8).alpha(), 255);    // sujeito opaco
+    QCOMPARE(out.pixelColor(12, 8).alpha(), 0);     // fundo transparente
+    QCOMPARE(out.pixelColor(4, 4).alpha(), 255);    // furo interno preenchido
+    QCOMPARE(out.pixelColor(14, 14).alpha(), 0);    // mancha isolada removida
+
+    // Cancelamento presetado aborta e devolve imagem nula.
+    std::atomic<bool> cancelFlag(true);
+    QVERIFY(BackgroundRemover::applyMatte(input, raw, {}, &cancelFlag).isNull());
 }
 
 QTEST_MAIN(TestAiQuick)

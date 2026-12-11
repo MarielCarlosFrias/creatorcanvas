@@ -555,14 +555,18 @@ void AiBackgroundDialog::runAiInference()
 
     const std::shared_ptr<std::atomic<bool>> cancelFlag = m_cancelFlag;
     m_workerThread = QThread::create([self, input, modelPath, cutLevel, removeSpecks, cancelFlag]() {
-        BackgroundRemover remover(modelPath);
+        // Sessão cacheada por caminho de modelo: reexecutar a inferência não
+        // deve pagar o custo de recarregar o ONNX (~178 MB no ISNet) toda vez.
+        const auto remover = BackgroundRemover::sharedInstance(modelPath);
         const std::atomic<bool>* cancelPtr = cancelFlag.get();
         MatteOptions options;
         options.cutLevel = cutLevel;
         options.removeSpecks = removeSpecks;
         QImage rawAlpha;
         QString inferenceError;
-        QImage result = remover.removeBackground(input, cancelPtr, options, &rawAlpha, &inferenceError);
+        QImage result = remover
+            ? remover->removeBackground(input, cancelPtr, options, &rawAlpha, &inferenceError)
+            : QImage();
 
         QMetaObject::invokeMethod(qApp, [self, result, rawAlpha, inferenceError, cancelFlag]() {
             if (!self)

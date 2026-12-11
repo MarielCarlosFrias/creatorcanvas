@@ -361,6 +361,7 @@
     "status.aiQuickProcessing": "⏳ Removendo fundo com IA em segundo plano...",
     "status.aiQuickSuccess": "✓ Fundo removido com sucesso pela IA!",
     "status.aiQuickFailed": "Falha ao processar remoção de fundo com IA.",
+    "status.aiQuickNoModel": "Nenhum modelo de IA encontrado. Instale um modelo ONNX (ex.: u2netp.onnx) em ~/.local/share/bg-remover/models ou ao lado do aplicativo.",
     "status.wandHelp": "Varinha Mágica: clique numa cor da imagem para criar uma seleção. A imagem não é alterada.",
     "status.wandSuccess": "✓ Seleção criada (Tolerância: %1). Aplique-a no menu da camada.",
     "status.cloneOriginSet": "Origem do carimbo definida em (%1, %2). Agora arraste para pintar.",

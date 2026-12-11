@@ -6,7 +6,9 @@
 #include <QFileInfo>
 #include <QImage>
 #include <QPainter>
+#include <QHash>
 #include <QLoggingCategory>
+#include <QMutex>
 #include <QStandardPaths>
 #include <algorithm>
 #include <atomic>
@@ -26,19 +28,29 @@ static constexpr float STD[3]  = {0.229f, 0.224f, 0.225f};
 namespace {
 
 // Blur caixa 3x3 em imagem Grayscale8 (suaviza a borda do recorte).
+// Ping-pong entre dois buffers: antes hacía img.copy() por passe, o que em
+// fotos grandes (24 MP) copiava ~100 MB a cada pass.
 void boxBlurGray(QImage& img, int passes)
 {
+    if (passes <= 0)
+        return;
+    const int w = img.width(), h = img.height();
+    QImage src = img;
+    QImage dst(img.size(), img.format());
     for (int p = 0; p < passes; ++p) {
-        const QImage src = img.copy();
-        const int w = img.width(), h = img.height();
         for (int y = 0; y < h; ++y) {
-            quint8* out = img.scanLine(y);
+            quint8* out = dst.scanLine(y);
+            const quint8* rows[3] = {
+                (y > 0) ? src.constScanLine(y - 1) : src.constScanLine(y),
+                src.constScanLine(y),
+                (y + 1 < h) ? src.constScanLine(y + 1) : src.constScanLine(y),
+            };
             for (int x = 0; x < w; ++x) {
                 int sum = 0, count = 0;
-                for (int dy = -1; dy <= 1; ++dy) {
-                    const int sy = y + dy;
+                for (int r = 0; r < 3; ++r) {
+                    const int sy = y + r - 1;
                     if (sy < 0 || sy >= h) continue;
-                    const quint8* in = src.constScanLine(sy);
+                    const quint8* in = rows[r];
                     for (int dx = -1; dx <= 1; ++dx) {
                         const int sx = x + dx;
                         if (sx < 0 || sx >= w) continue;
@@ -49,35 +61,37 @@ void boxBlurGray(QImage& img, int passes)
                 out[x] = static_cast<quint8>(sum / count);
             }
         }
+        std::swap(src, dst);
     }
+    img = src;
 }
 
-// Marca o fundo conectado as bordas (flood fill iterativo). Pixels do sujeito
-// sao os que NAO sao alcancados a partir da moldura da imagem.
-std::vector<quint8> backgroundFromBorders(const QImage& bin)
+// Flood fill de componente sobre buffer plano (>=128 = sujeito), 4-conexo.
+// Preenche `component` com os índices visitados a partir de (startX, startY).
+void collectComponent(std::vector<quint8>& bin, std::vector<quint8>& visited,
+                      std::vector<qint32>& stack, std::vector<qint32>& component,
+                      int w, int h, int startX, int startY)
 {
-    const int w = bin.width(), h = bin.height();
-    std::vector<quint8> background(static_cast<size_t>(w) * h, 0);
-    std::vector<qint32> stack;
-    auto push = [&](int x, int y) {
-        const int i = y * w + x;
-        if (!background[i] && bin.constScanLine(y)[x] < 128) {
-            background[i] = 1;
-            stack.push_back(i);
-        }
-    };
-    for (int x = 0; x < w; ++x) { push(x, 0); push(x, h - 1); }
-    for (int y = 0; y < h; ++y) { push(0, y); push(w - 1, y); }
+    component.clear();
+    const size_t start = static_cast<size_t>(startY) * w + startX;
+    visited[start] = 1;
+    stack.push_back(static_cast<qint32>(start));
     while (!stack.empty()) {
-        const int i = stack.back();
+        const qint32 i = stack.back();
         stack.pop_back();
-        const int x = i % w, y = i / w;
-        if (x > 0) push(x - 1, y);
-        if (x < w - 1) push(x + 1, y);
-        if (y > 0) push(x, y - 1);
-        if (y < h - 1) push(x, y + 1);
+        component.push_back(i);
+        const int px = i % w, py = i / w;
+        const auto visit = [&](int nx, int ny) {
+            if (nx < 0 || nx >= w || ny < 0 || ny >= h) return;
+            const size_t ni = static_cast<size_t>(ny) * w + nx;
+            if (!visited[ni] && bin[ni] >= 128) {
+                visited[ni] = 1;
+                stack.push_back(static_cast<qint32>(ni));
+            }
+        };
+        visit(px - 1, py); visit(px + 1, py);
+        visit(px, py - 1); visit(px, py + 1);
     }
-    return background;
 }
 
 QImage composite(const QImage& img, const QImage& alpha)
@@ -342,6 +356,9 @@ QImage BackgroundRemover::removeBackground(const QImage& input,
             *errorMessage = QStringLiteral("Input image is empty.");
         return input;
     }
+    // Ort::Session::Run não é thread-safe: a mesma sessão cacheada
+    // (sharedInstance) pode ser usada de vários workers — serializa aqui.
+    QMutexLocker lock(&m_runMutex);
     try {
         QImage result = m_impl->process(input, cancelFlag, options, rawAlphaOut);
         if (cancelFlag && cancelFlag->load())
@@ -380,6 +397,8 @@ QImage BackgroundRemover::applyMatte(const QImage& input, const QImage& rawAlpha
 
     // 1) Rampa suave: sujeito 100% opaco, fundo 100% transparente.
     for (int y = 0; y < h; ++y) {
+        if (cancelFlag && (y & 15) == 0 && cancelFlag->load())
+            return QImage();
         quint8* row = alpha.scanLine(y);
         for (int x = 0; x < w; ++x) {
             const int v = row[x];
@@ -394,26 +413,45 @@ QImage BackgroundRemover::applyMatte(const QImage& input, const QImage& rawAlpha
     if (cancelFlag && cancelFlag->load())
         return QImage();
 
-    // 2) Decisao binaria para a limpeza topologica.
-    QImage bin(w, h, QImage::Format_Grayscale8);
+    // 2) Decisão binária em buffer plano — os flood-fills abaixo acessam
+    // vizinhança aleatória; chamar constScanLine por píxel era o gargalo.
+    const size_t n = static_cast<size_t>(w) * static_cast<size_t>(h);
+    std::vector<quint8> bin(n, 0);
     for (int y = 0; y < h; ++y) {
         const quint8* src = alpha.constScanLine(y);
-        quint8* dst = bin.scanLine(y);
+        quint8* dst = bin.data() + static_cast<size_t>(y) * w;
         for (int x = 0; x < w; ++x)
             dst[x] = src[x] >= 128 ? 255 : 0;
     }
 
-    // 3) Preencher buracos internos (fantasmas no corpo viram solido).
+    // 3) Preencher buracos internos (fantasmas no corpo viram solido):
+    // flood fill a partir das bordas marca o fundo; o resto apagado vira sujeito.
     if (options.fillHoles) {
-        const auto background = backgroundFromBorders(bin);
-        for (int y = 0; y < h; ++y) {
-            quint8* row = bin.scanLine(y);
-            for (int x = 0; x < w; ++x) {
-                const size_t i = static_cast<size_t>(y) * w + x;
-                if (!background[i] && row[x] == 0)
-                    row[x] = 255;
+        std::vector<quint8> background(n, 0);
+        std::vector<qint32> stack;
+        auto push = [&](int x, int y) {
+            const size_t i = static_cast<size_t>(y) * w + x;
+            if (!background[i] && bin[i] < 128) {
+                background[i] = 1;
+                stack.push_back(static_cast<qint32>(i));
             }
+        };
+        for (int x = 0; x < w; ++x) { push(x, 0); push(x, h - 1); }
+        for (int y = 0; y < h; ++y) { push(0, y); push(w - 1, y); }
+        while (!stack.empty()) {
+            const qint32 i = stack.back();
+            stack.pop_back();
+            const int x = i % w, y = i / w;
+            if (x > 0) push(x - 1, y);
+            if (x < w - 1) push(x + 1, y);
+            if (y > 0) push(x, y - 1);
+            if (y < h - 1) push(x, y + 1);
         }
+        if (cancelFlag && cancelFlag->load())
+            return QImage();
+        for (size_t i = 0; i < n; ++i)
+            if (!background[i] && bin[i] == 0)
+                bin[i] = 255;
     }
 
     if (cancelFlag && cancelFlag->load())
@@ -421,34 +459,18 @@ QImage BackgroundRemover::applyMatte(const QImage& input, const QImage& rawAlpha
 
     // 4) Remover manchas: componentes conectados pequenos somem.
     if (options.removeSpecks) {
-        std::vector<quint8> visited(static_cast<size_t>(w) * h, 0);
+        std::vector<quint8> visited(n, 0);
         std::vector<qint32> stack, component;
         qint64 largestArea = 0;
         for (int y = 0; y < h; ++y) {
+            if (cancelFlag && (y & 15) == 0 && cancelFlag->load())
+                return QImage();
+            const quint8* row = bin.data() + static_cast<size_t>(y) * w;
             for (int x = 0; x < w; ++x) {
-                const int start = y * w + x;
-                if (visited[start] || bin.constScanLine(y)[x] < 128)
+                if (visited[static_cast<size_t>(y) * w + x] || row[x] < 128)
                     continue;
-                qint64 area = 0;
-                visited[start] = 1;
-                stack.push_back(start);
-                while (!stack.empty()) {
-                    const int i = stack.back();
-                    stack.pop_back();
-                    ++area;
-                    const int px = i % w, py = i / w;
-                    const auto visit = [&](int nx, int ny) {
-                        if (nx < 0 || nx >= w || ny < 0 || ny >= h) return;
-                        const int ni = ny * w + nx;
-                        if (!visited[ni] && bin.constScanLine(ny)[nx] >= 128) {
-                            visited[ni] = 1;
-                            stack.push_back(ni);
-                        }
-                    };
-                    visit(px - 1, py); visit(px + 1, py);
-                    visit(px, py - 1); visit(px, py + 1);
-                }
-                largestArea = qMax(largestArea, area);
+                collectComponent(bin, visited, stack, component, w, h, x, y);
+                largestArea = qMax(largestArea, qint64(component.size()));
             }
         }
         const qint64 minArea = qMax<qint64>(24, largestArea / 200);
@@ -456,34 +478,14 @@ QImage BackgroundRemover::applyMatte(const QImage& input, const QImage& rawAlpha
         for (int y = 0; y < h; ++y) {
             if (cancelFlag && (y & 15) == 0 && cancelFlag->load())
                 return QImage();
+            const quint8* row = bin.data() + static_cast<size_t>(y) * w;
             for (int x = 0; x < w; ++x) {
-                const int start = y * w + x;
-                if (visited[start] || bin.constScanLine(y)[x] < 128)
+                if (visited[static_cast<size_t>(y) * w + x] || row[x] < 128)
                     continue;
-                component.clear();
-                visited[start] = 1;
-                stack.push_back(start);
-                while (!stack.empty()) {
-                    const int i = stack.back();
-                    stack.pop_back();
-                    component.push_back(i);
-                    const int px = i % w, py = i / w;
-                    const auto visit = [&](int nx, int ny) {
-                        if (nx < 0 || nx >= w || ny < 0 || ny >= h) return;
-                        const int ni = ny * w + nx;
-                        if (!visited[ni] && bin.constScanLine(ny)[nx] >= 128) {
-                            visited[ni] = 1;
-                            stack.push_back(ni);
-                        }
-                    };
-                    visit(px - 1, py); visit(px + 1, py);
-                    visit(px, py - 1); visit(px, py + 1);
-                }
+                collectComponent(bin, visited, stack, component, w, h, x, y);
                 if (static_cast<qint64>(component.size()) < minArea) {
-                    for (const int i : component) {
-                        const int px = i % w, py = i / w;
-                        bin.scanLine(py)[px] = 0;
-                    }
+                    for (const qint32 i : component)
+                        bin[static_cast<size_t>(i)] = 0;
                 }
             }
         }
@@ -495,7 +497,9 @@ QImage BackgroundRemover::applyMatte(const QImage& input, const QImage& rawAlpha
     // Seguranca: se o corte apagou tudo, devolve a rampa original.
     qint64 subjectPixels = 0;
     for (int y = 0; y < h; ++y) {
-        const quint8* row = bin.constScanLine(y);
+        if (cancelFlag && (y & 15) == 0 && cancelFlag->load())
+            return QImage();
+        const quint8* row = bin.data() + static_cast<size_t>(y) * w;
         for (int x = 0; x < w; ++x)
             subjectPixels += row[x] >= 128;
     }
@@ -506,8 +510,10 @@ QImage BackgroundRemover::applyMatte(const QImage& input, const QImage& rawAlpha
     // buracos preenchidos ficam opacos, manchas removidas ficam transparentes,
     // e as bordas suaves da rampa original sao preservadas.
     for (int y = 0; y < h; ++y) {
+        if (cancelFlag && (y & 15) == 0 && cancelFlag->load())
+            return QImage();
         quint8* aRow = alpha.scanLine(y);
-        const quint8* bRow = bin.constScanLine(y);
+        const quint8* bRow = bin.data() + static_cast<size_t>(y) * w;
         for (int x = 0; x < w; ++x) {
             if (bRow[x] == 255 && aRow[x] < 128)
                 aRow[x] = 255;
@@ -941,6 +947,22 @@ QString BackgroundRemover::findModelPath(const QString& preferredName)
     }
 
     return QString();
+}
+
+std::shared_ptr<BackgroundRemover> BackgroundRemover::sharedInstance(const QString& modelPath)
+{
+    static QMutex cacheMutex;
+    static QHash<QString, std::weak_ptr<BackgroundRemover>> cache;
+    QMutexLocker lock(&cacheMutex);
+    const QString key = modelPath.isEmpty() ? QStringLiteral("<default>") : modelPath;
+    const auto it = cache.constFind(key);
+    if (it != cache.constEnd()) {
+        if (auto shared = it->lock())
+            return shared;
+    }
+    auto instance = std::shared_ptr<BackgroundRemover>(new BackgroundRemover(modelPath));
+    cache.insert(key, instance);
+    return instance;
 }
 
 bool BackgroundRemover::isAvailable()

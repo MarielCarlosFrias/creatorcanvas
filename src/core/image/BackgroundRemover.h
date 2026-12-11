@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QImage>
+#include <QMutex>
 #include <QString>
 #include <atomic>
 #include <memory>
@@ -76,9 +77,16 @@ public:
     /// Verifica se ha modelos neurais disponiveis na instalacao.
     static bool isAvailable();
 
+    /// Instância compartilhada cacheada por caminho de modelo: carrega o ONNX
+    /// uma única vez e reutiliza a sessão entre chamadas — antes cada clique no
+    /// "quick AI" recarregava o modelo (~178 MB no ISNet) do zero. Thread-safe;
+    /// inferências na mesma instância são serializadas por mutex interno.
+    static std::shared_ptr<BackgroundRemover> sharedInstance(const QString& modelPath = QString());
+
 private:
     std::unique_ptr<BackgroundRemoverImpl> m_impl;
     QString m_loadError;
+    mutable QMutex m_runMutex;   // Ort::Session não é thread-safe no Run()
 };
 
 } // namespace cc

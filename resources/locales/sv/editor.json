@@ -361,6 +361,7 @@
     "status.aiQuickProcessing": "⏳ Tar bort bakgrunden som bakgrundsprocess...",
     "status.aiQuickSuccess": "✓ Bakgrunden borttagen!",
     "status.aiQuickFailed": "Misslyckades med att ta bort bakgrunden.",
+    "status.aiQuickNoModel": "Ingen AI-modell hittades. Installera en ONNX-modell (t.ex. u2netp.onnx) i ~/.local/share/bg-remover/models eller bredvid programmet.",
     "status.wandHelp": "Trollstav: klicka på en färg för att skapa en markering. Bilden ändras inte.",
     "status.wandSuccess": "✓ Markering skapad (Tolerans: %1). Applicera den från lagermenyn.",
     "status.cloneOriginSet": "Klonstämpelns ursprung satt till (%1, %2). Nu kan du dra för att måla.",

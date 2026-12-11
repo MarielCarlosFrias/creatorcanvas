@@ -361,6 +361,7 @@
     "status.aiQuickProcessing": "⏳ Removing background with AI in background...",
     "status.aiQuickSuccess": "✓ Background removed successfully with AI!",
     "status.aiQuickFailed": "Failed to remove background with AI.",
+    "status.aiQuickNoModel": "No AI model found. Install an ONNX model (e.g. u2netp.onnx) in ~/.local/share/bg-remover/models or next to the app.",
     "status.wandHelp": "Magic Wand: click a color on the image to create a selection. The image is not changed.",
     "status.wandSuccess": "✓ Selection created (Tolerance: %1). Apply it from the layer menu.",
     "status.cloneOriginSet": "Clone stamp origin set at (%1, %2). Now drag to paint.",
