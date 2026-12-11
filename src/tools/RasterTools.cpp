@@ -1,4 +1,5 @@
 #include "RasterTools.h"
+#include <new>
 #include <QMouseEvent>
 #include <QPainter>
 #include "core/layers/Layer.h"
@@ -47,11 +48,20 @@ void MagicWandTool::mousePress(QMouseEvent* event, const QPointF& docPos, const 
             if (imgPos.x() >= 0 && imgPos.x() < oldImg.width() && imgPos.y() >= 0 && imgPos.y() < oldImg.height()) {
                 // Engine-based wand: per-channel tolerance incl. alpha,
                 // contiguous/global scan, anti-aliased edge softening.
-                QImage incomingLayer = SelectionEngine::magicWand(
-                    oldImg, oldImg.rect(), imgPos.x(), imgPos.y(),
-                    static_cast<float>(m_tolerance), m_contiguous,
-                    /*antiAlias=*/true)
-                    .convertToFormat(QImage::Format_Alpha8);
+                // A 256 MP a wand aloca ~4 GB (float map + stack + antialias) —
+                // bad_alloc não pode chegar ao GUI thread como terminate.
+                QImage incomingLayer;
+                try {
+                    incomingLayer = SelectionEngine::magicWand(
+                        oldImg, oldImg.rect(), imgPos.x(), imgPos.y(),
+                        static_cast<float>(m_tolerance), m_contiguous,
+                        /*antiAlias=*/true)
+                        .convertToFormat(QImage::Format_Alpha8);
+                } catch (const std::bad_alloc&) {
+                    incomingLayer = QImage();
+                } catch (...) {
+                    incomingLayer = QImage();
+                }
 
                 const bool adding = event->modifiers().testFlag(Qt::ShiftModifier);
                 const bool subtracting = event->modifiers().testFlag(Qt::AltModifier);
@@ -270,7 +280,7 @@ void CloneStampTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, con
 
         if (layer && layer->type() == LayerType::Image) {
             auto* img = static_cast<ImageLayer*>(layer);
-            m_workingImage = constrainToPixelSelection(ctx, m_originalImage, m_workingImage);
+            m_workingImage = constrainToPixelSelection(ctx, *img, m_originalImage, m_workingImage);
             const LayerId finalAssetId = ctx.document->assets().addImage(m_workingImage);
 
             if (ctx.clearLayerPreview)
@@ -406,7 +416,8 @@ void FloodFillTool::mousePress(QMouseEvent* event, const QPointF& docPos, const 
             const QPoint imgPos = documentToLayerPoint(*ctx.document, *imgLayer, docPos).toPoint();
             if (imgPos.x() >= 0 && imgPos.x() < oldImg.width() && imgPos.y() >= 0 && imgPos.y() < oldImg.height()) {
                 const QImage filledImg = constrainToPixelSelection(
-                    ctx, oldImg, ImageProcessing::floodFill(oldImg, imgPos, m_color, m_tolerance));
+                    ctx, *imgLayer, oldImg,
+                    ImageProcessing::floodFill(oldImg, imgPos, m_color, m_tolerance));
                 if (filledImg.isNull()) {
                     event->accept();
                     return;

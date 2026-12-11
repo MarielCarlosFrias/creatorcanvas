@@ -228,7 +228,7 @@ void HealingTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const 
 
         if (layer && layer->type() == LayerType::Image) {
             auto* img = static_cast<ImageLayer*>(layer);
-            m_workingImage = constrainToPixelSelection(ctx, m_originalImage, m_workingImage);
+            m_workingImage = constrainToPixelSelection(ctx, *img, m_originalImage, m_workingImage);
             if (m_strokeFormat != QImage::Format_Invalid &&
                 m_workingImage.format() != m_strokeFormat)
                 m_workingImage = m_workingImage.convertToFormat(m_strokeFormat);

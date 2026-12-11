@@ -391,6 +391,39 @@ void SelectTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Tool
     }
 }
 
+void SelectTool::commitGesture(const ToolContext& ctx)
+{
+    if (!ctx.document || !ctx.history)
+        return;
+    if (m_gesture != Gesture::Move && m_gesture != Gesture::Scale && m_gesture != Gesture::Rotate)
+        return;
+    // Um gesto = UM passo de undo (CompoundCommand), não um por camada.
+    auto compound = std::make_unique<CompoundCommand>(
+        QStringLiteral("layer.transform"));
+    for (const auto& id : m_selectedLayers) {
+        Layer* layer = ctx.document->findLayer(id);
+        if (layer && m_initialTransforms.contains(id)) {
+            const AffineTransform oldT = m_initialTransforms[id];
+            const AffineTransform newT = layer->transform;
+            if (oldT != newT) {
+                compound->addCommand(std::make_unique<SetLayerTransformCommand>(
+                    *ctx.document, id, oldT, newT
+                ));
+            }
+        }
+    }
+    if (!compound->isEmpty())
+        ctx.history->execute(std::move(compound));
+}
+
+void SelectTool::resetGestureState()
+{
+    m_gesture = Gesture::None;
+    m_activeHandle = -1;
+    m_rubberBandRect = QRectF();
+    m_initialTransforms.clear();
+}
+
 void SelectTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
     Q_UNUSED(event); Q_UNUSED(docPos);
@@ -401,31 +434,23 @@ void SelectTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const T
             collectRubberBandHits(*ctx.document, ctx.document->rootGroup(),
                                   m_rubberBandRect, m_selectedLayers);
         }
-    } else if (m_gesture == Gesture::Move || m_gesture == Gesture::Scale || m_gesture == Gesture::Rotate) {
-        if (ctx.history) {
-            // Um gesto = UM passo de undo (CompoundCommand), não um por camada.
-            auto compound = std::make_unique<CompoundCommand>(
-                QStringLiteral("layer.transform"));
-            for (const auto& id : m_selectedLayers) {
-                Layer* layer = ctx.document->findLayer(id);
-                if (layer && m_initialTransforms.contains(id)) {
-                    const AffineTransform oldT = m_initialTransforms[id];
-                    const AffineTransform newT = layer->transform;
-                    if (oldT != newT) {
-                        compound->addCommand(std::make_unique<SetLayerTransformCommand>(
-                            *ctx.document, id, oldT, newT
-                        ));
-                    }
-                }
-            }
-            if (!compound->isEmpty())
-                ctx.history->execute(std::move(compound));
-        }
+    } else {
+        // O transform já foi aplicado ao vivo (setLayerTransform) durante o
+        // arraste; aqui só falta o passo de undo.
+        commitGesture(ctx);
     }
 
-    m_gesture = Gesture::None;
-    m_activeHandle = -1;
-    m_rubberBandRect = QRectF();
+    resetGestureState();
+}
+
+void SelectTool::deactivate(const ToolContext& ctx)
+{
+    // Trocar de ferramenta no meio do gesto: o mouseRelease vai para a nova
+    // ferramenta, então este gesto nunca seria commitado — commitar aqui,
+    // senão o layer fica movido/escalado sem entrada no histórico.
+    if (m_gesture != Gesture::None)
+        commitGesture(ctx);
+    resetGestureState();
 }
 
 void SelectTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
@@ -474,10 +499,16 @@ void SelectTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
 
 void SelectTool::cancel(const ToolContext& ctx)
 {
-    Q_UNUSED(ctx);
-    m_gesture = Gesture::None;
-    m_activeHandle = -1;
-    m_rubberBandRect = QRectF();
+    // Esc cancela o gesto: como o transform já foi aplicado ao vivo, restaurar
+    // os transforms iniciais (sem comando — é um cancelamento, não um commit).
+    if (ctx.document
+        && (m_gesture == Gesture::Move || m_gesture == Gesture::Scale || m_gesture == Gesture::Rotate)) {
+        for (auto it = m_initialTransforms.constBegin(); it != m_initialTransforms.constEnd(); ++it) {
+            if (Layer* layer = ctx.document->findLayer(it.key()); layer && !layer->locked)
+                ctx.document->setLayerTransform(it.key(), it.value());
+        }
+    }
+    resetGestureState();
 }
 
 } // namespace cc

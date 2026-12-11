@@ -59,6 +59,7 @@ private:
     void mouseReleaseMask(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx);
     void paintMaskSegment(const QPointF& prevLocal, const QPointF& curLocal);
     QImage m_originalMask; // alphaMask before stroke (undo snapshot)
+    bool m_paintingMask = false; // true enquanto o live-preview escreveu alphaMask sem comando
 
     // Paint-into-channel (single color channel of layer pixels)
     void mousePressChannel(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx);

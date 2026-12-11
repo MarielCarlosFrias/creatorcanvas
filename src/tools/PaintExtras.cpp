@@ -406,7 +406,10 @@ void RetouchTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const 
         return;
     }
     m_active = false;
-    m_workingImage = constrainToPixelSelection(ctx, m_strokeSnapshot, m_workingImage);
+    // Se a camada foi apagada no meio do traço, não há espaço de camada para
+    // converter a seleção — o commit abaixo também não fará nada (layer gone).
+    if (const ImageLayer* img = imageLayerById(ctx, m_layerId))
+        m_workingImage = constrainToPixelSelection(ctx, *img, m_strokeSnapshot, m_workingImage);
     if (m_strokeFormat != QImage::Format_Invalid &&
         m_workingImage.format() != m_strokeFormat)
         m_workingImage = m_workingImage.convertToFormat(m_strokeFormat);

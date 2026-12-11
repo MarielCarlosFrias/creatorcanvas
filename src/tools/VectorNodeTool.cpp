@@ -258,6 +258,9 @@ void VectorNodeTool::mousePress(QMouseEvent* event, const QPointF& docPos, const
 
 void VectorNodeTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
+    // Re-resolve em CADA evento: undo/delete pode ter apagado a camada desde o
+    // último evento e m_layer ficaria dangling (UAF no drag de nós).
+    m_layer = selectedVector(ctx);
     if (!m_layer || m_layer->locked || !ctx.document || m_drag == Drag::None || m_dragIndex < 0
         || m_dragIndex >= static_cast<int>(m_layer->nodes.size()))
         return;
@@ -296,7 +299,9 @@ void VectorNodeTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, con
 {
     Q_UNUSED(docPos)
     Q_UNUSED(event)
-    if (!ctx.document) {
+    // Re-resolve: a camada pode ter sido apagada durante o drag (undo etc.).
+    m_layer = selectedVector(ctx);
+    if (!ctx.document || !m_layer) {
         m_drag = Drag::None;
         m_dragIndex = -1;
         m_altPressed = false;

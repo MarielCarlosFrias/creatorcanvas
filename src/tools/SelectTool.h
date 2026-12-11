@@ -20,6 +20,7 @@ public:
     void mousePress(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
     void mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
     void mouseRelease(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
+    void deactivate(const ToolContext& ctx) override;
     void drawOverlay(QPainter* painter, const ToolContext& ctx) override;
     void cancel(const ToolContext& ctx) override;
 
@@ -39,6 +40,8 @@ private:
     HandleSet computeHandleSet(const ToolContext& ctx) const;
     int hitTestHandle(const QPointF& docPos, const HandleSet& handles, double zoom) const;
     QRectF computeSelectionBounds(const ToolContext& ctx) const;
+    void commitGesture(const ToolContext& ctx);
+    void resetGestureState();
 
     QList<LayerId> m_selectedLayers;
     Gesture m_gesture = Gesture::None;

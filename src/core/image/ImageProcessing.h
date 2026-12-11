@@ -85,6 +85,10 @@ public:
                                                 const QTransform& layerToDocument,
                                                 const QRectF& documentRect,
                                                 bool ellipse, int feather = 0);
+    /// Contrato: `base` e `overlay` DEVEM ter o mesmo tamanho (Alpha8) —
+    /// Tamanhos diferentes devolvem `base` sem alterações (no-op seguro),
+    /// nunca um resultado parcial. Os callers devem verificar o tamanho
+    /// antes de chamar; em caso de incompatibilidade preferem substituir.
     static QImage combineSelections(const QImage& base, const QImage& overlay,
                                     bool subtract);
     static QImage paintGradient(const QImage& target, const QPointF& start,

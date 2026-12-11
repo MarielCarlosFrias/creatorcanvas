@@ -313,6 +313,7 @@ void PaintTool::mousePressMask(QMouseEvent* event, const QPointF& docPos, const 
     m_prevPointLocal = documentToLayerPoint(*ctx.document, *layer, docPos);
     paintMaskSegment(m_prevPointLocal, m_prevPointLocal);
     m_isPainting = true;
+    m_paintingMask = true;
 
     // Live preview: render in-progress mask; committed once at release.
     img->alphaMask = m_workingImage;
@@ -351,9 +352,11 @@ void PaintTool::mouseReleaseMask(QMouseEvent* event, const QPointF& docPos, cons
     Q_UNUSED(event); Q_UNUSED(docPos);
     if (!m_isPainting || !ctx.document || m_activeLayerId.isNull()) {
         m_isPainting = false;
+        m_paintingMask = false;
         return;
     }
     m_isPainting = false;
+    m_paintingMask = false;
     Layer* layer = ctx.document->findLayer(m_activeLayerId);
     if (!layer || layer->type() != LayerType::Image) { m_workingImage = QImage(); return; }
 
@@ -552,7 +555,7 @@ void PaintTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const To
 
             // A prévia é mantida fluida durante o traço; a máscara é aplicada
             // uma vez aqui para que inclusive imagens grandes não travem o PC.
-            m_workingImage = constrainToPixelSelection(ctx, m_originalImage, m_workingImage);
+            m_workingImage = constrainToPixelSelection(ctx, *img, m_originalImage, m_workingImage);
 
             const QImage& original = m_originalImage;
             if (!original.isNull() && m_workingImage.size() == original.size()
@@ -637,9 +640,25 @@ void PaintTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
 
 void PaintTool::cancel(const ToolContext& ctx)
 {
+    // Se estávamos a pintar numa máscara, o live-preview escreveu
+    // img->alphaMask directamente (sem comando no histórico). Restaurar o
+    // snapshot — senão trocar de ferramenta/Esc no meio do traço deixava a
+    // máscara alterada e o Ctrl+Z não conseguia desfazer.
+    if (m_isPainting && m_paintingMask && ctx.document && !m_activeLayerId.isNull()) {
+        if (Layer* layer = ctx.document->findLayer(m_activeLayerId);
+            layer && layer->type() == LayerType::Image) {
+            auto* img = static_cast<ImageLayer*>(layer);
+            img->alphaMask = m_originalMask;
+            img->maskedRenderCache = QImage();
+            img->maskedRenderSourceKey = 0;
+            img->maskedRenderMaskKey = 0;
+            ctx.document->touchLayer(img->id());
+        }
+    }
     if (m_isPainting && ctx.clearLayerPreview && !m_activeLayerId.isNull())
         ctx.clearLayerPreview();
     m_isPainting = false;
+    m_paintingMask = false;
     m_workingImage = QImage();
     m_originalImage = QImage();
     if (ctx.requestUpdate)

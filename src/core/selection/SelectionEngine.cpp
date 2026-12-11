@@ -244,6 +244,8 @@ QImage SelectionEngine::magicWand(const QImage& image, const QRect& area,
         return {};
 
     const QImage src = image.convertToFormat(QImage::Format_ARGB32);
+    if (src.isNull()) // conversão falhou (OOM) — constBits() seria nullptr
+        return {};
     const int w = r.width();
     const int h = r.height();
     std::vector<float> m(static_cast<std::size_t>(w) * h, 0.0f);
@@ -313,6 +315,8 @@ QImage SelectionEngine::colorRangeSamples(const QImage& image, const QRect& area
         return {};
 
     const QImage src = image.convertToFormat(QImage::Format_ARGB32);
+    if (src.isNull()) // conversão falhou (OOM) — constBits() seria nullptr
+        return {};
     const int w = r.width();
     const int h = r.height();
     const float f = std::max(0.0f, fuzziness) + 1.0f;
@@ -369,6 +373,8 @@ QImage SelectionEngine::tonalShadows(const QImage& image, const QRect& area,
     if (r.isEmpty())
         return {};
     const QImage src = image.convertToFormat(QImage::Format_ARGB32);
+    if (src.isNull()) // conversão falhou (OOM) — constBits() seria nullptr
+        return {};
     const int w = r.width();
     const int h = r.height();
     const float limit = std::clamp(shadowLimit, 0.0f, 255.0f);
@@ -400,6 +406,8 @@ QImage SelectionEngine::tonalMidtones(const QImage& image, const QRect& area,
     if (r.isEmpty())
         return {};
     const QImage src = image.convertToFormat(QImage::Format_ARGB32);
+    if (src.isNull()) // conversão falhou (OOM) — constBits() seria nullptr
+        return {};
     const int w = r.width();
     const int h = r.height();
     const float lo = std::clamp(shadowLimit, 0.0f, 255.0f);
@@ -436,6 +444,8 @@ QImage SelectionEngine::tonalHighlights(const QImage& image, const QRect& area,
     if (r.isEmpty())
         return {};
     const QImage src = image.convertToFormat(QImage::Format_ARGB32);
+    if (src.isNull()) // conversão falhou (OOM) — constBits() seria nullptr
+        return {};
     const int w = r.width();
     const int h = r.height();
     const float limit = std::clamp(highlightLimit, 0.0f, 255.0f);

@@ -69,13 +69,20 @@ inline ImageLayer* topmostImageLayerAt(const ToolContext& ctx, const QPointF& do
 
 /// Mantém intactos os pixels fora da seleção ativa. É executado no fim do
 /// gesto, uma única vez, para não varrer imagens grandes a cada mouse move.
-inline QImage constrainToPixelSelection(const ToolContext& ctx, const QImage& original,
-                                        const QImage& edited)
+/// A seleção pode estar em Document-space (tamanho do canvas) enquanto a
+/// camada tem bitmap menor/maior — nesse caso converte para o espaço local da
+/// camada; antes a conversão falhava em silêncio e a pintura aplicava-se em
+/// todo o lado, ignorando a seleção.
+inline QImage constrainToPixelSelection(const ToolContext& ctx, const ImageLayer& layer,
+                                        const QImage& original, const QImage& edited)
 {
     if (!ctx.document)
         return edited;
-    return SelectionOperations::applySelectionMask(original, edited,
-                                                   ctx.document->pixelSelection());
+    QImage sel = ctx.document->pixelSelection();
+    if (!sel.isNull() && sel.size() != original.size())
+        sel = SelectionOperations::selectionMaskInLayerSpace(
+            *ctx.document, layer, sel, ctx.document->pixelSelectionSpace());
+    return SelectionOperations::applySelectionMask(original, edited, sel);
 }
 
 /// Mensagem padrão quando a camada está trancada para pixels.

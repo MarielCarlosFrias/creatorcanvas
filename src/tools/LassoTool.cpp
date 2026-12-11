@@ -420,7 +420,16 @@ void LassoTool::cancel(const ToolContext& ctx)
     m_points.clear();
     m_previewPath.clear();
     m_dragging = false;
+    m_hoverValid = false;
     if (ctx.requestUpdate) ctx.requestUpdate();
+}
+
+void LassoTool::deactivate(const ToolContext& ctx)
+{
+    // Trocar de ferramenta no meio do lasso: o estado (m_dragging/m_points)
+    // não pode sobreviver — senão ao voltar a ferramenta o mouseMove
+    // continuava a appendar vértices sem botão premido.
+    cancel(ctx);
 }
 
 void LassoTool::drawOverlay(QPainter* painter, const ToolContext& ctx)

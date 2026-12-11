@@ -369,12 +369,13 @@ QImage ImageProcessing::cloneStamp(const QImage& target, const QImage& source,
             const int dg = qGreen(dPixel);
             const int db = qBlue(dPixel);
 
-            // Mistura alfa ponderada entre origem e destino
-            const double effectiveAlpha = alpha * (sa / 255.0);
-            const int outR = qRound(sr * effectiveAlpha + dr * (1.0 - effectiveAlpha));
-            const int outG = qRound(sg * effectiveAlpha + dg * (1.0 - effectiveAlpha));
-            const int outB = qRound(sb * effectiveAlpha + db * (1.0 - effectiveAlpha));
-            const int outA = qRound(sa * effectiveAlpha + da * (1.0 - effectiveAlpha));
+            // Source-over correto: o alfa efetivo da fonte é sa*alpha (o
+            // código antigo fazia sa*effectiveAlpha — quadrático em sa).
+            const double ea = (sa / 255.0) * alpha;
+            const int outR = qRound(sr * ea + dr * (1.0 - ea));
+            const int outG = qRound(sg * ea + dg * (1.0 - ea));
+            const int outB = qRound(sb * ea + db * (1.0 - ea));
+            const int outA = qRound(sa * alpha + da * (1.0 - ea));
 
             dstLine[dx] = qRgba(std::clamp(outR, 0, 255),
                                 std::clamp(outG, 0, 255),
@@ -598,7 +599,9 @@ QImage ImageProcessing::floodFill(const QImage& source, const QPoint& seedPoint,
     const int ta = qAlpha(targetRgb);
 
     const double maxDist = std::sqrt(255.0 * 255.0 * 4.0);
-    const double tolDistance = (tolerance / 100.0) * maxDist;
+    // clamp: uma tolerância negativa, ao quadrado, virava positiva e
+    // combinava mais píxeis do que o pedido.
+    const double tolDistance = (std::clamp(tolerance, 0, 100) / 100.0) * maxDist;
     const double tolDistanceSq = tolDistance * tolDistance;
 
     // Máscara de visitados como bytes (std::vector<bool> é um proxy
@@ -1678,7 +1681,11 @@ QImage ImageProcessing::makeTransformedShapeSelection(const QSize& size,
     if (area.isEmpty() || area.width() < 0.5 || area.height() < 0.5)
         return selection;
 
-    const QRectF localBounds = layerToDocument.inverted().mapRect(area);
+    bool invOk = false;
+    const QTransform inv = layerToDocument.inverted(&invOk);
+    if (!invOk)
+        return selection;   // matriz singular (scale 0): inverted() devolve identidade e o recto ficaria no sítio errado
+    const QRectF localBounds = inv.mapRect(area);
     const QRect pixelBounds = localBounds.toAlignedRect().intersected(
         QRect(QPoint(0, 0), size));
     const QPointF center = area.center();
