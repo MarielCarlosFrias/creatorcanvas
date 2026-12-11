@@ -229,7 +229,10 @@ public:
     {
         if (!m_created) {
             Layer* original = m_doc->findLayer(m_originalId);
-            Q_ASSERT(original);
+            // A árvore pode ter sido substituída (restoreDocumentVersion)
+            // entre a criação e o redo: Q_ASSERT não protege release builds.
+            if (!original)
+                return;
             // Photocraft: camada com pixels trancados não pode ser duplicada
             if (m_doc->effectiveLocks(m_originalId).pixels || m_doc->effectiveLocks(m_originalId).all)
                 return;
@@ -242,7 +245,8 @@ public:
             m_doc->addLayer(std::move(m_clone), parent, m_index);
             m_created = true;
         } else {
-            Q_ASSERT(m_clone);
+            if (!m_clone)
+                return;
             m_doc->addLayer(std::move(m_clone),
                             detail::resolveGroup(m_doc, m_parentId), m_index);
         }
@@ -253,7 +257,8 @@ public:
         if (!m_created || m_copyId.isNull())
             return;
         m_clone = m_doc->takeLayer(m_copyId);
-        Q_ASSERT(m_clone);
+        if (!m_clone)
+            return;
     }
 
     void collectAssetIds(QSet<LayerId>& out) const override
@@ -579,10 +584,14 @@ public:
         Layer* text = doc.findLayer(textId);
         Layer* subject = doc.findLayer(subjectId);
         GroupLayer* parent = text ? doc.parentOf(textId) : nullptr;
-        Q_ASSERT(text && text->type() == LayerType::Text);
-        Q_ASSERT(subject && subject->type() == LayerType::Image);
-        Q_ASSERT(parent && parent == doc.parentOf(subjectId));
-        m_parentId = parent ? parent->id() : doc.rootGroup()->id();
+        // Q_ASSERT não protege release builds: sem tipos corretos o comando
+        // ficaria inerte (m_valid=false) em vez de dereferenciar null.
+        m_valid = text && text->type() == LayerType::Text
+            && subject && subject->type() == LayerType::Image
+            && parent && parent == doc.parentOf(subjectId);
+        if (!m_valid)
+            return;
+        m_parentId = parent->id();
         m_oldTextIndex = doc.indexOf(textId);
         m_oldSubjectEffects = static_cast<ImageLayer*>(subject)->effects;
         m_duplicate = text->deepCopy();
@@ -606,6 +615,8 @@ public:
 
     void redo() override
     {
+        if (!m_valid)
+            return;
         if (m_doc->effectiveLocks(m_textId).all || m_doc->effectiveLocks(m_subjectId).all)
             return;
 
@@ -627,6 +638,8 @@ public:
 
     void undo() override
     {
+        if (!m_valid)
+            return;
         m_duplicate = m_doc->takeLayer(m_duplicateId);
         if (m_duplicate)
             m_doc->reorderLayer(m_textId, detail::resolveGroup(m_doc, m_parentId), m_oldTextIndex);
@@ -643,6 +656,7 @@ private:
     ImageEffects m_oldSubjectEffects;
     ImageEffects m_newSubjectEffects;
     std::unique_ptr<Layer> m_duplicate;
+    bool m_valid = false;
 };
 
 } // namespace cc
