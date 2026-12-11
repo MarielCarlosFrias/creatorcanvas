@@ -271,7 +271,8 @@ MainWindow::MainWindow(SettingsService* settings, I18nService* i18n,
     if (m_dockVisibility) {
         m_dockVisibility->setDocks(m_layersDock, m_textDock, m_shapeDock,
                                    m_imageDock, m_historyDock,
-                                   m_navigatorDock, m_swatchesDock);
+                                   m_navigatorDock, m_swatchesDock,
+                                   m_channelsDock);
     }
 
     m_docController->registerObserver(m_canvas);
@@ -486,7 +487,7 @@ void MainWindow::updateResponsiveLayout()
     const ResponsivePlan plan = computeResponsivePlan(width(), height());
     ResponsiveLayout::setDockMinimumWidths(
         {m_layersDock, m_textDock, m_shapeDock, m_imageDock, m_historyDock,
-         m_navigatorDock, m_swatchesDock},
+         m_channelsDock, m_navigatorDock, m_swatchesDock},
         plan.dockWidth, plan.ultraCompact);
 
     // In the narrowest layout a tabified stack of inspectors consumes the
@@ -536,8 +537,17 @@ void MainWindow::updateResponsiveLayout()
         m_quickToolBar->setIconSize(QSize(plan.quickIconSize, plan.quickIconSize));
 
     applyToolOptionsCompact(plan.compactToolOptions);
+    // Página 0 (Select) escondida por omissão poupava uma linha, mas tornava
+    // inacessível o botão de remoção de fundo por IA. Com uma imagem
+    // selecionada a página passa a ser mostrada (aí o botão faz sentido).
+    bool selectPageRelevant = false;
+    if (m_toolOptionsBarWidget && m_toolOptionsBarWidget->currentToolIndex() == 0
+        && m_document && !m_selectedId.isNull()) {
+        const Layer* sel = m_document->findLayer(m_selectedId);
+        selectPageRelevant = sel && sel->type() == LayerType::Image;
+    }
     const bool hasToolOptions = m_toolOptionsBarWidget
-        && m_toolOptionsBarWidget->currentToolIndex() != 0;
+        && (m_toolOptionsBarWidget->currentToolIndex() != 0 || selectPageRelevant);
     if (m_toolOptionsBarWidget)
         m_toolOptionsBarWidget->setVisible(hasToolOptions);
     if (m_toolOptionsBar) {
@@ -1183,14 +1193,28 @@ void MainWindow::buildCentralWidget()
                 if (selected) {
                     // O inspetor contextual vive no split superior e não esconde
                     // as Camadas (split inferior), então pode alternar sozinho.
-                    if (selected->type() == LayerType::Text && m_textDock && m_textDock->isVisible())
+                    // Gate: o GRUPO de docks está visível? (isVisible() no dock
+                    // tabificado é falso quando ele não é a aba da frente — com
+                    // esse gate o raise nunca disparava e ficava a aba errada.)
+                    auto groupVisible = [](QDockWidget* dock) {
+                        if (!dock) return false;
+                        if (dock->isVisible())
+                            return true;
+                        // Dock tabificado não-frontal: o pai é o contentor do
+                        // grupo (não a janela) e está visível se o grupo está.
+                        QWidget* parent = dock->parentWidget();
+                        return parent && parent != dock->window() && parent->isVisible();
+                    };
+                    if (selected->type() == LayerType::Text && groupVisible(m_textDock))
                         m_textDock->raise();
-                    else if (selected->type() == LayerType::Shape && m_shapeDock && m_shapeDock->isVisible())
+                    else if (selected->type() == LayerType::Shape && groupVisible(m_shapeDock))
                         m_shapeDock->raise();
-                    else if (selected->type() == LayerType::Image && m_imageDock && m_imageDock->isVisible())
+                    else if (selected->type() == LayerType::Image && groupVisible(m_imageDock))
                         m_imageDock->raise();
                 }
                 const bool imageSelected = selected && selected->type() == LayerType::Image;
+                if (m_toolOptionsBarWidget)
+                    m_toolOptionsBarWidget->setSelectAiEnabled(imageSelected);
                 if (m_removeBgAiAction) m_removeBgAiAction->setEnabled(imageSelected);
                 if (m_removeBgAiQuickAction) m_removeBgAiQuickAction->setEnabled(imageSelected);
                 if (m_editInMiniPaintAction)
@@ -1603,7 +1627,8 @@ void MainWindow::buildLayersDock()
     if (m_dockVisibility)
         m_dockVisibility->setDocks(m_layersDock, m_textDock, m_shapeDock,
                                    m_imageDock, m_historyDock,
-                                   m_navigatorDock, m_swatchesDock);
+                                   m_navigatorDock, m_swatchesDock,
+                                   m_channelsDock);
 
     // Divide o painel direito verticalmente: Inspetores contextuais em cima
     // (Texto / Forma / Imagem) e Camadas + Histórico sempre visíveis embaixo.
@@ -1993,7 +2018,7 @@ void MainWindow::connectActionSignals()
     });
     connect(m_toggleRightPanelAction, &QAction::triggered, this, [this](bool checked) {
         const QList<QDockWidget*> panels = {m_layersDock, m_textDock, m_shapeDock,
-                                            m_imageDock, m_historyDock,
+                                            m_imageDock, m_historyDock, m_channelsDock,
                                             m_navigatorDock, m_swatchesDock};
         for (auto* panel : panels)
             if (panel) panel->setVisible(checked);
@@ -2588,6 +2613,7 @@ void MainWindow::connectActionSignals()
 
     connect(m_actions->lassoPolygonalAction, &QAction::triggered, this, [this](bool checked) {
         if (m_canvas) m_canvas->setLassoPolygonal(checked);
+        if (m_toolOptionsBarWidget) m_toolOptionsBarWidget->syncLassoControls();
     });
     connect(m_actions->lassoFeatherAction, &QAction::triggered, this, [this] {
         if (!m_canvas) return;
@@ -2597,10 +2623,14 @@ void MainWindow::connectActionSignals()
             (m_i18n ? m_i18n->t("editor", "selection.marquee.feather") : QStringLiteral("Feather")),
             (m_i18n ? m_i18n->t("editor", "selection.marquee.featherPx") : QStringLiteral("Feather (px):")),
             0, 0, 50, 1, &ok);
-        if (ok) m_canvas->setLassoFeather(f);
+        if (ok) {
+            m_canvas->setLassoFeather(f);
+            if (m_toolOptionsBarWidget) m_toolOptionsBarWidget->syncLassoControls();
+        }
     });
     connect(m_actions->lassoMagneticAction, &QAction::triggered, this, [this](bool checked) {
         if (m_canvas) m_canvas->setLassoMagnetic(checked);
+        if (m_toolOptionsBarWidget) m_toolOptionsBarWidget->syncLassoControls();
     });
     connect(m_actions->lassoMagneticRadiusAction, &QAction::triggered, this, [this] {
         if (!m_canvas) return;
@@ -2610,7 +2640,10 @@ void MainWindow::connectActionSignals()
             m_i18n ? m_i18n->t("editor", "selection.lasso.magneticRadiusTitle") : QStringLiteral("Magnetic Lasso Radius"),
             m_i18n ? m_i18n->t("editor", "selection.lasso.magneticRadiusPrompt") : QStringLiteral("Snap radius (px):"),
             12, 2, 64, 1, &ok);
-        if (ok) m_canvas->setLassoMagneticRadius(r);
+        if (ok) {
+            m_canvas->setLassoMagneticRadius(r);
+            if (m_toolOptionsBarWidget) m_toolOptionsBarWidget->syncLassoControls();
+        }
     });
 
     // ---- Channel solo / opacity (View menu) ----
@@ -3048,6 +3081,7 @@ void MainWindow::buildToolBars()
 
     m_toolSelectAction->setIcon(ThemeIcons::toolSelect());
     m_toolMarqueeAction->setIcon(ThemeIcons::toolMarquee());
+    m_toolLassoAction->setIcon(ThemeIcons::toolLasso());
     m_toolCropAction->setIcon(ThemeIcons::toolCrop());
     m_toolScissorsAction->setIcon(ThemeIcons::toolScissors());
     m_toolWandAction->setIcon(ThemeIcons::toolWand());
@@ -3066,8 +3100,9 @@ void MainWindow::buildToolBars()
     // Agrupadas em 9 slots consolidados estilo Photoshop / Illustrator com suporte
     // a menu flyout via clique longo ou botão direito e triângulo indicador no canto.
     auto populateTools = [this](QToolBar* bar, bool registerShortcuts) {
-        auto addSlot = [bar](const QList<QAction*>& actions) {
+        auto addSlot = [this, bar](const QList<QAction*>& actions) {
             auto* btn = new ToolSlotButton(actions, bar);
+            btn->setI18n(m_i18n);
             btn->setIconSize(bar->iconSize());
             bar->addWidget(btn);
             return btn;
@@ -3076,16 +3111,18 @@ void MainWindow::buildToolBars()
         // Slot 1: Mover & Seleção de Camadas (V)
         addSlot({m_toolSelectAction});
 
-        // Slot 2: Seleção de Pixels (M, X, W)
-        auto* slot2 = addSlot({m_toolMarqueeAction, m_toolScissorsAction, m_toolWandAction});
+        // Slot 2: Seleção de Pixels (M, Q, X, W) — o Laço estava ausente do
+        // rail (só por menu/atalho) e o botão desincronizava ao ativá-lo.
+        auto* slot2 = addSlot({m_toolMarqueeAction, m_toolLassoAction,
+                               m_toolScissorsAction, m_toolWandAction});
 
         // Slot 3: Corte / Crop (C)
         addSlot({m_toolCropAction});
 
         bar->addSeparator();
 
-        // Slot 4: Pintura & Preenchimento (B, Shift+G, G)
-        auto* slot4 = addSlot({m_toolPaintAction, m_toolFloodAction, m_toolGradientAction});
+        // Slot 4: Pintura & Preenchimento (B, G, Shift+G)
+        auto* slot4 = addSlot({m_toolPaintAction, m_toolGradientAction, m_toolFloodAction});
 
         // Slot 5: Retoque & Restauração (J, S, U)
         auto* slot5 = addSlot({m_toolHealingAction, m_toolCloneAction, m_toolRetouchAction});
@@ -4743,6 +4780,22 @@ void MainWindow::showToolHint(CanvasTool tool)
 {
     if (!m_i18n || !statusBar())
         return;
+
+    // O laço tem quatro combinações de modo; a dica certa depende do estado
+    // actual (a tecla do meio dizia só "poligonal" e omitia o magnético).
+    if (tool == CanvasTool::Lasso && m_canvas) {
+        const bool polygonal = m_canvas->lassoPolygonal();
+        const bool magnetic = m_canvas->lassoMagnetic();
+        const char* lassoKey = polygonal && magnetic ? "tool.lassoPolygonalMagnetic"
+                             : polygonal              ? "tool.lassoPolygonal"
+                             : magnetic               ? "tool.lassoMagnetic"
+                                                      : "tool.lasso";
+        const QString lassoHint = m_i18n->t("editor", QStringLiteral("hints.") + QLatin1String(lassoKey));
+        if (!lassoHint.isEmpty()) {
+            statusBar()->showMessage(lassoHint, 6000);
+            return;
+        }
+    }
 
     const char* key = nullptr;
     switch (tool) {

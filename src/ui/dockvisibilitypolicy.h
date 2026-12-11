@@ -15,7 +15,8 @@ public:
                   QDockWidget* shape, QDockWidget* image,
                   QDockWidget* history,
                   QDockWidget* navigator = nullptr,
-                  QDockWidget* swatches = nullptr);
+                  QDockWidget* swatches = nullptr,
+                  QDockWidget* channels = nullptr);
     void apply(bool ultraCompact);
 
 private:

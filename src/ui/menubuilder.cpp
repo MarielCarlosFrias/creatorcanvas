@@ -59,9 +59,6 @@ void MenuBuilder::buildMenus(I18nService* i18n)
 
     // --- Imagem ---
     imageMenu = m_menuBar->addMenu(QStringLiteral("Image"));
-    imageMenu->addAction(m_actions->importAction);
-    imageMenu->addAction(m_actions->exportAction);
-    imageMenu->addSeparator();
     imageMenu->addAction(m_actions->flipHAction);
     imageMenu->addAction(m_actions->flipVAction);
     imageMenu->addAction(m_actions->rotateLeftAction);
@@ -83,11 +80,6 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     adjustmentsMenu = imageMenu->addMenu(QStringLiteral("Adjustments"));
     for (QAction* act : m_actions->adjustmentActions)
         adjustmentsMenu->addAction(act);
-    imageMenu->addSeparator();
-    imageMenu->addAction(m_actions->mergeSelectedAction);
-    imageMenu->addAction(m_actions->mergeVisibleAction);
-    imageMenu->addAction(m_actions->flattenAction);
-
     // --- Filtros ---
     filterMenu = m_menuBar->addMenu(QStringLiteral("Filter"));
     artisticMenu = filterMenu->addMenu(QStringLiteral("Artistic & Color"));
@@ -316,13 +308,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     windowMenu->addAction(m_actions->closeAllTabsAction);
     windowMenu->addSeparator();
     windowMenu->addAction(m_actions->toggleAdvancedModeAction);
-    windowMenu->addAction(m_actions->toggleLayersDockAction);
-    windowMenu->addAction(m_actions->toggleTextDockAction);
-    windowMenu->addAction(m_actions->toggleShapeDockAction);
-    windowMenu->addAction(m_actions->toggleImageDockAction);
-    windowMenu->addAction(m_actions->toggleNavigatorAction);
-    windowMenu->addAction(m_actions->toggleSwatchesAction);
-    windowMenu->addAction(m_actions->toggleHistoryAction);
+    // Toggles de painéis: só em Exibir > Painéis (duplicar aqui confundia).
 
     // --- Configurações & Ajuda ---
     settingsMenu = m_menuBar->addMenu(QString());

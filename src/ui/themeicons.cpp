@@ -1486,6 +1486,30 @@ QIcon ThemeIcons::toolMarquee(const QColor& requestedColor)
     });
 }
 
+QIcon ThemeIcons::toolLasso(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("toolLasso"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        // Laço livre: anel irregular tracejado com nós âncora (distinto do
+        // rectângulo tracejado do Marquee).
+        p.setPen(QPen(color, 1.6 * scale, Qt::DashLine));
+        p.setBrush(Qt::NoBrush);
+        QPainterPath loop;
+        loop.moveTo(6 * scale, 7 * scale);
+        loop.cubicTo(4 * scale, 3 * scale, 12 * scale, 2 * scale, 16 * scale, 4 * scale);
+        loop.cubicTo(21 * scale, 6 * scale, 21 * scale, 11 * scale, 17 * scale, 14 * scale);
+        loop.cubicTo(14 * scale, 20 * scale, 7 * scale, 21 * scale, 4 * scale, 17 * scale);
+        loop.cubicTo(2 * scale, 13 * scale, 3 * scale, 9 * scale, 6 * scale, 7 * scale);
+        p.drawPath(loop);
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        for (const QPointF& c : {QPointF(6, 7), QPointF(16, 4), QPointF(17, 14), QPointF(4, 17)})
+            p.drawRect(QRectF((c.x() - 1.4) * scale, (c.y() - 1.4) * scale,
+                              2.8 * scale, 2.8 * scale));
+    });
+}
+
 QIcon ThemeIcons::toolGradient(const QColor& requestedColor)
 {
     const QColor color = resolveIconColor(requestedColor);

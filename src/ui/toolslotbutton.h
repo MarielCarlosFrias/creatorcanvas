@@ -7,6 +7,8 @@
 
 namespace cc {
 
+class I18nService;
+
 /// Botão de slot de ferramentas no estilo Photoshop / Illustrator.
 /// Agrupa múltiplas ferramentas da mesma categoria em um único ícone da barra lateral.
 /// - Clique esquerdo normal: ativa a ferramenta atualmente selecionada no slot.
@@ -21,6 +23,7 @@ public:
     explicit ToolSlotButton(const QList<QAction*>& actions, QWidget* parent = nullptr);
 
     void setToolActions(const QList<QAction*>& actions);
+    void setI18n(I18nService* i18n) { m_i18n = i18n; }
     QList<QAction*> toolActions() const { return m_actions; }
 
     void setCurrentAction(QAction* action);
@@ -36,6 +39,7 @@ private:
 
     QList<QAction*> m_actions;
     QMenu* m_menu = nullptr;
+    I18nService* m_i18n = nullptr;
 };
 
 } // namespace cc

@@ -513,7 +513,7 @@ void ActionManager::createActions(I18nService* i18n)
     toolSelectAction = makeTool(ThemeIcons::toolSelect(), QKeySequence(QStringLiteral("V")));
     toolSelectAction->setChecked(true);
     toolMarqueeAction = makeTool(ThemeIcons::toolMarquee(), QKeySequence(QStringLiteral("M")));
-    toolLassoAction = makeTool(ThemeIcons::toolMarquee(), QKeySequence(QStringLiteral("Q")));
+    toolLassoAction = makeTool(ThemeIcons::toolLasso(), QKeySequence(QStringLiteral("Q")));
     toolScissorsAction = makeTool(ThemeIcons::toolScissors(), QKeySequence(QStringLiteral("X")));
     toolWandAction = makeTool(ThemeIcons::toolWand(), QKeySequence(QStringLiteral("W")));
     toolCropAction = makeTool(ThemeIcons::toolCrop(), QKeySequence(QStringLiteral("C")));
@@ -1469,7 +1469,7 @@ void ActionManager::refreshIcons()
         setIf(act, ThemeIcons::actionAdjustments());
     setIf(toolSelectAction, ThemeIcons::toolSelect());
     setIf(toolMarqueeAction, ThemeIcons::toolMarquee());
-    setIf(toolLassoAction, ThemeIcons::toolMarquee());
+    setIf(toolLassoAction, ThemeIcons::toolLasso());
     setIf(toolScissorsAction, ThemeIcons::toolScissors());
     setIf(toolWandAction, ThemeIcons::toolWand());
     setIf(toolCropAction, ThemeIcons::toolCrop());

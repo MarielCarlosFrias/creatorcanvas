@@ -6,10 +6,11 @@ void DockVisibilityPolicy::setDocks(QDockWidget* layers, QDockWidget* text,
                                     QDockWidget* shape, QDockWidget* image,
                                     QDockWidget* history,
                                     QDockWidget* navigator,
-                                    QDockWidget* swatches)
+                                    QDockWidget* swatches,
+                                    QDockWidget* channels)
 {
     m_layers = layers;
-    m_secondary = {text, shape, image, history, navigator, swatches};
+    m_secondary = {text, shape, image, history, navigator, swatches, channels};
 }
 
 void DockVisibilityPolicy::apply(bool ultraCompact)

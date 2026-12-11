@@ -30,6 +30,7 @@ public:
     static QIcon toolEyedropper(const QColor& color = QColor());
     static QIcon toolText(const QColor& color = QColor());
     static QIcon toolMarquee(const QColor& color = QColor());
+    static QIcon toolLasso(const QColor& color = QColor());
     static QIcon toolGradient(const QColor& color = QColor());
     static QIcon toolRetouch(const QColor& color = QColor());
     static QIcon toolHealing(const QColor& color = QColor());

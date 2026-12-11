@@ -5,6 +5,8 @@
 #include <QPolygon>
 #include <QToolBar>
 
+#include "localization/i18nservice.h"
+
 namespace cc {
 
 ToolSlotButton::ToolSlotButton(QWidget* parent)
@@ -92,7 +94,25 @@ void ToolSlotButton::setCurrentAction(QAction* action)
     setDefaultAction(action);
     setIcon(action->icon());
     setText(action->text());
-    setToolTip(action->toolTip().isEmpty() ? action->text() : action->toolTip());
+    QString tip = action->toolTip().isEmpty() ? action->text() : action->toolTip();
+    if (m_actions.size() > 1) {
+        // O flyout só é descoberto pelo triângulo de 5 px: o tooltip lista as
+        // ferramentas do grupo (com os atalhos VIVOS, honestos a remaps) e
+        // diz como abrir o menu.
+        const QString header = m_i18n
+            ? m_i18n->t("editor", "tools.groupMenuHint")
+            : QStringLiteral("More tools in this group - right-click or long-press:");
+        tip += QStringLiteral("\n\n") + header;
+        for (QAction* sibling : m_actions) {
+            if (!sibling || sibling == action)
+                continue;
+            tip += QStringLiteral("\n- ") + sibling->text();
+            const QString sc = sibling->shortcut().toString(QKeySequence::NativeText);
+            if (!sc.isEmpty())
+                tip += QStringLiteral(" (") + sc + QStringLiteral(")");
+        }
+    }
+    setToolTip(tip);
 }
 
 void ToolSlotButton::cycleNextAction()
