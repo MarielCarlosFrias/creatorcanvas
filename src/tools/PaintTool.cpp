@@ -425,6 +425,8 @@ void PaintTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
 {
     if (event->button() != Qt::LeftButton || !ctx.document)
         return;
+    // Pressão do tablet (1.0 com rato): multiplica a opacidade do traço.
+    m_params.pressure = ctx.eventPressure;
     if (ctx.paintIntoMask) { mousePressMask(event, docPos, ctx); return; }
     if (ctx.paintIntoChannel != PaintChannel::None) { mousePressChannel(event, docPos, ctx); return; }
 
@@ -513,6 +515,7 @@ void PaintTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
 void PaintTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
     Q_UNUSED(event);
+    m_params.pressure = ctx.eventPressure;
     m_currentDocPos = docPos;
     m_hoverValid = true;
     if (ctx.paintIntoMask) { mouseMoveMask(event, docPos, ctx); return; }

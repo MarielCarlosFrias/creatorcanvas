@@ -399,7 +399,7 @@ QImage ImageProcessing::paintStroke(const QImage& target, const QPointF& prevPoi
 }
 
 void ImageProcessing::paintStrokeInPlace(QImage& target, const QPointF& prevPoint, const QPointF& curPoint,
-                                         BrushType brush, const QColor& color, int size, qreal opacity)
+                                         BrushType brush, const QColor& color, int size, qreal opacity, qreal hardness)
 {
     if (target.isNull())
         return;
@@ -478,6 +478,31 @@ void ImageProcessing::paintStrokeInPlace(QImage& target, const QPointF& prevPoin
     case BrushType::Rotation:
     case BrushType::Brush:
     default: {
+        if (brush == BrushType::Brush && hardness < 0.999) {
+            // Dureza < 1: carimbos circulares com queda radial suave em vez
+            // da linha sólida (pegada macia tipo aerógrafo concentrado).
+            painter.setRenderHint(QPainter::Antialiasing, true);
+            const double dist = QLineF(prevPoint, curPoint).length();
+            const double spacing = std::max(1.0, clampedSize * 0.25);
+            const int stamps = std::max(1, static_cast<int>(std::ceil(dist / spacing)));
+            const double hard = std::clamp(hardness, 0.0, 1.0);
+            QColor solid = color;
+            solid.setAlphaF(clampedOpacity);
+            QColor clear = solid;
+            clear.setAlphaF(0.0);
+            for (int s = 0; s <= stamps; ++s) {
+                const double t = stamps > 0 ? static_cast<double>(s) / stamps : 0.0;
+                const QPointF pt = prevPoint + (curPoint - prevPoint) * t;
+                QRadialGradient grad(pt, clampedSize / 2.0);
+                grad.setColorAt(0.0, solid);
+                grad.setColorAt(hard, solid);
+                grad.setColorAt(1.0, clear);
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(grad);
+                painter.drawEllipse(pt, clampedSize / 2.0, clampedSize / 2.0);
+            }
+            break;
+        }
         painter.setRenderHint(QPainter::Antialiasing, true);
         QColor c = color;
         c.setAlphaF(clampedOpacity);
@@ -524,7 +549,7 @@ void ImageProcessing::paintStrokeInPlace(QImage& target, const QPointF& prevPoin
     if (params.type != BrushType::Texture && params.type != BrushType::Scatter
         && params.type != BrushType::Rotation) {
         paintStrokeInPlace(target, prevPoint, curPoint, params.type, params.color,
-                           clampedSize, clampedOpacity);
+                           clampedSize, clampedOpacity, params.hardness);
         return;
     }
 
@@ -546,7 +571,9 @@ void ImageProcessing::paintStrokeInPlace(QImage& target, const QPointF& prevPoin
                 angle += (QRandomGenerator::global()->generateDouble() * 2.0 - 1.0)
                        * params.rotationJitter;
             painter.rotate(angle);
-            const QImage stamp = params.texture.scaled(clampedSize, clampedSize,
+            const int stampSize = std::max(1, static_cast<int>(
+                clampedSize * std::clamp(params.textureScale, 0.05, 4.0)));
+            const QImage stamp = params.texture.scaled(stampSize, stampSize,
                                                         Qt::KeepAspectRatio,
                                                         Qt::SmoothTransformation);
             painter.drawImage(QPointF(-stamp.width() / 2.0, -stamp.height() / 2.0), stamp);
@@ -571,6 +598,18 @@ void ImageProcessing::paintStrokeInPlace(QImage& target, const QPointF& prevPoin
         if (jitterRadius > 0.0) {
             point.rx() += (QRandomGenerator::global()->generateDouble() * 2.0 - 1.0) * jitterRadius;
             point.ry() += (QRandomGenerator::global()->generateDouble() * 2.0 - 1.0) * jitterRadius;
+        }
+        if (params.hardness < 0.999) {
+            const double hard = std::clamp(params.hardness, 0.0, 1.0);
+            QColor clear = color;
+            clear.setAlphaF(0.0);
+            QRadialGradient grad(point, clampedSize / 2.0);
+            grad.setColorAt(0.0, color);
+            grad.setColorAt(hard, color);
+            grad.setColorAt(1.0, clear);
+            painter.setBrush(grad);
+        } else {
+            painter.setBrush(color);
         }
         painter.drawEllipse(point, clampedSize / 2.0, clampedSize / 2.0);
     }

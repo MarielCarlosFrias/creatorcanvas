@@ -30,6 +30,13 @@ public:
     void applyCrop(const ToolContext& ctx);
     void initCropRect(const ToolContext& ctx);
     QRectF cropRect() const { return m_cropRect; }
+    /// Define o rect a partir da leitura numérica (clamp em CanvasView).
+    void setCropRect(const QRectF& rect)
+    {
+        m_cropRect = rect.normalized();
+        if (m_cropRect.width() < 1.0) m_cropRect.setWidth(1.0);
+        if (m_cropRect.height() < 1.0) m_cropRect.setHeight(1.0);
+    }
     int cropHandleAt(const QPointF& widgetPos, const ToolContext& ctx) const;
 
 private:

@@ -41,6 +41,11 @@ public:
     qreal spacing() const { return m_params.spacing; }
     void setJitter(qreal jitter) { m_params.jitter = jitter; }
     qreal jitter() const { return m_params.jitter; }
+    void setHardness(qreal hardness) { m_params.hardness = hardness; }
+    qreal hardness() const { return m_params.hardness; }
+    void setRotation(qreal degrees) { m_params.rotation = degrees; }
+    void setRotationJitter(qreal degrees) { m_params.rotationJitter = degrees; }
+    void setTextureScale(qreal scale) { m_params.textureScale = scale; }
     void setTexture(const QImage& texture) { m_params.texture = texture; }
     const QImage& texture() const { return m_params.texture; }
 

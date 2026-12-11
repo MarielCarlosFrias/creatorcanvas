@@ -40,6 +40,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QTabletEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPainterPathStroker>
@@ -150,6 +151,7 @@ ToolContext CanvasView::makeToolContext() const
     ctx.snapToGrid = m_snapToGrid;
     ctx.gridSpacing = m_gridSpacing;
     ctx.paintIntoMask = m_paintIntoMask;
+    ctx.eventPressure = m_tabletPressure;
     ctx.paintIntoChannel = m_paintChannel;
     ctx.safeZoneMode = m_safeZoneMode;
     ctx.selectedLayerId = m_selectedId;
@@ -1017,6 +1019,15 @@ void CanvasView::paintEvent(QPaintEvent*)
 
     if (m_activeTool) {
         m_activeTool->drawOverlay(&painter, makeToolContext());
+    }
+
+    if (m_cropTool) {
+        const QRectF current = m_cropTool->cropRect();
+        if (!m_cropRectEmitted || current != m_lastCropRect) {
+            m_cropRectEmitted = true;
+            m_lastCropRect = current;
+            emit cropRectChanged(current);
+        }
     }
 
     // Lupa do conta-gotas: chip com a cor sob o cursor (ferramenta Eyedropper
@@ -2154,6 +2165,30 @@ void CanvasView::setCropAspectRatio(double ratio)
     update();
 }
 
+QRectF CanvasView::cropRect() const
+{
+    return m_cropTool ? m_cropTool->cropRect() : QRectF();
+}
+
+void CanvasView::setCropRect(const QRectF& rect)
+{
+    if (!m_cropTool || rect.isEmpty())
+        return;
+    QRectF clamped = rect.normalized();
+    // Limitar ao bitmap da camada de imagem selecionada (espaço do CropTool).
+    if (m_document && !m_selectedId.isNull()) {
+        if (const Layer* layer = m_document->findLayer(m_selectedId);
+            layer && layer->type() == LayerType::Image) {
+            const auto* img = static_cast<const ImageLayer*>(layer);
+            clamped = clamped.intersected(QRectF(0, 0, img->naturalWidth, img->naturalHeight));
+            if (clamped.isEmpty())
+                return;
+        }
+    }
+    m_cropTool->setCropRect(clamped);
+    update();
+}
+
 void CanvasView::applyCrop()
 {
     if (m_cropTool)
@@ -2332,6 +2367,64 @@ void CanvasView::setPaintJitter(qreal jitter)
 {
     if (m_paintTool)
         m_paintTool->setJitter(jitter);
+}
+
+void CanvasView::setPaintHardness(qreal hardness)
+{
+    if (m_paintTool)
+        m_paintTool->setHardness(hardness);
+}
+
+void CanvasView::setPaintTexture(const QImage& texture)
+{
+    if (m_paintTool)
+        m_paintTool->setTexture(texture);
+}
+
+void CanvasView::setPaintTextureScale(qreal scale)
+{
+    if (m_paintTool)
+        m_paintTool->setTextureScale(scale);
+}
+
+void CanvasView::setPaintRotation(qreal degrees)
+{
+    if (m_paintTool)
+        m_paintTool->setRotation(degrees);
+}
+
+void CanvasView::setPaintRotationJitter(qreal degrees)
+{
+    if (m_paintTool)
+        m_paintTool->setRotationJitter(degrees);
+}
+
+void CanvasView::tabletEvent(QTabletEvent* event)
+{
+    // Caneta gráfica: traduzir para eventos de rato sintéticos com a pressão
+    // guardada no contexto (o pipeline de ferramentas é mouse-based).
+    const QTabletEvent::Type t = event->type();
+    if (t == QTabletEvent::TabletPress || t == QTabletEvent::TabletMove) {
+        if (event->pressure() > 0.0)
+            m_tabletPressure = event->pressure();
+    }
+    QMouseEvent::Type type;
+    switch (t) {
+    case QTabletEvent::TabletPress: type = QEvent::MouseButtonPress; break;
+    case QTabletEvent::TabletRelease: type = QEvent::MouseButtonRelease; break;
+    default: type = QEvent::MouseMove; break;
+    }
+    QMouseEvent synthetic(type, event->position(), event->globalPosition(),
+                          event->button(), event->buttons(), event->modifiers());
+    if (type == QEvent::MouseButtonPress)
+        mousePressEvent(&synthetic);
+    else if (type == QEvent::MouseButtonRelease)
+        mouseReleaseEvent(&synthetic);
+    else
+        mouseMoveEvent(&synthetic);
+    if (t == QTabletEvent::TabletRelease)
+        m_tabletPressure = 1.0;
+    event->accept();
 }
 
 void CanvasView::setPaintColor(const QColor& color)

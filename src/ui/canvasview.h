@@ -144,6 +144,8 @@ public:
 
     // Configurações do Corte (Crop)
     void setCropAspectRatio(double ratio);
+    QRectF cropRect() const;
+    void setCropRect(const QRectF& rect);
     void applyCrop();
     void cancelCrop();
 
@@ -181,6 +183,11 @@ public:
     double marqueeFixedWidth() const;
     double marqueeFixedHeight() const;
     void setPaintSpacing(qreal spacing);
+    void setPaintHardness(qreal hardness);
+    void setPaintTexture(const QImage& texture);
+    void setPaintTextureScale(qreal scale);
+    void setPaintRotation(qreal degrees);
+    void setPaintRotationJitter(qreal degrees);
     void setPaintJitter(qreal jitter);
     void setPenStrokeWidth(double width);
     void setPaintSize(int size);
@@ -231,6 +238,7 @@ public slots:
 signals:
     void toolChanged(CanvasTool tool);
     void paintSizeChanged(int size);
+    void cropRectChanged(const QRectF& rect);
     void cloneRadiusChanged(int radius);
     void retouchSizeChanged(int size);
     void healingRadiusChanged(int radius);
@@ -313,6 +321,10 @@ private:
 
     bool m_panning = false;
     bool m_spacePanning = false;
+    qreal m_tabletPressure = 1.0;
+    QRectF m_lastCropRect;
+    bool m_cropRectEmitted = false;
+    void tabletEvent(QTabletEvent* event) override;
     QPointF m_hoverDocPos;
     bool m_hoverValid = false;
     SnapEngine m_snapEngine;

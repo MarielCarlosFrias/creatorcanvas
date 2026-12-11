@@ -58,6 +58,7 @@ struct ToolContext {
     bool showGrid = false;
     bool snapToGrid = false;
     bool paintIntoMask = false; // brush paints into selected layer's alphaMask
+    qreal eventPressure = 1.0; // pressão da caneta do evento actual (tablet); 1 = rato
     PaintChannel paintIntoChannel = PaintChannel::None; // paint one color channel
     int gridSpacing = 20;
     int safeZoneMode = 0;

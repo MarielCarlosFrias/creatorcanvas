@@ -51,6 +51,7 @@ public:
         qreal jitter = 0.0;
         qreal rotation = 0.0;
         qreal rotationJitter = 0.0;
+        qreal hardness = 1.0; // 1 = borda sólida, 0 = mancha totalmente suave
         QImage texture;
         qreal textureScale = 1.0;
     };
@@ -60,7 +61,8 @@ public:
     static QImage paintStroke(const QImage& target, const QPointF& prevPoint, const QPointF& curPoint,
                              const BrushParams& params);
     static void paintStrokeInPlace(QImage& target, const QPointF& prevPoint, const QPointF& curPoint,
-                                   BrushType brush, const QColor& color, int size, qreal opacity = 1.0);
+                                   BrushType brush, const QColor& color, int size, qreal opacity = 1.0,
+                                   qreal hardness = 1.0);
     static void paintStrokeInPlace(QImage& target, const QPointF& prevPoint, const QPointF& curPoint,
                                    const BrushParams& params);
     static QImage floodFill(const QImage& source, const QPoint& seedPoint,
