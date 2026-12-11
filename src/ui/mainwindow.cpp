@@ -544,9 +544,11 @@ void MainWindow::updateResponsiveLayout()
     if (m_toolOptionsBarWidget)
         m_toolOptionsBarWidget->setVisible(hasToolOptions);
     if (m_toolOptionsBar) {
-        m_toolOptionsBar->setVisible(toolsEnabled
-            && (hasToolOptions
-                || (m_transformBarAction && m_transformBarAction->isVisible())));
+        m_toolOptionsBar->setVisible(toolsEnabled && hasToolOptions);
+    }
+    if (m_transformToolBar) {
+        m_transformToolBar->setVisible(toolsEnabled && m_transformBarAction
+                                       && m_transformBarAction->isVisible());
     }
     // NOTA: o CanvasView cuida do próprio resize (re-ajusta em modo fit,
     // preserva o zoom manual). Antes um fitToViewport() aqui zerava o zoom
@@ -3211,6 +3213,32 @@ void MainWindow::buildToolBars()
     m_toolOptionsBarWidget = new ToolOptionsBar(this);
     m_toolOptionsBarWidget->setCanvas(m_canvas);
     m_toolOptionsBarWidget->setI18n(m_i18n);
+    m_toolOptionsBarWidget->setSettings(m_settings);
+    // Sub-modos como ações (menu/paleta): aplicar + sincronizar o combo.
+    for (int i = 0; i < m_actions->paintBrushActions.size(); ++i) {
+        connect(m_actions->paintBrushActions.at(i), &QAction::triggered, this,
+                [this, i]() {
+                    if (m_canvas) m_canvas->setPaintBrush(i);
+                    if (m_toolOptionsBarWidget) m_toolOptionsBarWidget->syncPaintBrushType(i);
+                });
+    }
+    for (int i = 0; i < m_actions->retouchModeActions.size(); ++i) {
+        connect(m_actions->retouchModeActions.at(i), &QAction::triggered, this,
+                [this, i]() {
+                    if (m_canvas) m_canvas->setRetouchMode(i);
+                    if (m_toolOptionsBarWidget) m_toolOptionsBarWidget->syncRetouchMode(i);
+                });
+    }
+    connect(m_toolOptionsBarWidget, &ToolOptionsBar::paintBrushTypeChosen, this,
+            [this](int idx) {
+                if (idx >= 0 && idx < m_actions->paintBrushActions.size())
+                    m_actions->paintBrushActions.at(idx)->setChecked(true);
+            });
+    connect(m_toolOptionsBarWidget, &ToolOptionsBar::retouchModeChosen, this,
+            [this](int idx) {
+                if (idx >= 0 && idx < m_actions->retouchModeActions.size())
+                    m_actions->retouchModeActions.at(idx)->setChecked(true);
+            });
     // Ferramenta de contexto inteligente: sugestões da página Select →
     // ações que já existem (sem duplicar lógica nova).
     connect(m_toolOptionsBarWidget, &ToolOptionsBar::contextActionRequested,
@@ -3252,13 +3280,23 @@ void MainWindow::buildToolBars()
         if (m_canvas) m_canvas->update();
     });
     m_toolOptionsBar->addWidget(m_toolOptionsBarWidget);
-    // Transformação numérica (X/Y/W/H/rotação) da camada selecionada.
-    m_transformBarAction = m_toolOptionsBar->addWidget(m_transformBar);
+    // Transformação numérica (X/Y/W/H/rotação) da camada selecionada, em
+    // linha PRÓPRIA: a partilhar a linha com a barra de opções (que agora
+    // inclui a linha de contexto), ficava escondida no overflow da toolbar
+    // em janelas estreitas.
+    m_transformToolBar = new QToolBar(QStringLiteral("NumericTransform"), this);
+    m_transformToolBar->setObjectName(QStringLiteral("NumericTransformToolBar"));
+    m_transformToolBar->setMovable(false);
+    m_transformToolBar->setFloatable(false);
+    addToolBarBreak(Qt::TopToolBarArea);
+    addToolBar(Qt::TopToolBarArea, m_transformToolBar);
+    m_transformBarAction = m_transformToolBar->addWidget(m_transformBar);
     m_transformBarAction->setObjectName(QStringLiteral("NumericTransformAction"));
 
     m_quickToolBar->hide();
     m_toolsBar->hide();
     m_toolOptionsBar->hide();
+    m_transformToolBar->hide();
 }
 
 void MainWindow::buildMenus()
@@ -3540,6 +3578,7 @@ void MainWindow::showStartScreen()
     if (m_toolsBar) m_toolsBar->hide();
     if (m_toolsBarCompact) m_toolsBarCompact->hide();
     if (m_toolOptionsBar) m_toolOptionsBar->hide();
+    if (m_transformToolBar) m_transformToolBar->hide();
     if (m_startScreen) m_startScreen->refreshRecents();
 }
 

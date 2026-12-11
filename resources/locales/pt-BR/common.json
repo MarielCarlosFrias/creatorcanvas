@@ -65,7 +65,9 @@
     "select.marqueeSub": "Seleção (marquee)",
     "view.zoomSub": "Zoom",
     "view.channelsSub": "Canais",
-    "tools.macros": "Macros e Scripts"
+    "tools.macros": "Macros e Scripts",
+    "tools.brushType": "Tipo de Pincel",
+    "tools.retouchMode": "Modo de Retoque"
   },
   "workspaceDialog": {
     "title": "Layouts de Workspace",

@@ -16,6 +16,7 @@
 
 #include "canvasview.h"
 #include "localization/i18nservice.h"
+#include "services/settingsservice.h"
 #include "themeicons.h"
 
 namespace cc {
@@ -83,6 +84,35 @@ void ToolOptionsBar::setSelectAiEnabled(bool enabled)
         m_selectAiBgBtn->setEnabled(enabled);
 }
 
+void ToolOptionsBar::setSettings(SettingsService* settings)
+{
+    m_settings = settings;
+    m_contextUseCounts.clear();
+    if (m_settings) {
+        const QVariantMap stored = m_settings->customValue(
+            QStringLiteral("contextUseCounts"), QVariantMap()).toMap();
+        for (auto it = stored.constBegin(); it != stored.constEnd(); ++it)
+            m_contextUseCounts.insert(it.key(), it.value().toInt());
+    }
+    refreshContextActions(m_contextState);
+}
+
+void ToolOptionsBar::syncPaintBrushType(int index)
+{
+    if (!m_paintBrushCombo || index < 0 || index >= m_paintBrushCombo->count())
+        return;
+    const QSignalBlocker blocker(m_paintBrushCombo);
+    m_paintBrushCombo->setCurrentIndex(index);
+}
+
+void ToolOptionsBar::syncRetouchMode(int index)
+{
+    if (!m_retouchModeCombo || index < 0 || index >= m_retouchModeCombo->count())
+        return;
+    const QSignalBlocker blocker(m_retouchModeCombo);
+    m_retouchModeCombo->setCurrentIndex(index);
+}
+
 void ToolOptionsBar::refreshContextActions(const ContextState& state)
 {
     m_contextState = state;
@@ -116,6 +146,12 @@ void ToolOptionsBar::refreshContextActions(const ContextState& state)
             btn->setObjectName(QStringLiteral("ContextAction_") + id);
             connect(btn, &QPushButton::clicked, this, [this, id]() {
                 ++m_contextUseCounts[id];
+                if (m_settings) {
+                    QVariantMap map;
+                    for (auto it = m_contextUseCounts.constBegin(); it != m_contextUseCounts.constEnd(); ++it)
+                        map.insert(it.key(), it.value());
+                    m_settings->setCustomValue(QStringLiteral("contextUseCounts"), map);
+                }
                 emit contextActionRequested(id);
             });
             m_selectContextLayout->addWidget(btn);
@@ -131,8 +167,8 @@ void ToolOptionsBar::refreshContextActions(const ContextState& state)
         title = text(QStringLiteral("tools.context.noLayer"), QStringLiteral("No layer selected:"));
     else
         title = text(QStringLiteral("tools.context.title"), QStringLiteral("Suggested for this layer:"));
-    if (m_selectHintLabel)
-        m_selectHintLabel->setText(title);
+    if (m_contextLabel)
+        m_contextLabel->setText(title);
 
     if (state.hasPixelSelection) {
         offer(QStringLiteral("copySelection"), QStringLiteral("Copy selection to new layer"));
@@ -239,8 +275,25 @@ void ToolOptionsBar::syncInitialValues()
 
 void ToolOptionsBar::buildUi()
 {
-    auto* rootLayout = new QHBoxLayout(this);
+    auto* rootLayout = new QVBoxLayout(this);
     rootLayout->setContentsMargins(0, 0, 0, 0);
+    rootLayout->setSpacing(0);
+
+    // Linha de contexto inteligente PERSISTENTE: sugestões do estado actual
+    // (camada/seleção) visíveis com qualquer ferramenta activa — a "próxima
+    // ação provável" depois de, ex., criar uma seleção com a Varinha.
+    auto* contextRow = new QWidget(this);
+    auto* contextRowLayout = new QHBoxLayout(contextRow);
+    contextRowLayout->setContentsMargins(8, 2, 8, 2);
+    contextRowLayout->setSpacing(6);
+    m_contextLabel = new QLabel(this);
+    contextRowLayout->addWidget(m_contextLabel);
+    m_selectContextLayout = new QHBoxLayout();
+    m_selectContextLayout->setContentsMargins(0, 0, 0, 0);
+    m_selectContextLayout->setSpacing(6);
+    contextRowLayout->addLayout(m_selectContextLayout);
+    contextRowLayout->addStretch();
+    rootLayout->addWidget(contextRow);
 
     m_stack = new QStackedWidget(this);
 
@@ -261,11 +314,6 @@ void ToolOptionsBar::buildUi()
         }
     });
 
-    // Ações sugeridas pelo contexto inteligente (refreshContextActions).
-    m_selectContextLayout = new QHBoxLayout();
-    m_selectContextLayout->setContentsMargins(0, 0, 0, 0);
-    m_selectContextLayout->setSpacing(6);
-    selectLayout->addLayout(m_selectContextLayout);
     selectLayout->addWidget(m_selectAiBgBtn);
 
     selectLayout->addStretch();
@@ -485,6 +533,7 @@ void ToolOptionsBar::buildUi()
     m_paintBrushCombo->addItem(QStringLiteral("Eraser"), 4);
     connect(m_paintBrushCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
         if (m_canvas && idx >= 0) m_canvas->setPaintBrush(idx);
+        if (idx >= 0) emit paintBrushTypeChosen(idx);
     });
 
     m_paintColorBtn = new QPushButton(this);
@@ -713,6 +762,7 @@ void ToolOptionsBar::buildUi()
     connect(m_retouchModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this](int index) {
                 if (m_canvas) m_canvas->setRetouchMode(index);
+                if (index >= 0) emit retouchModeChosen(index);
             });
 
     m_retouchSizeLabel = new QLabel(QStringLiteral("Size"), this);
@@ -949,8 +999,8 @@ void ToolOptionsBar::retranslateUi()
     if (!m_i18n)
         return;
 
-    // Rótulo da página Select = título do contexto inteligente (o texto com
-    // todos os atalhos vive agora na Referência Rápida).
+    if (m_selectHintLabel)
+        m_selectHintLabel->setText(m_i18n->t("editor", "tools.selectHint"));
     refreshContextActions(m_contextState);
     if (m_selectAiBgBtn)
         m_selectAiBgBtn->setText(m_i18n ? m_i18n->t("editor", "aiBackground.quickBtn") : QStringLiteral("✂️ Remover Fundo com IA"));

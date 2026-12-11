@@ -18,6 +18,7 @@ namespace cc {
 
 class CanvasView;
 class I18nService;
+class SettingsService;
 
 class ToolOptionsBar final : public QWidget
 {
@@ -35,6 +36,12 @@ public:
     void syncLassoControls();
     /// Enables the Select-page AI background button (image layer selected).
     void setSelectAiEnabled(bool enabled);
+    /// Persists/restores context-action use counts (frequency ordering
+    /// across sessions).
+    void setSettings(SettingsService* settings);
+    /// Reflects menu/palette variant choices into the combos (no re-emit).
+    void syncPaintBrushType(int index);
+    void syncRetouchMode(int index);
 
     /// Smart-context state for the Select page suggestions (see
     /// refreshContextActions). layerKind: 0 none, 1 image, 2 text, 3 shape,
@@ -64,6 +71,9 @@ signals:
     /// selectSubject, adjustments, editText, copySelection,
     /// maskFromSelection, invertSelection, deselect).
     void contextActionRequested(const QString& actionId);
+    /// Brush-type / retouch-mode combo changed (sync menu actions).
+    void paintBrushTypeChosen(int index);
+    void retouchModeChosen(int index);
 
 signals:
     void paintColorChanged(const QColor& color);
@@ -79,6 +89,8 @@ private:
     QStackedWidget* m_stack = nullptr;
 
     QLabel* m_selectHintLabel = nullptr;
+    QLabel* m_contextLabel = nullptr;
+    SettingsService* m_settings = nullptr;
     QPushButton* m_selectAiBgBtn = nullptr;
     QHBoxLayout* m_selectContextLayout = nullptr;
     QHash<QString, int> m_contextUseCounts; // frequência das sugestões (sessão)

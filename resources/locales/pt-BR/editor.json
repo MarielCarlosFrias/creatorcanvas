@@ -227,7 +227,7 @@
     "flood": "Preenchimento",
     "floodName": "Balde de Tinta",
     "flood.tolerance": "Tolerância",
-    "selectHint": "Atalhos: V Mover | M Seleção | Q Laço | X Tesoura | W Varinha | C Cortar | B Pincel | G Gradiente | Shift+G Balde | S Carimbo | U Retoque | J Reparo | P Caneta | A Nós | I Conta-gotas",
+    "selectHint": "Mover: arraste camadas · Shift adiciona à seleção · Ctrl+K encontra comandos",
     "lasso": "Laço Livre + Poligonal",
     "groupMenuHint": "Mais ferramentas neste grupo - botão direito ou clique longo:",
     "marquee": "Seleção retangular / elíptica",

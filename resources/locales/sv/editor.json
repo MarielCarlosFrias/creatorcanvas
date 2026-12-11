@@ -227,7 +227,7 @@
     "flood": "Fyll med hink",
     "floodName": "Hink (fyllning)",
     "flood.tolerance": "Tolerans",
-    "selectHint": "Genvägar: V Flytta | M Markering | Q Lasso | X Sax | W Trollstav | C Beskär | B Pensel | G Gradient | Shift+G Fyllning | S Klon | U Retusch | J Reparation | P Penna | A Noder | I Pipett",
+    "selectHint": "Flytta: dra lager · Shift lägger till i markeringen · Ctrl+K hittar kommandon",
     "lasso": "Frihand + Polygonal remma",
     "groupMenuHint": "Fler verktyg i den här gruppen - högerklicka eller långtryck:",
     "marquee": "Rektangulär / Elliptisk Markering",

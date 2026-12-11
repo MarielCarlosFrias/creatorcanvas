@@ -8,6 +8,9 @@
 #include "ui/navigatorpanel.h"
 #include "ui/swatchpanel.h"
 #include "ui/tooloptionsbar.h"
+#include "ui/actionmanager.h"
+#include "services/settingsservice.h"
+#include "localization/i18nservice.h"
 
 using namespace cc;
 
@@ -21,6 +24,8 @@ private slots:
     void swatchesFollowToolOptionsColor();
     void toolOptionsEmitsColorChange();
     void contextPanelSuggestsActionsForState();
+    void contextFrequencyPersistsAcrossSessions();
+    void variantActionsAreRegisteredAndExclusive();
 };
 
 static Document* makeRedDocument()
@@ -185,6 +190,66 @@ void TestPanels::contextPanelSuggestsActionsForState()
     QVERIFY2(order.indexOf(QStringLiteral("ContextAction_addText"))
                  < order.indexOf(QStringLiteral("ContextAction_importImage")),
              qPrintable(order.join(QStringLiteral(","))));
+}
+
+void TestPanels::contextFrequencyPersistsAcrossSessions()
+{
+    // Clicking a suggestion persists its count; a fresh ToolOptionsBar with
+    // the same settings file restores the ordering.
+    const QString settingsPath = QDir::temp().filePath(
+        QStringLiteral("creatorcanvas-context-test-%1.ini").arg(QRandomGenerator::global()->generate()));
+    QFile::remove(settingsPath);
+    auto orderOf = [](ToolOptionsBar& options) {
+        QStringList names;
+        for (QPushButton* b : options.findChildren<QPushButton*>()) {
+            if (b->objectName().startsWith(QStringLiteral("ContextAction_")))
+                names.append(b->objectName());
+        }
+        return names;
+    };
+    ToolOptionsBar::ContextState empty;
+    empty.hasDocument = true;
+    empty.hasLayers = false;
+    {
+        SettingsService settings(settingsPath);
+        ToolOptionsBar options;
+        options.setSettings(&settings);
+        options.refreshContextActions(empty);
+        options.findChild<QPushButton*>(QStringLiteral("ContextAction_addText"))->click();
+        options.findChild<QPushButton*>(QStringLiteral("ContextAction_addText"))->click();
+    } // destructors flush QSettings
+    {
+        SettingsService settings(settingsPath);
+        ToolOptionsBar options;
+        options.setSettings(&settings);
+        options.refreshContextActions(empty);
+        const QStringList order = orderOf(options);
+        QVERIFY2(order.indexOf(QStringLiteral("ContextAction_addText"))
+                     < order.indexOf(QStringLiteral("ContextAction_importImage")),
+                 qPrintable(order.join(QStringLiteral(","))));
+    }
+    QFile::remove(settingsPath);
+}
+
+void TestPanels::variantActionsAreRegisteredAndExclusive()
+{
+    // Brush types / retouch modes exist as palette-searchable checkable
+    // actions in exclusive groups (first checked by default).
+    QTemporaryDir tmpDir;
+    SettingsService settings(tmpDir.path() + "/settings.json");
+    I18nService i18n(&settings, {":/locales"});
+    QVERIFY(i18n.loadAvailableLanguages());
+    ActionManager actions;
+    actions.createActions(&i18n);
+    QCOMPARE(actions.paintBrushActions.size(), 5);
+    QCOMPARE(actions.retouchModeActions.size(), 6);
+    QVERIFY(actions.paintBrushActions.at(0)->isChecked());
+    QVERIFY(actions.retouchModeActions.at(0)->isChecked());
+    actions.paintBrushActions.at(4)->setChecked(true);
+    QVERIFY(!actions.paintBrushActions.at(0)->isChecked());
+    QVERIFY(actions.paintBrushActions.at(4)->isChecked());
+    QCOMPARE(actions.actionId(actions.paintBrushActions.at(4)), QStringLiteral("tool.paint.eraser"));
+    QCOMPARE(actions.actionId(actions.retouchModeActions.at(5)), QStringLiteral("tool.retouch.sponge"));
 }
 
 QTEST_MAIN(TestPanels)

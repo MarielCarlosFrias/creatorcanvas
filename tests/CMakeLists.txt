@@ -357,6 +357,7 @@ cc_add_test(test_panels unit/test_panels.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/inlinetexteditor.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/aibackgrounddialog.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/maskeditcanvas.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/actionmanager.cpp
 )
 cc_add_test(test_canvas_ops unit/test_canvas_ops.cpp)
 cc_add_test(test_layer_render unit/test_layer_render.cpp)

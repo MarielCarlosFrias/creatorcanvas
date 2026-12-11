@@ -58,6 +58,8 @@ public:
     QMenu* retouchToolsMenu = nullptr;
     QMenu* createToolsMenu = nullptr;
     QMenu* macrosMenu = nullptr;
+    QMenu* brushTypeMenu = nullptr;
+    QMenu* retouchModeMenu = nullptr;
     QMenu* windowMenu = nullptr;
     QMenu* settingsMenu = nullptr;
     QMenu* helpMenu = nullptr;

@@ -614,6 +614,7 @@ private:
     ToolOptionsBar* m_toolOptionsBarWidget = nullptr;
     TransformBar* m_transformBar = nullptr;
     QAction* m_transformBarAction = nullptr;
+    QToolBar* m_transformToolBar = nullptr;
 
     QToolButton* m_zoomButton = nullptr;
     QLabel* m_savedStateLabel = nullptr;

@@ -527,6 +527,29 @@ void ActionManager::createActions(I18nService* i18n)
     toolPenAction = makeTool(ThemeIcons::toolPen(), QKeySequence(QStringLiteral("P")));
     toolVectorNodesAction = makeTool(ThemeIcons::toolVectorNodes(), QKeySequence(QStringLiteral("A")));
 
+    // Sub-modos (tipos de pincel / modos de retoque) como ações pesquisáveis:
+    // antes só existiam nos combos da barra de opções, invisíveis à paleta.
+    auto makeVariantGroup = [this](int count) {
+        auto* group = new QActionGroup(this);
+        group->setExclusive(true);
+        QList<QAction*> list;
+        for (int i = 0; i < count; ++i) {
+            auto* act = new QAction(this);
+            act->setCheckable(true);
+            group->addAction(act);
+            list.append(act);
+        }
+        if (!list.isEmpty())
+            list.first()->setChecked(true);
+        return list;
+    };
+    paintBrushActions = makeVariantGroup(5);
+    for (QAction* act : paintBrushActions)
+        act->setIcon(ThemeIcons::toolPaint());
+    retouchModeActions = makeVariantGroup(6);
+    for (QAction* act : retouchModeActions)
+        act->setIcon(ThemeIcons::toolRetouch());
+
     // --- Filtros & IA ---
     removeBgAiAction = new QAction(this);
     removeBgAiAction->setIcon(ThemeIcons::actionSparklesAi());
@@ -994,6 +1017,25 @@ void ActionManager::retranslate(I18nService* i18n)
     setToolHint(toolPenAction,        "tools.pen",        QStringLiteral("P"));
     setToolHint(toolVectorNodesAction, "tools.vectorNodes", QStringLiteral("A"));
 
+    static const char* const kBrushKeys[] = {
+        "tools.paint.brush", "tools.paint.pencil", "tools.paint.highlighter",
+        "tools.paint.airbrush", "tools.paint.eraser",
+    };
+    for (int i = 0; i < paintBrushActions.size() && i < 5; ++i) {
+        const QString name = i18n->t("editor", QLatin1String(kBrushKeys[i]));
+        paintBrushActions.at(i)->setText(name);
+        paintBrushActions.at(i)->setToolTip(name);
+    }
+    static const char* const kRetouchKeys[] = {
+        "tools.retouch.blur", "tools.retouch.sharpen", "tools.retouch.smudge",
+        "tools.retouch.dodge", "tools.retouch.burn", "tools.retouch.sponge",
+    };
+    for (int i = 0; i < retouchModeActions.size() && i < 6; ++i) {
+        const QString name = i18n->t("editor", QLatin1String(kRetouchKeys[i]));
+        retouchModeActions.at(i)->setText(name);
+        retouchModeActions.at(i)->setToolTip(name);
+    }
+
     const QString eyedropperText = i18n->t("editor", "tools.eyedropper");
     toolEyedropperAction->setText(eyedropperText);
     toolEyedropperAction->setToolTip(QStringLiteral("%1 (I)").arg(eyedropperText));
@@ -1235,6 +1277,18 @@ void ActionManager::registerShortcutActions()
     add("tool.paint", toolPaintAction); add("tool.gradient", toolGradientAction); add("tool.flood", toolFloodAction);
     add("tool.eyedropper", toolEyedropperAction); add("tool.pen", toolPenAction);
     add("tool.vectorNodes", toolVectorNodesAction); add("tool.retouch", toolRetouchAction); add("tool.healing", toolHealingAction);
+    static const char* const kBrushIds[] = {
+        "tool.paint.brush", "tool.paint.pencil", "tool.paint.highlighter",
+        "tool.paint.airbrush", "tool.paint.eraser",
+    };
+    for (int i = 0; i < paintBrushActions.size() && i < 5; ++i)
+        add(kBrushIds[i], paintBrushActions.at(i));
+    static const char* const kRetouchIds[] = {
+        "tool.retouch.blur", "tool.retouch.sharpen", "tool.retouch.smudge",
+        "tool.retouch.dodge", "tool.retouch.burn", "tool.retouch.sponge",
+    };
+    for (int i = 0; i < retouchModeActions.size() && i < 6; ++i)
+        add(kRetouchIds[i], retouchModeActions.at(i));
     static const char* const adjustmentRegistry[] = {
         "adjustments.brightnessContrast", "adjustments.hueSaturation",
         "adjustments.shadowsHighlights", "adjustments.vignette",

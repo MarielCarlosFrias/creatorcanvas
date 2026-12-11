@@ -227,7 +227,7 @@
     "flood": "Flood Fill",
     "floodName": "Paint Bucket (Fill)",
     "flood.tolerance": "Tolerance",
-    "selectHint": "Shortcuts: V Move | M Marquee | Q Lasso | X Scissors | W Magic Wand | C Crop | B Brush | G Gradient | Shift+G Bucket | S Clone | U Retouch | J Healing | P Pen | A Nodes | I Eyedropper",
+    "selectHint": "Move: drag layers · Shift adds to selection · Ctrl+K finds any command",
     "lasso": "Freehand + Polygonal Lasso",
     "groupMenuHint": "More tools in this group - right-click or long-press:",
     "marquee": "Rectangular / Elliptical Marquee",

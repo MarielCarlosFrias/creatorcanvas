@@ -65,7 +65,9 @@
     "select.marqueeSub": "Markering",
     "view.zoomSub": "Zoom",
     "view.channelsSub": "Kanaler",
-    "tools.macros": "Makron och skript"
+    "tools.macros": "Makron och skript",
+    "tools.brushType": "Penseltyp",
+    "tools.retouchMode": "Retuschläge"
   },
   "workspaceDialog": {
     "title": "Arbetsyte-layouter",

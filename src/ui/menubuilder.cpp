@@ -302,6 +302,13 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     retouchToolsMenu->addAction(m_actions->toolRetouchAction);
     retouchToolsMenu->addAction(m_actions->toolHealingAction);
     retouchToolsMenu->addAction(m_actions->toolEyedropperAction);
+    retouchToolsMenu->addSeparator();
+    brushTypeMenu = retouchToolsMenu->addMenu(QString());
+    for (QAction* act : m_actions->paintBrushActions)
+        brushTypeMenu->addAction(act);
+    retouchModeMenu = retouchToolsMenu->addMenu(QString());
+    for (QAction* act : m_actions->retouchModeActions)
+        retouchModeMenu->addAction(act);
 
     createToolsMenu = toolsMenu->addMenu(QString());
     createToolsMenu->addAction(m_actions->addTextAction);
@@ -425,6 +432,10 @@ void MenuBuilder::retranslate(I18nService* i18n)
         createToolsMenu->setTitle(i18n->t("common", "menu.tools.create"));
     if (macrosMenu)
         macrosMenu->setTitle(i18n->t("common", "menu.tools.macros"));
+    if (brushTypeMenu)
+        brushTypeMenu->setTitle(i18n->t("common", "menu.tools.brushType"));
+    if (retouchModeMenu)
+        retouchModeMenu->setTitle(i18n->t("common", "menu.tools.retouchMode"));
     if (windowMenu)
         windowMenu->setTitle(i18n->t("common", "menu.window"));
     if (settingsMenu)

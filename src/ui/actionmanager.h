@@ -212,6 +212,11 @@ public:
     QAction* distortRippleAction = nullptr;
     /// Ações do submenu Image ▸ Adjustments (na ordem de kAdjustmentTypes).
     QList<QAction*> adjustmentActions;
+    /// Sub-modos de pincel/retoque como ações (menu Ferramentas + paleta):
+    /// 5 tipos de pincel e 6 modos de retoque, grupos exclusivos próprios
+    /// (não entram no toolGroup das CanvasTools).
+    QList<QAction*> paintBrushActions;
+    QList<QAction*> retouchModeActions;
 
     QAction* settingsAction = nullptr;
     QAction* shortcutsAction = nullptr;
