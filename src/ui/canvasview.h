@@ -169,6 +169,19 @@ public:
 
     /// Opções da caneta (traço do caminho Bézier).
     void setPenStrokeColor(const QColor& color);
+    void setWandCombineMode(int mode);
+    void setMarqueeCombineMode(int mode);
+    void setLassoCombineMode(int mode);
+    void setPenFillColor(const QColor& color);
+    void finishPenPath();
+    void cancelPenPath();
+    void vectorToggleClosed();
+    void vectorDeleteNode();
+    double marqueeFixedRatio() const;
+    double marqueeFixedWidth() const;
+    double marqueeFixedHeight() const;
+    void setPaintSpacing(qreal spacing);
+    void setPaintJitter(qreal jitter);
     void setPenStrokeWidth(double width);
     void setPaintSize(int size);
     void setPaintOpacity(qreal opacity);
@@ -218,6 +231,9 @@ public slots:
 signals:
     void toolChanged(CanvasTool tool);
     void paintSizeChanged(int size);
+    void cloneRadiusChanged(int radius);
+    void retouchSizeChanged(int size);
+    void healingRadiusChanged(int radius);
     void zoomChanged(double zoom);
     void cursorMoved(const QPointF& documentPos);
     void fileDropped(const QString& filePath);
@@ -297,6 +313,8 @@ private:
 
     bool m_panning = false;
     bool m_spacePanning = false;
+    QPointF m_hoverDocPos;
+    bool m_hoverValid = false;
     SnapEngine m_snapEngine;
     QList<GuideLine> m_activeGuides;
     QPoint m_lastMousePos;

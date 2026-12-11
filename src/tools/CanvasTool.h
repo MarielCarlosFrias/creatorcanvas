@@ -98,6 +98,10 @@ public:
     virtual void mouseDoubleClick(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) {
         Q_UNUSED(event); Q_UNUSED(docPos); Q_UNUSED(ctx);
     }
+    /// O ponteiro saiu do canvas: limpar estados de hover (anéis fantasmas).
+    virtual void mouseLeave(const ToolContext& ctx) {
+        Q_UNUSED(ctx);
+    }
 
     virtual void keyPress(QKeyEvent* event, const ToolContext& ctx) {
         Q_UNUSED(event); Q_UNUSED(ctx);

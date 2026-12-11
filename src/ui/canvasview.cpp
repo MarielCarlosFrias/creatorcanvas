@@ -713,9 +713,23 @@ void CanvasView::updateCursor(const QPointF& widgetPos)
         return;
     }
 
+    // Alt temporário = conta-gotas (exceto onde Alt é gesto da ferramenta).
+    if ((QGuiApplication::keyboardModifiers() & Qt::AltModifier)
+        && m_tool != CanvasTool::Vector && m_tool != CanvasTool::VectorNodes
+        && m_tool != CanvasTool::CloneStamp && m_tool != CanvasTool::Healing
+        && m_tool != CanvasTool::Marquee && m_tool != CanvasTool::Lasso
+        && m_tool != CanvasTool::MagicWand) {
+        setCursor(Qt::CrossCursor);
+        return;
+    }
+
     if (m_tool == CanvasTool::Scissors || m_tool == CanvasTool::MagicWand
         || m_tool == CanvasTool::CloneStamp || m_tool == CanvasTool::Paint
-        || m_tool == CanvasTool::FloodFill) {
+        || m_tool == CanvasTool::FloodFill || m_tool == CanvasTool::Eyedropper
+        || m_tool == CanvasTool::Lasso || m_tool == CanvasTool::Marquee
+        || m_tool == CanvasTool::Gradient || m_tool == CanvasTool::Retouch
+        || m_tool == CanvasTool::Healing || m_tool == CanvasTool::Vector
+        || m_tool == CanvasTool::VectorNodes) {
         setCursor(Qt::CrossCursor);
         return;
     }
@@ -1005,6 +1019,37 @@ void CanvasView::paintEvent(QPaintEvent*)
         m_activeTool->drawOverlay(&painter, makeToolContext());
     }
 
+    // Lupa do conta-gotas: chip com a cor sob o cursor (ferramenta Eyedropper
+    // ou Alt temporário nas ferramentas sem gesto Alt próprio).
+    if (m_hoverValid && m_document) {
+        const bool ownsAlt = m_tool == CanvasTool::Vector || m_tool == CanvasTool::VectorNodes
+            || m_tool == CanvasTool::CloneStamp || m_tool == CanvasTool::Healing
+            || m_tool == CanvasTool::Marquee || m_tool == CanvasTool::Lasso
+            || m_tool == CanvasTool::MagicWand;
+        const bool altTemp = (QGuiApplication::keyboardModifiers() & Qt::AltModifier) && !ownsAlt;
+        if (m_tool == CanvasTool::Eyedropper || altTemp) {
+            const QColor sampled = sampleColorAt(m_hoverDocPos);
+            if (sampled.isValid()) {
+                const QPointF dev = docToDevice().map(m_hoverDocPos);
+                const QRectF chip(dev.x() + 14, dev.y() - 54, 76, 36);
+                painter.save();
+                painter.setRenderHint(QPainter::Antialiasing, true);
+                painter.setPen(QPen(QColor(255, 255, 255, 220), 1.0));
+                painter.setBrush(sampled);
+                painter.drawRoundedRect(chip, 5, 5);
+                const int lum = (sampled.red() * 299 + sampled.green() * 587 + sampled.blue() * 114) / 1000;
+                painter.setPen(lum > 140 ? QColor(20, 20, 20) : QColor(245, 245, 245));
+                QFont chipFont = painter.font();
+                chipFont.setPointSize(9);
+                chipFont.setBold(true);
+                painter.setFont(chipFont);
+                painter.drawText(chip, Qt::AlignCenter,
+                                 QStringLiteral("#%1").arg(sampled.name().mid(1).toUpper()));
+                painter.restore();
+            }
+        }
+    }
+
     if (m_tool == CanvasTool::Select) {
         if (!m_selectedId.isNull()) {
             Layer* layer = m_document->findLayer(m_selectedId);
@@ -1196,11 +1241,15 @@ void CanvasView::mousePressEvent(QMouseEvent* event)
         }
     }
 
-    // A caneta, os nós, o carimbo e a ferramenta de recuperação usam Alt nos seus próprios gestos:
-    // nesses modos o atalho global de eyedropper não rouba o evento.
+    // Caneta, nós, carimbo, recuperação E as ferramentas de seleção usam Alt
+    // nos seus próprios gestos (Alt=subtrair, Shift+Alt=intersectar no
+    // Marquee/Laço/Varinha): o eyedropper temporário não rouba o evento
+    // nesses modos (antes Alt+clique amos­trava cor e o gesto perdia-se).
     const bool toolOwnsAlt = m_activeTool
         && (m_tool == CanvasTool::Vector || m_tool == CanvasTool::VectorNodes
-            || m_tool == CanvasTool::CloneStamp || m_tool == CanvasTool::Healing);
+            || m_tool == CanvasTool::CloneStamp || m_tool == CanvasTool::Healing
+            || m_tool == CanvasTool::Marquee || m_tool == CanvasTool::Lasso
+            || m_tool == CanvasTool::MagicWand);
     if (m_tool == CanvasTool::Eyedropper
         || ((event->modifiers() & Qt::AltModifier) && event->button() == Qt::LeftButton
             && !toolOwnsAlt)) {
@@ -1350,12 +1399,17 @@ void CanvasView::mouseMoveEvent(QMouseEvent* event)
     const QPointF docPos = deviceToDoc().map(QPointF(event->pos()));
 
     if (m_tool != CanvasTool::Select && !m_gestureHandler.isInteracting() && !m_rubberBanding) {
+        m_hoverDocPos = docPos;
+        m_hoverValid = true;
         if (m_activeTool) {
             m_activeTool->mouseMove(event, docPos, makeToolContext());
         }
+        updateCursor(event->pos());
         emit cursorMoved(docPos);
         return;
     }
+    m_hoverDocPos = docPos;
+    m_hoverValid = true;
 
     if (m_activeTool) {
         m_activeTool->mouseMove(event, docPos, makeToolContext());
@@ -1481,7 +1535,10 @@ void CanvasView::mouseReleaseEvent(QMouseEvent* event)
         && (event->button() == Qt::MiddleButton
             || event->button() == Qt::LeftButton)) {
         m_panning = false;
-        setCursor(m_spacePanning ? Qt::OpenHandCursor : Qt::ArrowCursor);
+        if (m_spacePanning)
+            setCursor(Qt::OpenHandCursor);
+        else
+            updateCursor(event->pos());
         event->accept();
         return;
     }
@@ -1638,12 +1695,29 @@ void CanvasView::keyPressEvent(QKeyEvent* event)
         event->accept();
         return;
     }
-    // [ ] ajustam o tamanho do pincel (a dica da ferramenta promete isto).
-    if (m_tool == CanvasTool::Paint && m_paintTool
-        && (event->key() == Qt::Key_BracketLeft || event->key() == Qt::Key_BracketRight)) {
+    // [ ] ajustam o tamanho/raio da ferramenta de pincel activa (a dica do
+    // Pincel promete isto; vale também para Carimbo/Retoque/Reparo).
+    if ((event->key() == Qt::Key_BracketLeft || event->key() == Qt::Key_BracketRight)
+        && (m_tool == CanvasTool::Paint || m_tool == CanvasTool::CloneStamp
+            || m_tool == CanvasTool::Retouch || m_tool == CanvasTool::Healing)) {
         const int step = (event->modifiers() & Qt::ShiftModifier) ? 10 : 2;
         const int delta = event->key() == Qt::Key_BracketLeft ? -step : step;
-        setPaintSize(qBound(1, m_paintTool->size() + delta, 200));
+        switch (m_tool) {
+        case CanvasTool::Paint:
+            if (m_paintTool) setPaintSize(qBound(1, m_paintTool->size() + delta, 200));
+            break;
+        case CanvasTool::CloneStamp:
+            if (m_cloneTool) setCloneRadius(qBound(1, m_cloneTool->radius() + delta, 100));
+            break;
+        case CanvasTool::Retouch:
+            if (m_retouchTool) setRetouchSize(qBound(4, m_retouchTool->size() + delta, 200));
+            break;
+        case CanvasTool::Healing:
+            if (m_healingTool) setHealingRadius(qBound(4, m_healingTool->radius() + delta, 120));
+            break;
+        default:
+            break;
+        }
         event->accept();
         return;
     }
@@ -1852,6 +1926,9 @@ void CanvasView::resizeEvent(QResizeEvent* event)
 
 void CanvasView::leaveEvent(QEvent* event)
 {
+    m_hoverValid = false;
+    if (m_activeTool)
+        m_activeTool->mouseLeave(makeToolContext());
     update();
     QWidget::leaveEvent(event);
 }
@@ -2144,8 +2221,10 @@ void CanvasView::openSelectionActionsMenu()
 
 void CanvasView::setCloneRadius(int radius)
 {
-    if (m_cloneTool)
+    if (m_cloneTool) {
         m_cloneTool->setRadius(radius);
+        emit cloneRadiusChanged(m_cloneTool->radius());
+    }
     update();
 }
 
@@ -2178,6 +2257,81 @@ void CanvasView::setPenStrokeWidth(double width)
 {
     if (m_penTool)
         m_penTool->setStrokeWidth(width);
+}
+
+void CanvasView::setWandCombineMode(int mode)
+{
+    if (m_wandTool)
+        m_wandTool->setCombineMode(mode);
+}
+
+void CanvasView::setMarqueeCombineMode(int mode)
+{
+    if (m_marqueeTool)
+        m_marqueeTool->setCombineMode(mode);
+}
+
+void CanvasView::setLassoCombineMode(int mode)
+{
+    if (m_lassoTool)
+        m_lassoTool->setCombineMode(mode);
+}
+
+void CanvasView::setPenFillColor(const QColor& color)
+{
+    if (m_penTool)
+        m_penTool->setFillColor(color);
+}
+
+void CanvasView::finishPenPath()
+{
+    if (m_penTool)
+        m_penTool->finishPath(makeToolContext());
+}
+
+void CanvasView::cancelPenPath()
+{
+    if (m_penTool)
+        m_penTool->cancel(makeToolContext());
+}
+
+void CanvasView::vectorToggleClosed()
+{
+    if (m_vectorNodeTool)
+        m_vectorNodeTool->toggleClosed(makeToolContext());
+}
+
+void CanvasView::vectorDeleteNode()
+{
+    if (m_vectorNodeTool)
+        m_vectorNodeTool->deleteSelectedNode(makeToolContext());
+}
+
+double CanvasView::marqueeFixedRatio() const
+{
+    return m_marqueeTool ? m_marqueeTool->fixedRatio() : 0.0;
+}
+
+double CanvasView::marqueeFixedWidth() const
+{
+    return m_marqueeTool ? m_marqueeTool->fixedWidth() : 0.0;
+}
+
+double CanvasView::marqueeFixedHeight() const
+{
+    return m_marqueeTool ? m_marqueeTool->fixedHeight() : 0.0;
+}
+
+void CanvasView::setPaintSpacing(qreal spacing)
+{
+    if (m_paintTool)
+        m_paintTool->setSpacing(spacing);
+}
+
+void CanvasView::setPaintJitter(qreal jitter)
+{
+    if (m_paintTool)
+        m_paintTool->setJitter(jitter);
 }
 
 void CanvasView::setPaintColor(const QColor& color)
@@ -2318,7 +2472,10 @@ void CanvasView::setRetouchMode(int mode)
 
 void CanvasView::setRetouchSize(int size)
 {
-    if (m_retouchTool) m_retouchTool->setSize(size);
+    if (m_retouchTool) {
+        m_retouchTool->setSize(size);
+        emit retouchSizeChanged(m_retouchTool->size());
+    }
 }
 
 void CanvasView::setRetouchStrength(qreal strength)
@@ -2333,7 +2490,10 @@ void CanvasView::setHealingMode(int mode)
 
 void CanvasView::setHealingRadius(int radius)
 {
-    if (m_healingTool) m_healingTool->setRadius(radius);
+    if (m_healingTool) {
+        m_healingTool->setRadius(radius);
+        emit healingRadiusChanged(m_healingTool->radius());
+    }
 }
 
 void CanvasView::setHealingStrength(qreal strength)
