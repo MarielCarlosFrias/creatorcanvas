@@ -127,6 +127,10 @@ public:
     void setLassoFeather(int feather);
     void setLassoMagnetic(bool magnetic);
     void setLassoMagneticRadius(int radius);
+    bool lassoPolygonal() const;
+    int lassoFeather() const;
+    bool lassoMagnetic() const;
+    int lassoMagneticRadius() const;
     void setGradientRadial(bool radial);
     void setGradientStartColor(const QColor& color);
     void setGradientEndColor(const QColor& color);

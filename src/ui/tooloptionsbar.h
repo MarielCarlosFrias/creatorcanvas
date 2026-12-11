@@ -112,6 +112,18 @@ private:
     QSlider* m_marqueeFeatherSlider = nullptr;
     QLabel* m_marqueeFeatherValueLabel = nullptr;
 
+    // Página dedicada do laço (antes partilhava a do marquee: o slider de
+    // feather ligava ao marquee e os modos Poligonal/Magnético não tinham
+    // controlos visíveis).
+    QCheckBox* m_lassoPolygonalCheck = nullptr;
+    QCheckBox* m_lassoMagneticCheck = nullptr;
+    QLabel* m_lassoFeatherLabel = nullptr;
+    QSlider* m_lassoFeatherSlider = nullptr;
+    QLabel* m_lassoFeatherValueLabel = nullptr;
+    QLabel* m_lassoRadiusLabel = nullptr;
+    QSlider* m_lassoRadiusSlider = nullptr;
+    QLabel* m_lassoRadiusValueLabel = nullptr;
+
     QLabel* m_gradientTypeLabel = nullptr;
     QComboBox* m_gradientTypeCombo = nullptr;
     QPushButton* m_gradientStartColorBtn = nullptr;

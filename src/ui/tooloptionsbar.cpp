@@ -11,6 +11,7 @@
 #include <QStackedWidget>
 #include <QScrollArea>
 #include <QColorDialog>
+#include <QSignalBlocker>
 
 #include "canvasview.h"
 #include "localization/i18nservice.h"
@@ -32,7 +33,7 @@ int toolOptionsPageIndex(CanvasTool tool)
     case CanvasTool::FloodFill:  return 6;
     case CanvasTool::Eyedropper: return 7;
     case CanvasTool::Marquee:    return 8;
-    case CanvasTool::Lasso:      return 8;   // mesma página de opções de seleção (marquee)
+    case CanvasTool::Lasso:      return 13;  // página dedicada do laço
     case CanvasTool::Gradient:   return 9;
     case CanvasTool::Retouch:    return 10;
     case CanvasTool::Healing:    return 11;
@@ -74,6 +75,26 @@ void ToolOptionsBar::setCurrentTool(CanvasTool tool)
 {
     if (m_stack) {
         m_stack->setCurrentIndex(toolOptionsPageIndex(tool));
+    }
+    // Reflete o estado actual do laço (pode ter sido mudado pelos toggles do
+    // menu Seleccionar) sem re-disparar os setters.
+    if (tool == CanvasTool::Lasso && m_canvas) {
+        auto syncCheck = [](QCheckBox* c, bool v) {
+            if (!c) return;
+            const QSignalBlocker blocker(c);
+            c->setChecked(v);
+        };
+        auto syncSlider = [](QSlider* s, QLabel* lbl, int v) {
+            if (!s) return;
+            const QSignalBlocker blocker(s);
+            s->setValue(v);
+            if (lbl)
+                lbl->setText(QStringLiteral("%1 px").arg(v));
+        };
+        syncCheck(m_lassoPolygonalCheck, m_canvas->lassoPolygonal());
+        syncCheck(m_lassoMagneticCheck, m_canvas->lassoMagnetic());
+        syncSlider(m_lassoFeatherSlider, m_lassoFeatherValueLabel, m_canvas->lassoFeather());
+        syncSlider(m_lassoRadiusSlider, m_lassoRadiusValueLabel, m_canvas->lassoMagneticRadius());
     }
 }
 
@@ -694,6 +715,58 @@ void ToolOptionsBar::buildUi()
     m_stack->addWidget(healingPage);
     m_stack->addWidget(penPage);
 
+    // --- Página 13: Laço (poligonal / magnético / feather / raio) ---
+    QWidget* lassoPage = new QWidget(this);
+    auto* lassoLayout = new QHBoxLayout(lassoPage);
+    lassoLayout->setContentsMargins(8, 2, 8, 2);
+    lassoLayout->setSpacing(8);
+
+    m_lassoPolygonalCheck = new QCheckBox(QStringLiteral("Polygonal"), this);
+    connect(m_lassoPolygonalCheck, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_canvas) m_canvas->setLassoPolygonal(on);
+    });
+    lassoLayout->addWidget(m_lassoPolygonalCheck);
+
+    m_lassoMagneticCheck = new QCheckBox(QStringLiteral("Magnetic"), this);
+    connect(m_lassoMagneticCheck, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_canvas) m_canvas->setLassoMagnetic(on);
+    });
+    lassoLayout->addWidget(m_lassoMagneticCheck);
+
+    m_lassoFeatherLabel = new QLabel(QStringLiteral("Feather"), this);
+    lassoLayout->addWidget(m_lassoFeatherLabel);
+    m_lassoFeatherSlider = new QSlider(Qt::Horizontal, this);
+    m_lassoFeatherSlider->setRange(0, 50);
+    m_lassoFeatherSlider->setValue(0);
+    m_lassoFeatherSlider->setMinimumWidth(90);
+    m_lassoFeatherValueLabel = new QLabel(QStringLiteral("0 px"), this);
+    m_lassoFeatherValueLabel->setMinimumWidth(44);
+    connect(m_lassoFeatherSlider, &QSlider::valueChanged, this, [this](int v) {
+        if (m_lassoFeatherValueLabel)
+            m_lassoFeatherValueLabel->setText(QStringLiteral("%1 px").arg(v));
+        if (m_canvas) m_canvas->setLassoFeather(v);
+    });
+    lassoLayout->addWidget(m_lassoFeatherSlider);
+    lassoLayout->addWidget(m_lassoFeatherValueLabel);
+
+    m_lassoRadiusLabel = new QLabel(QStringLiteral("Magnetic Radius"), this);
+    lassoLayout->addWidget(m_lassoRadiusLabel);
+    m_lassoRadiusSlider = new QSlider(Qt::Horizontal, this);
+    m_lassoRadiusSlider->setRange(2, 64);
+    m_lassoRadiusSlider->setValue(12);
+    m_lassoRadiusSlider->setMinimumWidth(90);
+    m_lassoRadiusValueLabel = new QLabel(QStringLiteral("12 px"), this);
+    m_lassoRadiusValueLabel->setMinimumWidth(44);
+    connect(m_lassoRadiusSlider, &QSlider::valueChanged, this, [this](int v) {
+        if (m_lassoRadiusValueLabel)
+            m_lassoRadiusValueLabel->setText(QStringLiteral("%1 px").arg(v));
+        if (m_canvas) m_canvas->setLassoMagneticRadius(v);
+    });
+    lassoLayout->addWidget(m_lassoRadiusSlider);
+    lassoLayout->addWidget(m_lassoRadiusValueLabel);
+    lassoLayout->addStretch();
+    m_stack->addWidget(lassoPage);
+
     // Scroll Area wrapper
     m_stack->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     m_scrollArea = new QScrollArea(this);
@@ -721,6 +794,7 @@ void ToolOptionsBar::applyCompact(bool compact)
                           m_cloneRadiusLabel, m_cloneHardnessLabel, m_cloneOpacityLabel,
                           m_paintSizeLabel, m_paintOpacityLabel, m_floodTolLabel,
                           m_marqueeShapeLabel, m_marqueeFeatherLabel,
+                          m_lassoFeatherLabel, m_lassoRadiusLabel,
                           m_gradientTypeLabel, m_gradientOpacityLabel,
                           m_retouchModeLabel, m_retouchSizeLabel, m_retouchStrengthLabel,
                           m_healingModeLabel, m_healingRadiusLabel,
@@ -732,6 +806,7 @@ void ToolOptionsBar::applyCompact(bool compact)
     for (QSlider* slider : {m_paintSizeSlider, m_paintOpacitySlider, m_floodTolSlider,
                             m_wandTolSlider, m_cloneRadiusSlider, m_cloneHardnessSlider,
                             m_cloneOpacitySlider, m_marqueeFeatherSlider,
+                            m_lassoFeatherSlider, m_lassoRadiusSlider,
                             m_gradientOpacitySlider, m_retouchSizeSlider,
                             m_retouchStrengthSlider, m_healingRadiusSlider,
                             m_healingStrengthSlider}) {
@@ -820,6 +895,15 @@ void ToolOptionsBar::retranslateUi()
     }
     if (m_marqueeFeatherLabel)
         m_marqueeFeatherLabel->setText(m_i18n->t("editor", "tools.marquee.feather") + QStringLiteral(":"));
+
+    if (m_lassoPolygonalCheck)
+        m_lassoPolygonalCheck->setText(m_i18n->t("common", "selection.lassoPolygonal"));
+    if (m_lassoMagneticCheck)
+        m_lassoMagneticCheck->setText(m_i18n->t("common", "selection.lassoMagnetic"));
+    if (m_lassoFeatherLabel)
+        m_lassoFeatherLabel->setText(m_i18n->t("editor", "tools.marquee.feather") + QStringLiteral(":"));
+    if (m_lassoRadiusLabel)
+        m_lassoRadiusLabel->setText(m_i18n->t("editor", "selection.lasso.magneticRadiusTitle") + QStringLiteral(":"));
 
     if (m_gradientTypeLabel)
         m_gradientTypeLabel->setText(m_i18n->t("editor", "tools.gradient.type") + QStringLiteral(":"));

@@ -2258,6 +2258,26 @@ void CanvasView::setLassoMagneticRadius(int radius)
     if (m_lassoTool) m_lassoTool->setMagneticRadius(radius);
 }
 
+bool CanvasView::lassoPolygonal() const
+{
+    return m_lassoTool && m_lassoTool->isPolygonal();
+}
+
+int CanvasView::lassoFeather() const
+{
+    return m_lassoTool ? m_lassoTool->feather() : 0;
+}
+
+bool CanvasView::lassoMagnetic() const
+{
+    return m_lassoTool && m_lassoTool->isMagnetic();
+}
+
+int CanvasView::lassoMagneticRadius() const
+{
+    return m_lassoTool ? m_lassoTool->magneticRadius() : 12;
+}
+
 
 void CanvasView::setGradientRadial(bool radial)
 {

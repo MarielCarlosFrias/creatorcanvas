@@ -70,24 +70,35 @@ QPointF LassoTool::snapToEdge(const std::vector<float>& edges, const QSize& size
     const int minX = qMax(0, cx - r), maxX = qMin(size.width() - 1, cx + r);
     const int minY = qMax(0, cy - r), maxY = qMin(size.height() - 1, cy + r);
 
-    float best = -1.0f;
+    // Escolhe por força PONDERADA pela distância (gaussiana, sigma = r/2):
+    // antes vencia simplesmente a maior magnitude no raio, por isso textura
+    // forte a 10 px ganhava à aresta real junto ao cursor e o snap saltava
+    // para longe, destruindo a precisão do traçado.
+    const float sigma = std::max(1.0f, 0.5f * static_cast<float>(r));
+    const float gaussDenom = 2.0f * sigma * sigma;
+    float bestScore = -1.0f;
+    float bestEdge = 0.0f;
     float bestDist = std::numeric_limits<float>::max();
     int bx = cx, by = cy;
     for (int y = minY; y <= maxY; ++y) {
         for (int x = minX; x <= maxX; ++x) {
             const float e = edges[static_cast<std::size_t>(y) * size.width() + x];
+            if (e <= 0.0f)
+                continue;
             const float dx = static_cast<float>(x) - static_cast<float>(point.x());
             const float dy = static_cast<float>(y) - static_cast<float>(point.y());
             const float d = dx * dx + dy * dy;
-            if (e > best || (e == best && d < bestDist)) {
-                best = e;
+            const float score = e * std::exp(-d / gaussDenom);
+            if (score > bestScore || (score == bestScore && d < bestDist)) {
+                bestScore = score;
+                bestEdge = e;
                 bestDist = d;
                 bx = x;
                 by = y;
             }
         }
     }
-    if (best <= 0.0f)
+    if (bestEdge <= 0.0f)
         return point; // flat image: no edge to snap to
     return QPointF(bx, by);
 }
@@ -105,6 +116,56 @@ std::vector<QPointF> LassoTool::magneticPath(const std::vector<float>& edges, co
     out.push_back(start);
     if (start == target)
         return out;
+
+    // Segmentos longos: caminha a partir do ponto actual (já colado à aresta)
+    // com probes intermédios na direcção do alvo, cada probe "snapped" à
+    // aresta próxima, e corre Dijkstra por troço curto. A janela única com
+    // cap de 384 px recortava os extremos para o centro do segmento e os
+    // troços fora da janela viravam cordas rectas a cortar o contorno
+    // (desvio de dezenas de px); âncoras sobre a corda recta também falham
+    // quando a corda se afasta da curva mais que o raio de snap.
+    constexpr double kDirectMaxPx = 96.0;
+    // Passo curto: a curvatura local pode afastar a aresta da direcção ao
+    // alvo em ~15 px por cada 48 px; probes a cada 16 px ficam dentro do
+    // raio de snap e a caminhada cola à curva.
+    constexpr double kWalkStepPx = 16.0;
+    const double segmentLen = QLineF(start, target).length();
+    if (segmentLen > kDirectMaxPx) {
+        std::vector<QPointF> joined;
+        joined.push_back(start);
+        QPointF current = start;
+        double remaining = segmentLen;
+        for (int guard = 0; guard < 10000 && remaining > kDirectMaxPx; ++guard) {
+            const QPointF dir = (target - current) / remaining;
+            const QPointF probe = current + dir * kWalkStepPx;
+            QPointF anchor = snapToEdge(edges, size, probe, radius);
+            // Sem aresta perto do probe (snap devolve o probe) ou snap que
+            // não avança para o alvo: usar o probe cru para não estagnar.
+            if (anchor == current
+                || QLineF(anchor, target).length() >= remaining)
+                anchor = probe;
+            const std::vector<QPointF> sub = magneticPath(edges, size, current, anchor, radius);
+            for (const QPointF& pt : sub) {
+                if (joined.empty() || joined.back() != pt)
+                    joined.push_back(pt);
+            }
+            current = joined.back();
+            const double newRemaining = QLineF(current, target).length();
+            if (newRemaining >= remaining) // sem progresso: recta final
+                break;
+            remaining = newRemaining;
+        }
+        if (QLineF(current, target).length() > 0.0) {
+            const std::vector<QPointF> tail = magneticPath(edges, size, current, target, radius);
+            for (const QPointF& pt : tail) {
+                if (joined.empty() || joined.back() != pt)
+                    joined.push_back(pt);
+            }
+        }
+        if (joined.back() != target)
+            joined.push_back(target);
+        return joined;
+    }
 
     int minX = qMax(0, static_cast<int>(std::floor(std::min(start.x(), target.x()))) - radius);
     int maxX = qMin(size.width() - 1, static_cast<int>(std::ceil(std::max(start.x(), target.x()))) + radius);

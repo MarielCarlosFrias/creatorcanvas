@@ -1225,6 +1225,59 @@ private slots:
         QVERIFY(sel.constScanLine(10)[10] == 0);    // fora não selecionado
     }
 
+    void lassoMagneticLongSegmentFollowsCurve()
+    {
+        // Vertical wavy boundary: white where x > curve(y), y in [0,900).
+        // Arm-like contours are long and curved; a single click pair can be
+        // 600+ px apart (the reported failure: straight chord cutting across).
+        const int W = 240, H = 900;
+        auto curveX = [](double y) { return 120.0 + 55.0 * std::sin(y / 170.0); };
+        QImage img(W, H, QImage::Format_ARGB32);
+        img.fill(Qt::black);
+        {
+            QPainter p(&img);
+            p.setPen(Qt::NoPen);
+            p.setBrush(Qt::white);
+            QPainterPath path;
+            path.moveTo(curveX(0), 0);
+            for (int y = 0; y <= H; y += 8)
+                path.lineTo(curveX(y), y);
+            path.lineTo(W, H);
+            path.lineTo(W, 0);
+            path.closeSubpath();
+            p.fillPath(path, Qt::white);
+        }
+        const std::vector<float> edges = LassoTool::computeEdgeMap(img);
+        const QPointF from(curveX(100), 100);
+        const QPointF to(curveX(800), 800);
+        const auto path = LassoTool::magneticPath(edges, img.size(), from, to, 12);
+        QVERIFY2(path.size() > 100, qPrintable(QStringLiteral("path points=%1").arg(path.size())));
+        double maxDev = 0;
+        for (const QPointF& pt : path)
+            maxDev = std::max(maxDev, std::abs(pt.x() - curveX(pt.y())));
+        QVERIFY2(maxDev <= 6.0,
+                 qPrintable(QStringLiteral("max deviation from curve = %1 px (path points=%2)")
+                                .arg(maxDev, 0, 'f', 1).arg(path.size())));
+    }
+
+    void lassoSnapPrefersNearEdgeOverDistantStrongEdge()
+    {
+        // Within the snap radius there is a moderate edge 2 px away (where the
+        // cursor actually is) and a very strong texture edge 10 px away.
+        // Snapping to the distant texture destroys precision.
+        const QSize size(100, 100);
+        std::vector<float> edges(static_cast<std::size_t>(size.width()) * size.height(), 0.0f);
+        auto setE = [&](int x, int y, float v) { edges[static_cast<std::size_t>(y) * size.width() + x] = v; };
+        setE(52, 50, 120.0f);   // near, moderate
+        setE(53, 50, 130.0f);   // near, moderate
+        setE(60, 50, 255.0f);   // far, strong
+        const QPointF s = LassoTool::snapToEdge(edges, size, QPointF(50, 50), 12);
+        const double dist = QLineF(s, QPointF(50, 50)).length();
+        QVERIFY2(dist <= 4.0,
+                 qPrintable(QStringLiteral("snapped to (%1,%2), %3 px away")
+                                .arg(s.x()).arg(s.y()).arg(dist, 0, 'f', 1)));
+    }
+
 };
 
 QTEST_MAIN(TestToolsExtras)
