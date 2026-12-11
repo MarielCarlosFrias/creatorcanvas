@@ -4,6 +4,7 @@
 
 #include <QBuffer>
 #include <QCryptographicHash>
+#include <algorithm>
 
 namespace cc {
 
@@ -166,7 +167,16 @@ QImage AssetStore::previewImage(const LayerId& id, int maxDimension) const
         return {};
     if (orig.width() <= maxDimension && orig.height() <= maxDimension)
         return orig;
-    if (asset->displayPreview.isNull()) {
+    // A cache guarda UMA preview: se foi gerada para um ecrã pequeno
+    // (ex.: 1200 px) e agora é pedido mais detalhe (zoom maior), tem de ser
+    // regenerada a partir do original — antes ficava para sempre na primeira
+    // resolução pedida e o ecrã aparecia desfocado ao ampliar.
+    const int origLong = std::max(orig.width(), orig.height());
+    const int cachedLong = asset->displayPreview.isNull()
+                               ? 0
+                               : std::max(asset->displayPreview.width(),
+                                          asset->displayPreview.height());
+    if (cachedLong == 0 || (cachedLong < maxDimension && cachedLong < origLong)) {
         asset->displayPreview = orig.scaled(maxDimension, maxDimension,
                                             Qt::KeepAspectRatio,
                                             Qt::SmoothTransformation);

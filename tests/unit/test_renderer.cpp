@@ -638,6 +638,66 @@ private slots:
         clearRendererCaches();
     }
 
+    void adjustmentCompositeStaysSharpAtScreenResolution()
+    {
+        // Regression: the interactive compositing buffer was hard-capped at
+        // 1200 px regardless of on-screen size, then stretched back with
+        // nearest-neighbour — the whole canvas looked blurred/distorted
+        // during any interaction with an adjustment layer on the stack.
+        // The cap must never go below the device-pixel size of the document
+        // rect: rendered at 1:1 (identity transform) a 1600 px document must
+        // stay sharp even in interactive mode.
+        Document doc(1600, 1200);
+        QImage img(1600, 1200, QImage::Format_ARGB32);
+        for (int y = 0; y < 1200; ++y)
+            for (int x = 0; x < 1600; ++x)
+                img.setPixel(x, y, ((x + y) % 2 == 0) ? qRgb(0, 0, 0) : qRgb(255, 255, 255));
+        auto layer = std::make_unique<ImageLayer>();
+        layer->assetId = doc.assets().addImage(img);
+        layer->naturalWidth = 1600;
+        layer->naturalHeight = 1200;
+        layer->transform.position = QPointF(800, 600);
+        QVERIFY(doc.addLayer(std::move(layer)));
+        auto adj = std::make_unique<AdjustmentLayer>();
+        adj->kind = AdjustmentType::BrightnessContrast;
+        adj->parameters = {{QStringLiteral("brightness"), 10.0},
+                           {QStringLiteral("contrast"), 10.0}};
+        QVERIFY(doc.addLayer(std::move(adj)));
+
+        RenderOptions options;
+        options.drawCheckerboard = false;
+        options.interactive = true;
+        QImage out(1600, 1200, QImage::Format_RGB32);
+        out.fill(Qt::black);
+        renderTo(out, doc, options);
+
+        double sum = 0;
+        const int y = 600;
+        for (int x = 10; x + 1 < 1590; ++x)
+            sum += std::abs(int(qRed(out.pixel(x, y))) - int(qRed(out.pixel(x + 1, y))));
+        const double sharpness = sum / 1579.0;
+        QVERIFY2(sharpness >= 200.0,
+                 qPrintable(QStringLiteral("adjacent-pixel contrast collapsed to %1")
+                                .arg(sharpness, 0, 'f', 1)));
+        clearRendererCaches();
+    }
+
+    void previewImageCacheUpgradesWhenMoreDetailRequested()
+    {
+        // The single-slot display preview must regenerate at a larger size
+        // when more detail is requested (e.g. after zooming in), instead of
+        // serving the first low-res preview forever.
+        Document doc(64, 64);
+        QImage img(3000, 100, QImage::Format_ARGB32);
+        img.fill(Qt::white);
+        const LayerId assetId = doc.assets().addImage(img);
+        QVERIFY(!assetId.isNull());
+        QCOMPARE(doc.assets().previewImage(assetId, 1200).width(), 1200);
+        QCOMPARE(doc.assets().previewImage(assetId, 2000).width(), 2000);
+        // Smaller request afterwards still served from the larger cache.
+        QCOMPARE(doc.assets().previewImage(assetId, 1200).width(), 2000);
+    }
+
     void layerCacheReappliesBlendModeOnEveryBlit()
     {
         Document doc(16, 16);

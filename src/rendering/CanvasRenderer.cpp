@@ -1433,14 +1433,24 @@ void drawLayerContent(QPainter* painter, const Layer& layer, const Document& doc
     }
     case LayerType::Image: {
         const auto& image = static_cast<const ImageLayer&>(layer);
-        const QImage pixels = (options.previewLayerId == image.id() && !options.previewImage.isNull())
-            ? options.previewImage
-            : options.interactive
-            // 1200 px: cache de displayPreview mais barato e draws de frame
-            // muito mais leves em fotos pesadas; detalhe fino volta no
-            // release do mouse (caminho full-res).
-            ? doc.assets().previewImage(image.assetId, 1200)
-            : doc.assets().decodedImage(image.assetId);
+        QImage pixels;
+        if (options.previewLayerId == image.id() && !options.previewImage.isNull()) {
+            pixels = options.previewImage;
+        } else if (options.interactive) {
+            // Preview interactiva: cache mais barata e frames mais leves em
+            // fotos pesadas, mas nunca abaixo da resolução em píxeis de
+            // dispositivo a que a camada é desenhada (transform do painter já
+            // inclui zoom × escala da camada) — senão ampliações ficam
+            // desfocadas durante qualquer gesto.
+            const QTransform pt = painter->transform();
+            const double scaleX = std::hypot(pt.m11(), pt.m21());
+            const double scaleY = std::hypot(pt.m12(), pt.m22());
+            const int needed = static_cast<int>(std::ceil(std::max(
+                image.naturalWidth * scaleX, image.naturalHeight * scaleY)));
+            pixels = doc.assets().previewImage(image.assetId, std::max(1200, needed));
+        } else {
+            pixels = doc.assets().decodedImage(image.assetId);
+        }
         if (!pixels.isNull()) {
             QImage maskedPixels = pixels;
             if (!image.alphaMask.isNull() && image.maskEnabled) {
@@ -1920,15 +1930,23 @@ void SoftwareRenderer::renderDocument(const Document& doc, QPainter* painter,
         const QSize docSize(doc.width(), doc.height());
 
         // No modo interativo (arrasto de camada/handles) o buffer de composição
-        // é reduzido (máx. 1200 px) e não entra na cache de compósito: cada
-        // frame de arrasto tem revisão nova, e o ajuste píxel-a-píxel sobre o
-        // buffer em tamanho cheio era o que travava a UI com ajustes na pilha.
+        // pode ser reduzido e não entra na cache de compósito: cada frame de
+        // arrasto tem revisão nova, e o ajuste píxel-a-píxel sobre o buffer em
+        // tamanho cheio era o que travava a UI com ajustes na pilha.
+        // A redução NUNCA fica abaixo da resolução em píxeis de dispositivo
+        // do rect do documento no ecrã: com o tecto fixo de 1200 px, um
+        // documento grande visualizado a 100%+ saía do buffer reduzido e era
+        // esticado de volta — ecrã inteiro desfocado/distórcido durante
+        // qualquer interação com ajustes na pilha.
         QSize bufferSize = docSize;
         QTransform baseTransform;
-        const bool downscale = options.interactive
-                               && qMax(docSize.width(), docSize.height()) > 1200;
+        const double docLong = qMax(docSize.width(), docSize.height());
+        const double deviceLong = std::ceil(std::max(canvasOnDevice.width(),
+                                                     canvasOnDevice.height()));
+        const double targetLong = std::max(1200.0, deviceLong);
+        const bool downscale = options.interactive && docLong > targetLong;
         if (downscale) {
-            const double f = 1200.0 / qMax(docSize.width(), docSize.height());
+            const double f = targetLong / docLong;
             bufferSize = QSize(qMax(1, int(docSize.width() * f)),
                                qMax(1, int(docSize.height() * f)));
             baseTransform.scale(f, f);
@@ -1959,7 +1977,9 @@ void SoftwareRenderer::renderDocument(const Document& doc, QPainter* painter,
         painter->save();
         painter->setTransform(docToDevice);
         painter->setClipRect(canvasRect);
-        painter->setRenderHint(QPainter::SmoothPixmapTransform, !options.interactive);
+        // Sempre suavizado: quando o buffer foi reduzido, esticá-lo de volta
+        // com nearest-neighbour (modo interactivo) pixelava/distórcia a tela.
+        painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
         if (downscale) {
             // buffer reduzido → esticar de volta para o tamanho do documento
             painter->drawImage(QRectF(0, 0, docSize.width(), docSize.height()),
