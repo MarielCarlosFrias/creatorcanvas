@@ -88,6 +88,8 @@ signals:
 
 private:
     void buildUi();
+    /// Stack width follows the CURRENT page only (see buildUi scroll area).
+    void updateStackWidthLimits();
     void syncInitialValues();
 
     CanvasView* m_canvas = nullptr;

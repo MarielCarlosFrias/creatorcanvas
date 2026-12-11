@@ -297,6 +297,7 @@ void ToolOptionsBar::setCurrentTool(CanvasTool tool)
         syncMarqueeControls();
     if (tool == CanvasTool::Crop)
         syncCropControls();
+    updateStackWidthLimits();
 }
 
 void ToolOptionsBar::syncLassoControls()
@@ -384,6 +385,8 @@ void ToolOptionsBar::buildUi()
     rootLayout->addWidget(contextRow);
 
     m_stack = new QStackedWidget(this);
+    connect(m_stack, &QStackedWidget::currentChanged, this,
+            [this](int) { updateStackWidthLimits(); });
 
     // --- Página 0: Seleção (Select) ---
     QWidget* selectPage = new QWidget(this);
@@ -1350,6 +1353,25 @@ void ToolOptionsBar::buildUi()
     ));
 
     rootLayout->addWidget(m_scrollArea);
+    updateStackWidthLimits();
+}
+
+void ToolOptionsBar::updateStackWidthLimits()
+{
+    if (!m_stack)
+        return;
+    // Sem isto, a QStackedWidget usa a largura da página mais larga (Pincel,
+    // ~1200 px) como mínimo permanente: o scroll horizontal ficava enorme
+    // mesmo nas páginas que cabem, com vazio ao rolar para a direita.
+    QWidget* current = m_stack->currentWidget();
+    const int w = current ? current->sizeHint().width() : 0;
+    if (w <= 0) {
+        m_stack->setMinimumWidth(0);
+        m_stack->setMaximumWidth(QWIDGETSIZE_MAX);
+        return;
+    }
+    m_stack->setMinimumWidth(w);
+    m_stack->setMaximumWidth(w);
 }
 
 void ToolOptionsBar::applyCompact(bool compact)
@@ -1388,6 +1410,7 @@ void ToolOptionsBar::applyCompact(bool compact)
         if (combo)
             combo->setMinimumWidth(hideLabels ? 56 : 80);
     }
+    updateStackWidthLimits();
 }
 
 void ToolOptionsBar::retranslateUi()
@@ -1625,6 +1648,7 @@ void ToolOptionsBar::retranslateUi()
         m_vectorDeleteBtn->setText(m_i18n->t("editor", "tools.vectorNodes.deleteNode"));
     if (m_penWidthLabel)
         m_penWidthLabel->setText(m_i18n->t("editor", "shape.strokeWidth") + QStringLiteral(":"));
+    updateStackWidthLimits();
 }
 
 } // namespace cc

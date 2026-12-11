@@ -1,5 +1,7 @@
 #include <QtTest>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QTemporaryDir>
 #include <QSettings>
 
@@ -26,6 +28,7 @@ private slots:
     void contextPanelSuggestsActionsForState();
     void contextFrequencyPersistsAcrossSessions();
     void variantActionsAreRegisteredAndExclusive();
+    void optionsScrollRangeFollowsCurrentPage();
 };
 
 static Document* makeRedDocument()
@@ -250,6 +253,33 @@ void TestPanels::variantActionsAreRegisteredAndExclusive()
     QVERIFY(actions.paintBrushActions.at(4)->isChecked());
     QCOMPARE(actions.actionId(actions.paintBrushActions.at(4)), QStringLiteral("tool.paint.eraser"));
     QCOMPARE(actions.actionId(actions.retouchModeActions.at(5)), QStringLiteral("tool.retouch.sponge"));
+}
+
+void TestPanels::optionsScrollRangeFollowsCurrentPage()
+{
+    // Regression: the stacked options pages made the scroll area's range
+    // follow the WIDEST page (Paint, ~1200 px) even on narrow pages like
+    // Select - a long phantom scrollbar with empty space to the right.
+    ToolOptionsBar options;
+    options.resize(900, 160);
+    options.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&options));
+    auto* scroll = options.findChild<QScrollArea*>(QStringLiteral("ToolOptionsScrollArea"));
+    QVERIFY(scroll != nullptr);
+
+    options.setCurrentTool(CanvasTool::Select);
+    QCoreApplication::processEvents();
+    QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+
+    // The Paint page really is wider than 900 px: scrolling there is legit.
+    options.setCurrentTool(CanvasTool::Paint);
+    QCoreApplication::processEvents();
+    QVERIFY(scroll->horizontalScrollBar()->maximum() > 0);
+
+    // Back to Select: phantom range must disappear again.
+    options.setCurrentTool(CanvasTool::Select);
+    QCoreApplication::processEvents();
+    QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
 }
 
 QTEST_MAIN(TestPanels)

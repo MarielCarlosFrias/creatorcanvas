@@ -1636,9 +1636,14 @@ void MainWindow::buildLayersDock()
     resizeDocks({m_textDock, m_layersDock}, {340, 260}, Qt::Vertical);
     setTabPosition(Qt::RightDockWidgetArea, QTabWidget::North);
 
-    // Tabs de dock: scroll buttons + elide (tooltips nativos do Qt cobrem titulo truncado)
+    // Tabs de dock: SEM scroll buttons (as setas roubavam ~36 px e faziam as
+    // abas parecerem brigar por lugar, com a última cortada); a elisão trata
+    // dos casos estreitos e todas as abas continuam clicáveis. As abas de
+    // documentos mantêm scroll buttons (podem ser muitas).
     for (QTabBar* tabs : findChildren<QTabBar*>()) {
-        tabs->setUsesScrollButtons(true);
+        if (tabs == m_docTabs)
+            continue;
+        tabs->setUsesScrollButtons(false);
         tabs->setElideMode(Qt::ElideRight);
     }
 
