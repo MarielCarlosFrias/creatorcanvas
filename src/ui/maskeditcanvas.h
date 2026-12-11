@@ -44,6 +44,7 @@ private:
     QRect getPixmapRect() const;
     float scaleFactor() const;
     void applyBrush(const QPoint& imgPos);
+    void applyBrushLine(const QPoint& from, const QPoint& to);
     static QImage renderWithBackground(const QImage& img, const QColor& bgColor);
 
     QImage m_originalImage;

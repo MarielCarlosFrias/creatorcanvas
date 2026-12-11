@@ -288,6 +288,21 @@ void MaskEditCanvas::mousePressEvent(QMouseEvent* event)
     }
 }
 
+void MaskEditCanvas::applyBrushLine(const QPoint& from, const QPoint& to)
+{
+    // Interpola carimbos entre eventos do rato: sem isto, movimentos rápidos
+    // deixavam pontos desligados em vez de um traço contínuo.
+    const double dist = std::hypot(double(to.x() - from.x()), double(to.y() - from.y()));
+    const int step = std::max(1, m_brushRadius / 2);
+    const int steps = std::max(1, static_cast<int>(std::ceil(dist / step)));
+    for (int i = 1; i <= steps; ++i) {
+        const double t = static_cast<double>(i) / steps;
+        const QPoint p(qRound(from.x() + (to.x() - from.x()) * t),
+                       qRound(from.y() + (to.y() - from.y()) * t));
+        applyBrush(p);
+    }
+}
+
 void MaskEditCanvas::mouseMoveEvent(QMouseEvent* event)
 {
     const QPoint oldCursor = m_cursorPos;
@@ -296,7 +311,14 @@ void MaskEditCanvas::mouseMoveEvent(QMouseEvent* event)
     if (m_painting && (event->buttons() & Qt::LeftButton)) {
         const QPoint imgPos = widgetToImage(event->pos());
         if (imgPos.x() >= 0 && imgPos.y() >= 0) {
-            applyBrush(imgPos);
+            const bool lastValid = !m_editBuffer.isNull()
+                && m_lastPoint.x() >= 0 && m_lastPoint.y() >= 0
+                && m_lastPoint.x() < m_editBuffer.width()
+                && m_lastPoint.y() < m_editBuffer.height();
+            if (lastValid && m_lastPoint != imgPos)
+                applyBrushLine(m_lastPoint, imgPos);
+            else
+                applyBrush(imgPos);
             m_lastPoint = imgPos;
             needRepaint = true;
         }

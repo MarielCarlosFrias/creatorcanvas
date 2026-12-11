@@ -6,6 +6,8 @@
 #include <QPainter>
 #include <QPointer>
 #include <QToolButton>
+#include <QMouseEvent>
+#include <QApplication>
 #include <atomic>
 #include <memory>
 
@@ -27,6 +29,7 @@ private slots:
     void testCanvasViewConsecutiveCalls();
     void testResultAppliedOnlyToTargetLayer();
     void testDialogResetActionReachesMaskCanvas();
+    void testMaskBrushStrokeIsContinuous();
     void testSharedInstanceCachesSessionPerModelPath();
     void testApplyMatteSubjectHoleSpecksAndCancel();
 };
@@ -221,6 +224,38 @@ void TestAiQuick::testDialogResetActionReachesMaskCanvas()
     QVERIFY(resetAction);
     resetAction->trigger();
     QTRY_COMPARE_WITH_TIMEOUT(doneSpy.count(), 1, 1000);
+}
+
+void TestAiQuick::testMaskBrushStrokeIsContinuous()
+{
+    // Fast mouse movement must produce a continuous stroke, not disconnected
+    // stamps at the sampled event positions.
+    QImage src(100, 100, QImage::Format_RGBA8888);
+    src.fill(qRgba(200, 30, 30, 255));
+
+    MaskEditCanvas canvas;
+    canvas.resize(200, 200); // scale 2x: widget (20,100) <-> image (10,50)
+    canvas.show();
+    canvas.setImage(src, src);
+    canvas.setMode(MaskEditCanvas::Erase);
+    canvas.setBrushRadius(3);
+
+    auto send = [&canvas](QEvent::Type type, const QPoint& pos, Qt::MouseButtons buttons) {
+        QMouseEvent ev(type, pos, pos, Qt::LeftButton, buttons, Qt::NoModifier);
+        QApplication::sendEvent(&canvas, &ev);
+    };
+    send(QEvent::MouseButtonPress, QPoint(21, 101), Qt::LeftButton);
+    send(QEvent::MouseMove, QPoint(181, 101), Qt::LeftButton); // jump to image x=90
+    send(QEvent::MouseButtonRelease, QPoint(181, 101), Qt::NoButton);
+
+    const QImage edited = canvas.getEditedImage();
+    QVERIFY(!edited.isNull());
+    // Midpoint of the stroke must be erased (alpha 0) thanks to interpolation.
+    QCOMPARE(qAlpha(edited.pixel(50, 50)), 0);
+    QCOMPARE(qAlpha(edited.pixel(10, 50)), 0);
+    QCOMPARE(qAlpha(edited.pixel(90, 50)), 0);
+    // Away from the stroke the image stays opaque.
+    QCOMPARE(qAlpha(edited.pixel(50, 10)), 255);
 }
 
 void TestAiQuick::testSharedInstanceCachesSessionPerModelPath()
