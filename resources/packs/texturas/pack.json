@@ -162,6 +162,31 @@
       "file": "rasgado-3.jpg",
       "key": "pack.texturas.rasgado-3",
       "category": "texture"
+    },
+    {
+      "file": "glued-1.png",
+      "key": "pack.texturas.glued-1",
+      "category": "texture"
+    },
+    {
+      "file": "glued-2.png",
+      "key": "pack.texturas.glued-2",
+      "category": "texture"
+    },
+    {
+      "file": "glued-3.png",
+      "key": "pack.texturas.glued-3",
+      "category": "texture"
+    },
+    {
+      "file": "free-1.jpg",
+      "key": "pack.texturas.free-1",
+      "category": "texture"
+    },
+    {
+      "file": "free-4.jpg",
+      "key": "pack.texturas.free-4",
+      "category": "texture"
     }
   ]
 }

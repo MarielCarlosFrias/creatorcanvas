@@ -98,6 +98,30 @@
       "key": "pack.sobreposicoes.grunge-10",
       "category": "overlay",
       "blend": "screen"
+    },
+    {
+      "file": "grade-1.jpg",
+      "key": "pack.sobreposicoes.grade-1",
+      "category": "overlay",
+      "blend": "screen"
+    },
+    {
+      "file": "grade-2.jpg",
+      "key": "pack.sobreposicoes.grade-2",
+      "category": "overlay",
+      "blend": "screen"
+    },
+    {
+      "file": "particulas-douradas.jpg",
+      "key": "pack.sobreposicoes.golden-particles",
+      "category": "overlay",
+      "blend": "screen"
+    },
+    {
+      "file": "bokeh.jpg",
+      "key": "pack.sobreposicoes.bokeh",
+      "category": "overlay",
+      "blend": "screen"
     }
   ]
 }

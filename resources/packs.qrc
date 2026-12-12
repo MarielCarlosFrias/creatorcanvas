@@ -75,5 +75,34 @@
         <file>packs/sobreposicoes/poeira-4.png</file>
         <file>packs/sobreposicoes/poeira-5.png</file>
         <file>packs/sobreposicoes/poeira-6.png</file>
-  </qresource>
+          <file>packs/texturas/glued-1.png</file>
+        <file>packs/texturas/glued-2.png</file>
+        <file>packs/texturas/glued-3.png</file>
+        <file>packs/texturas/free-1.jpg</file>
+        <file>packs/texturas/free-4.jpg</file>
+        <file>packs/sobreposicoes/grade-1.jpg</file>
+        <file>packs/sobreposicoes/grade-2.jpg</file>
+        <file>packs/sobreposicoes/particulas-douradas.jpg</file>
+        <file>packs/sobreposicoes/bokeh.jpg</file>
+        <file>packs/elementos/pack.json</file>
+        <file>packs/elementos/abraco.png</file>
+        <file>packs/elementos/balao-fala.png</file>
+        <file>packs/elementos/brilho-azul.png</file>
+        <file>packs/elementos/brilho-dourado.png</file>
+        <file>packs/elementos/brilho-verde.png</file>
+        <file>packs/elementos/brilho-vermelho.png</file>
+        <file>packs/elementos/burst-cyan.png</file>
+        <file>packs/elementos/burst-pink.png</file>
+        <file>packs/elementos/coracao-pequeno.png</file>
+        <file>packs/elementos/coracao.png</file>
+        <file>packs/elementos/emoji-bravo.png</file>
+        <file>packs/elementos/emoji-confuso.png</file>
+        <file>packs/elementos/emoji-pensando.png</file>
+        <file>packs/elementos/emoji-triste.png</file>
+        <file>packs/elementos/explosao.png</file>
+        <file>packs/elementos/fogo.png</file>
+        <file>packs/elementos/nuvens.png</file>
+        <file>packs/elementos/saco-dinamheiro.png</file>
+        <file>packs/elementos/thumbs-up.png</file>
+</qresource>
 </RCC>

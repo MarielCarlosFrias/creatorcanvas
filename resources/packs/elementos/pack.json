@@ -1,0 +1,102 @@
+{
+  "id": "elementos",
+  "version": 1,
+  "source": "Pack de edicao (Documentos) - ver resources/packs/README.md",
+  "items": [
+    {
+      "file": "thumbs-up.png",
+      "key": "pack.elementos.thumbs-up",
+      "category": "sticker"
+    },
+    {
+      "file": "nuvens.png",
+      "key": "pack.elementos.clouds",
+      "category": "sticker"
+    },
+    {
+      "file": "burst-pink.png",
+      "key": "pack.elementos.pink-burst",
+      "category": "sticker"
+    },
+    {
+      "file": "burst-cyan.png",
+      "key": "pack.elementos.cyan-burst",
+      "category": "sticker"
+    },
+    {
+      "file": "balao-fala.png",
+      "key": "pack.elementos.speech-bubble",
+      "category": "sticker"
+    },
+    {
+      "file": "coracao.png",
+      "key": "pack.elementos.heart",
+      "category": "sticker"
+    },
+    {
+      "file": "coracao-pequeno.png",
+      "key": "pack.elementos.small-heart",
+      "category": "sticker"
+    },
+    {
+      "file": "explosao.png",
+      "key": "pack.elementos.burst-lines",
+      "category": "sticker"
+    },
+    {
+      "file": "brilho-azul.png",
+      "key": "pack.elementos.blue-glow",
+      "category": "sticker"
+    },
+    {
+      "file": "brilho-verde.png",
+      "key": "pack.elementos.green-glow",
+      "category": "sticker"
+    },
+    {
+      "file": "brilho-vermelho.png",
+      "key": "pack.elementos.red-glow",
+      "category": "sticker"
+    },
+    {
+      "file": "brilho-dourado.png",
+      "key": "pack.elementos.gold-glow",
+      "category": "sticker"
+    },
+    {
+      "file": "fogo.png",
+      "key": "pack.elementos.fire",
+      "category": "sticker"
+    },
+    {
+      "file": "saco-dinamheiro.png",
+      "key": "pack.elementos.money-bag",
+      "category": "sticker"
+    },
+    {
+      "file": "emoji-triste.png",
+      "key": "pack.elementos.sad-emoji",
+      "category": "sticker"
+    },
+    {
+      "file": "emoji-confuso.png",
+      "key": "pack.elementos.confused-emoji",
+      "category": "sticker"
+    },
+    {
+      "file": "abraco.png",
+      "key": "pack.elementos.hug",
+      "category": "sticker"
+    },
+    {
+      "file": "emoji-bravo.png",
+      "key": "pack.elementos.angry-emoji",
+      "category": "sticker"
+    },
+    {
+      "file": "emoji-pensando.png",
+      "key": "pack.elementos.thinking-emoji",
+      "category": "sticker"
+    }
+  ]
+}
