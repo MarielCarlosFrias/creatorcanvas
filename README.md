@@ -171,7 +171,6 @@ CreatorCanvas Architecture
 - C++20 compliant compiler (GCC 11+, Clang 14+, MSVC 2022)
 - CMake ≥ 3.24 & Ninja
 - Qt 6.x development packages (Core, Gui, Widgets, Test)
-- **SFML 3.0** (Graphics, Window, System) — powers *Image ▸ Edit in MiniPaint*; without it the editor is simply not built
 
 ### 🐧 Linux (Ubuntu / Debian)
 
@@ -210,8 +209,6 @@ build\windows-release\bin\Release\CreatorCanvas.exe
 
 > **Windows Packaging**: The repository contains pre-configured packaging scripts in `packaging/windows/` (NSIS installer script and portable distribution script).
 
-> **Built-in external editor**: *Image ▸ Edit in MiniPaint* launches `minipaint-standalone`, built in-tree from the vendored module in `3rdparty/minipaint` (SFML 3). It lands in `bin/` beside `CreatorCanvas`, is shipped by the install rules and bundled with its SFML libraries in the packages. To build a different checkout instead, set `-DCC_MINIPAINT_SOURCE_DIR=/path/to/minipaint`, or disable it with `-DCC_MINIPAINT_SOURCE_DIR=OFF` (then `CC_MINIPAINT_BINARY`/`PATH` discovery still applies).
-
 ---
 
 ## 🧪 Quality & Testing
@@ -244,7 +241,7 @@ Contribuições são bem-vindas! Comece por aqui:
 1. **Leia o guia completo**: [`AGENTS.md`](AGENTS.md), [`CONTRIBUTING.md`](CONTRIBUTING.md) e [`DOCUMENTATION.md`](DOCUMENTATION.md)
 2. **Verifique o estado atual**: abra uma issue antes de começar a implementar algo grande
 3. **Faça o fork**, crie uma branch (`git checkout -b feat/minha-mudanca`), faça suas alterações e envie um PR
-4. **Testes**: os 74 testes automatizados ativos devem passar (`ctest --output-on-failure`; o smoke test interativo do MiniPaint fica desativado por padrão quando não há display)
+4. **Testes**: os testes automatizados devem passar (`ctest --output-on-failure`)
 5. **Strings de usuário**: nada hardcoded — use `I18nService::t("namespace", "chave")` e adicione a chave em todos os catálogos embarcados (`en`, `pt-BR`, `sv`)
 6. **Commits**: use Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, etc.) ou marque com milestone (`M<n>: <descrição>`)
 

@@ -364,6 +364,10 @@ void ActionManager::createActions(I18nService* i18n)
     smartConvertAction->setIcon(ThemeIcons::layerTypeImage());
     smartResetAction = new QAction(this);
     smartResetAction->setIcon(ThemeIcons::actionUndo());
+    smartEditAction = new QAction(this);
+    smartEditAction->setIcon(ThemeIcons::layerTypeImage());
+    smartUpdateAction = new QAction(this);
+    smartUpdateAction->setIcon(ThemeIcons::actionCheck());
     textBehindSubjectAction = new QAction(this);
 
     flipHAction = new QAction(this);
@@ -574,9 +578,6 @@ void ActionManager::createActions(I18nService* i18n)
     mockupAction->setIcon(ThemeIcons::actionMockup());
     mockupAction->setEnabled(false);
 
-    editInMiniPaintAction = new QAction(this);
-    editInMiniPaintAction->setIcon(ThemeIcons::actionExport());
-    editInMiniPaintAction->setEnabled(false);
 
     filterActions.clear();
     for (int i = 0; i < 11; ++i) {
@@ -935,6 +936,8 @@ void ActionManager::retranslate(I18nService* i18n)
     rasterizeLayerAction->setText(i18n->t("common", "action.rasterizeLayer"));
     smartConvertAction->setText(i18n->t("common", "menu.layer.smartConvert"));
     smartResetAction->setText(i18n->t("common", "menu.layer.smartReset"));
+    smartEditAction->setText(i18n->t("common", "menu.layer.smartEdit"));
+    smartUpdateAction->setText(i18n->t("common", "menu.layer.smartUpdate"));
     textBehindSubjectAction->setText(i18n->t("common", "action.textBehindSubject"));
 
     flipHAction->setText(i18n->t("common", "menu.layer.flipH"));
@@ -1091,8 +1094,6 @@ void ActionManager::retranslate(I18nService* i18n)
     removeBgAiQuickAction->setText(i18n->t("editor", "ai.quickRemoveBackground"));
     mockupAction->setText(i18n->t("editor", "ai.mockup"));
 
-    editInMiniPaintAction->setText(i18n->t("editor", "menu.image.editInMiniPaint"));
-    editInMiniPaintAction->setToolTip(i18n->t("editor", "menu.image.editInMiniPaint.tooltip"));
 
     static const char* const filterKeys[] = {
         "filters.grayscale", "filters.sepia", "filters.vintage",
@@ -1287,6 +1288,7 @@ void ActionManager::registerShortcutActions()
     add("layer.flatten", flattenAction); add("layer.duplicate", duplicateLayerAction);
     add("layer.rasterize", rasterizeLayerAction); add("layer.textBehind", textBehindSubjectAction);
     add("layer.smartConvert", smartConvertAction); add("layer.smartReset", smartResetAction);
+    add("layer.smartEdit", smartEditAction); add("layer.smartUpdate", smartUpdateAction);
     add("transform.flipH", flipHAction); add("transform.flipV", flipVAction); add("transform.rotateLeft", rotateLeftAction);
     add("transform.rotateRight", rotateRightAction);
     add("image.imageSize", imageSizeAction); add("image.canvasSize", canvasSizeAction);
@@ -1357,7 +1359,7 @@ void ActionManager::registerShortcutActions()
     add("filter.distortTwirl", distortTwirlAction); add("filter.distortPinch", distortPinchAction);
     add("filter.distortRipple", distortRippleAction);
     add("ai.removeBackground", removeBgAiAction); add("ai.quickRemoveBackground", removeBgAiQuickAction);
-    add("ai.mockup", mockupAction); add("image.editInMiniPaint", editInMiniPaintAction); add("settings.open", settingsAction); add("settings.shortcuts", shortcutsAction);
+    add("ai.mockup", mockupAction); add("settings.open", settingsAction); add("settings.shortcuts", shortcutsAction);
     add("help.startScreen", startScreenAction); add("help.about", aboutAction); add("help.aboutQt", aboutQtAction);
     add("help.commandPalette", commandPaletteAction);
     add("help.quickTour", quickTourAction);
@@ -1590,7 +1592,6 @@ void ActionManager::refreshIcons()
     setIf(toolEyedropperAction, ThemeIcons::toolEyedropper());
     setIf(toolPenAction, ThemeIcons::toolPen());
     setIf(toolVectorNodesAction, ThemeIcons::toolVectorNodes());
-    setIf(editInMiniPaintAction, ThemeIcons::actionExport());
 
     // Sistema & Ajuda
     setIf(settingsAction, ThemeIcons::actionSettings());

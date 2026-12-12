@@ -264,6 +264,45 @@ private slots:
         QVERIFY(qRed(out.pixel(10, 15)) < 60); // start stays black
     }
 
+    void mixerReservoirDepletesOverLongStroke()
+    {
+        // Wetness 0: reservoir never refills, so a long stroke fades out
+        // (far pixels deposit far less black than near ones).
+        Document doc(60, 30);
+        QImage bitmap(60, 30, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        for (int y = 0; y < 30; ++y)
+            for (int x = 0; x < 12; ++x)
+                bitmap.setPixel(x, y, qRgb(0, 0, 0));
+        auto layer = makeImageLayer(doc, 60, 30, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        PaintTool tool;
+        tool.setBrushType(static_cast<int>(ImageProcessing::BrushType::MixerBrush));
+        tool.setSize(8);
+        tool.setOpacity(1.0);
+        tool.setMixWetness(0.0);
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(6, 15));
+        auto move = makeMouse(QEvent::MouseMove, QPointF(54, 15));
+        auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(54, 15));
+        tool.mousePress(&press, QPointF(6, 15), ctx);
+        tool.mouseMove(&move, QPointF(54, 15), ctx);
+        tool.mouseRelease(&release, QPointF(54, 15), ctx);
+
+        const auto* result = static_cast<const ImageLayer*>(doc.findLayer(layerId));
+        const QImage out = doc.assets().decodedImage(result->assetId);
+        const int nearRed = qRed(out.pixel(8, 15));
+        const int farRed = qRed(out.pixel(52, 15));
+        QVERIFY2(nearRed < 80, qPrintable(QStringLiteral("near=%1").arg(nearRed)));
+        QVERIFY2(farRed > nearRed + 60, qPrintable(QStringLiteral("near=%1 far=%2").arg(nearRed).arg(farRed)));
+    }
+
     void tabletPressureScalesStrokeOpacity()
     {
         // ctx.eventPressure (tablet) multiplies stroke opacity: a 0.4

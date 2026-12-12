@@ -28,15 +28,6 @@ else
 fi
 ln -sf creatorcanvas "$APPDIR/usr/bin/CreatorCanvas"
 
-# The external editor (Image > Edit in MiniPaint) must ship too, or the
-# bundled package cannot launch it. linuxdeploy then picks up its SFML
-# dependencies automatically (exactly what the DEB does by hand).
-if [ -f "$STAGING/bin/minipaint-standalone" ]; then
-    install -m 0755 "$STAGING/bin/minipaint-standalone" "$APPDIR/usr/bin/minipaint-standalone"
-else
-    echo "==> MiniPaint standalone not staged (SFML missing?) - package ships without it"
-fi
-
 # 2. ONNX Runtime & dependencies
 if [ -d "$STAGING/lib/creatorcanvas" ]; then
     cp -d -r "$STAGING/lib/creatorcanvas/." "$APPDIR/usr/lib/creatorcanvas/"
@@ -77,7 +68,7 @@ fi
 
 # 2c. Simbolos de depuracao nao tem uso em runtime e inchavam o binario em
 # ~3,7 MB (36% do executavel).
-for binpath in "$APPDIR/usr/bin/creatorcanvas" "$APPDIR/usr/bin/minipaint-standalone"; do
+for binpath in "$APPDIR/usr/bin/creatorcanvas"; do
     if [ -f "$binpath" ]; then
         strip --strip-unneeded "$binpath" 2>/dev/null || true
     fi

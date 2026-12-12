@@ -203,6 +203,10 @@ public:
     /// Smart Object: asset original preservado quando definido. Edições
     /// destrutivas trocam `assetId` mas não este campo; "Reset" repõe-no.
     std::optional<LayerId> smartSourceAssetId;
+    /// Camada-cópia editável da fonte (fluxo in-app "Editar fonte"): criada
+    /// a partir de smartSourceAssetId e ligada de volta via smartOwnerId.
+    std::optional<LayerId> smartEditLayerId;
+    std::optional<LayerId> smartOwnerId;
     /// Espaço de cor desta camada de imagem. Quando diferente do espaço do
     /// documento, o renderer aplica conversão automática durante a renderização.
     ColorSpace colorSpace = ColorSpace::sRGB;
@@ -349,6 +353,7 @@ public:
     QRectF contentBounds() const override;
 
     QRectF frameRect; // espaço local, origem (0,0)
+    int fitMode = 0;  // 0 = Cover (corta), 1 = Contain (cabe), 2 = Stretch
     LayerId imageAssetId; // nulo = vazio (placeholder)
 };
 

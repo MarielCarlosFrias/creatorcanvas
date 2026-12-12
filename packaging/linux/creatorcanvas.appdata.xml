@@ -35,7 +35,7 @@
     </release>
     <release version="0.2.2" date="2026-11-20">
       <description><p>Stabilization release: reliable image adjustments and
-      canvas zoom, resilient ONNX Runtime packaging, MiniPaint integration
+      canvas zoom, resilient ONNX Runtime packaging
       fixes, and cross-platform CI hardening.</p></description>
     </release>
     <release version="0.2.1" date="2026-11-04">

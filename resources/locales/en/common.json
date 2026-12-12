@@ -67,6 +67,8 @@
     "layer.smartSub": "Smart Object",
     "layer.smartConvert": "Convert to Smart Object",
     "layer.smartReset": "Reset to Original",
+    "layer.smartEdit": "Edit Smart Source...",
+    "layer.smartUpdate": "Update Smart Object from Source Layer",
     "layer.versions": "Versions & Checkpoints",
     "select.lassoSub": "Lasso",
     "select.marqueeSub": "Marquee",

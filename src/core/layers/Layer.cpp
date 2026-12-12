@@ -87,6 +87,8 @@ std::unique_ptr<Layer> ImageLayer::deepCopy() const
     copy->effects = effects;
     copy->adjustmentLayerId = adjustmentLayerId;
     copy->smartSourceAssetId = smartSourceAssetId;
+    copy->smartEditLayerId = smartEditLayerId;
+    copy->smartOwnerId = smartOwnerId;
     copy->colorSpace = colorSpace;
     return copy;
 }
@@ -258,6 +260,7 @@ std::unique_ptr<Layer> FrameLayer::deepCopy() const
     auto copy = std::make_unique<FrameLayer>();
     copy->copyCommonFrom(*this);
     copy->frameRect = frameRect;
+    copy->fitMode = fitMode;
     copy->imageAssetId = imageAssetId;
     return copy;
 }

@@ -53,9 +53,9 @@
 #include "services/autosaveservice.h"
 #include "services/recentfiles.h"
 #include "services/settingsservice.h"
-#include "services/minipaintbridge.h"
 #include "ui/textinspector.h"
 #include "ui/shapeinspector.h"
+#include "ui/frameinspector.h"
 #include "ui/imageinspector.h"
 #include "ui/historypanel.h"
 #include "ui/designtokens.h"
@@ -272,7 +272,7 @@ MainWindow::MainWindow(SettingsService* settings, I18nService* i18n,
         m_dockVisibility->setDocks(m_layersDock, m_textDock, m_shapeDock,
                                    m_imageDock, m_historyDock,
                                    m_navigatorDock, m_swatchesDock,
-                                   m_channelsDock);
+                                   m_channelsDock, m_frameDock);
     }
 
     m_docController->registerObserver(m_canvas);
@@ -280,6 +280,7 @@ MainWindow::MainWindow(SettingsService* settings, I18nService* i18n,
     m_docController->registerObserver(m_textInspector);
     m_docController->registerObserver(m_shapeInspector);
     m_docController->registerObserver(m_imageInspector);
+    m_docController->registerObserver(m_frameInspector);
 
     if (!restoreOpenTabs())
         createDefaultDocument();
@@ -487,7 +488,7 @@ void MainWindow::updateResponsiveLayout()
     const ResponsivePlan plan = computeResponsivePlan(width(), height());
     ResponsiveLayout::setDockMinimumWidths(
         {m_layersDock, m_textDock, m_shapeDock, m_imageDock, m_historyDock,
-         m_channelsDock, m_navigatorDock, m_swatchesDock},
+         m_channelsDock, m_navigatorDock, m_swatchesDock, m_frameDock},
         plan.dockWidth, plan.ultraCompact);
 
     // In the narrowest layout a tabified stack of inspectors consumes the
@@ -1208,6 +1209,8 @@ void MainWindow::buildCentralWidget()
                     m_shapeInspector->setSelectedLayer(id);
                 if (m_imageInspector)
                     m_imageInspector->setSelectedLayer(id);
+                if (m_frameInspector)
+                    m_frameInspector->setSelectedLayer(id);
                 if (m_textBehindSubjectAction)
                     m_textBehindSubjectAction->setEnabled(false);
                 const Layer* selected = m_document ? m_document->findLayer(id) : nullptr;
@@ -1232,6 +1235,8 @@ void MainWindow::buildCentralWidget()
                         m_shapeDock->raise();
                     else if (selected->type() == LayerType::Image && groupVisible(m_imageDock))
                         m_imageDock->raise();
+                    else if (selected->type() == LayerType::Frame && groupVisible(m_frameDock))
+                        m_frameDock->raise();
                 }
                 const bool imageSelected = selected && selected->type() == LayerType::Image;
                 if (m_smartConvertAction || m_smartResetAction) {
@@ -1239,6 +1244,13 @@ void MainWindow::buildCentralWidget()
                         && static_cast<const ImageLayer*>(selected)->smartSourceAssetId.has_value();
                     if (m_smartConvertAction)
                         m_smartConvertAction->setEnabled(imageSelected && !isSmart);
+                    if (m_smartEditAction)
+                        m_smartEditAction->setEnabled(isSmart);
+                    if (m_smartUpdateAction) {
+                        const bool isCopy = imageSelected
+                            && static_cast<const ImageLayer*>(selected)->smartOwnerId.has_value();
+                        m_smartUpdateAction->setEnabled(isCopy);
+                    }
                     if (m_smartResetAction) {
                         bool canReset = false;
                         if (isSmart) {
@@ -1254,8 +1266,6 @@ void MainWindow::buildCentralWidget()
                 }
                 if (m_removeBgAiAction) m_removeBgAiAction->setEnabled(imageSelected);
                 if (m_removeBgAiQuickAction) m_removeBgAiQuickAction->setEnabled(imageSelected);
-                if (m_editInMiniPaintAction)
-                    m_editInMiniPaintAction->setEnabled(imageSelected && m_miniPaintBridge && m_miniPaintBridge->isAvailable());
                 for (QAction* act : m_adjustmentActions) {
                     if (act) act->setEnabled(imageSelected);
                 }
@@ -1656,6 +1666,17 @@ void MainWindow::buildLayersDock()
     addDockWidget(Qt::RightDockWidgetArea, m_imageDock);
     m_imageDock->hide();
 
+    // Cria o inspetor de quadros e tabifica junto aos outros inspetores
+    m_frameInspector = new FrameInspector(m_i18n, m_document, m_history.get(), this);
+    m_frameDock = new QDockWidget(QString(), this);
+    m_frameDock->setObjectName(QStringLiteral("FrameDock"));
+    m_frameDock->setMinimumWidth(Design::dockWidth(width()));
+    m_frameDock->setWidget(m_frameInspector);
+    m_frameDock->setFeatures(QDockWidget::DockWidgetMovable
+                             | QDockWidget::DockWidgetFloatable);
+    addDockWidget(Qt::RightDockWidgetArea, m_frameDock);
+    m_frameDock->hide();
+
     // Mockup: the inspector owns the logo/settings; CanvasView owns the
     // direct four-corner interaction on top of the artwork.
     connect(m_imageInspector, &ImageInspector::mockupPlacementRequested,
@@ -1693,13 +1714,14 @@ void MainWindow::buildLayersDock()
         m_dockVisibility->setDocks(m_layersDock, m_textDock, m_shapeDock,
                                    m_imageDock, m_historyDock,
                                    m_navigatorDock, m_swatchesDock,
-                                   m_channelsDock);
+                                   m_channelsDock, m_frameDock);
 
     // Divide o painel direito verticalmente: Inspetores contextuais em cima
     // (Texto / Forma / Imagem) e Camadas + Histórico sempre visíveis embaixo.
     splitDockWidget(m_textDock, m_layersDock, Qt::Vertical);
     tabifyDockWidget(m_textDock, m_shapeDock);
     tabifyDockWidget(m_textDock, m_imageDock);
+    tabifyDockWidget(m_textDock, m_frameDock);
     tabifyDockWidget(m_layersDock, m_historyDock);
     resizeDocks({m_textDock, m_layersDock}, {340, 260}, Qt::Vertical);
     setTabPosition(Qt::RightDockWidgetArea, QTabWidget::North);
@@ -1923,6 +1945,8 @@ void MainWindow::buildActions()
     m_rasterizeLayerAction = m_actions->rasterizeLayerAction;
     m_smartConvertAction = m_actions->smartConvertAction;
     m_smartResetAction = m_actions->smartResetAction;
+    m_smartEditAction = m_actions->smartEditAction;
+    m_smartUpdateAction = m_actions->smartUpdateAction;
     m_selectionOpsAction = m_actions->selectionOpsAction;
     m_colorRangeAction = m_actions->colorRangeAction;
     m_selectSubjectAction = m_actions->selectSubjectAction;
@@ -1958,20 +1982,11 @@ void MainWindow::buildActions()
     m_removeBgAiAction = m_actions->removeBgAiAction;
     m_removeBgAiQuickAction = m_actions->removeBgAiQuickAction;
     m_mockupAction = m_actions->mockupAction;
-    m_editInMiniPaintAction = m_actions->editInMiniPaintAction;
     m_filterActions = m_actions->filterActions;
     m_settingsAction = m_actions->settingsAction;
     m_startScreenAction = m_actions->startScreenAction;
     m_aboutAction = m_actions->aboutAction;
     m_aboutQtAction = m_actions->aboutQtAction;
-
-    // Bridge para o editor externo MiniPaint (separado, SFML 3).
-    m_miniPaintBridge = std::make_unique<cc::MiniPaintBridge>(this);
-    connect(m_miniPaintBridge.get(), &cc::MiniPaintBridge::availabilityChanged,
-            this, [this](bool available) {
-        if (m_editInMiniPaintAction)
-            m_editInMiniPaintAction->setEnabled(available && m_document != nullptr);
-    });
 
     connectActionSignals();
 }
@@ -2099,7 +2114,7 @@ void MainWindow::connectActionSignals()
     connect(m_toggleRightPanelAction, &QAction::triggered, this, [this](bool checked) {
         const QList<QDockWidget*> panels = {m_layersDock, m_textDock, m_shapeDock,
                                             m_imageDock, m_historyDock, m_channelsDock,
-                                            m_navigatorDock, m_swatchesDock};
+                                            m_navigatorDock, m_swatchesDock, m_frameDock};
         for (auto* panel : panels)
             if (panel) panel->setVisible(checked);
         QTimer::singleShot(150, this, [this] { if (m_canvas) m_canvas->fitToViewport(); });
@@ -2268,6 +2283,85 @@ void MainWindow::connectActionSignals()
         } else {
             m_document->setImageLayerAsset(m_selectedId, *img->smartSourceAssetId,
                                            sourceImg.width(), sourceImg.height());
+        }
+        if (m_canvas) m_canvas->update();
+    });
+    connect(m_smartEditAction, &QAction::triggered, this, [this]() {
+        if (!m_document || m_selectedId.isNull())
+            return;
+        Layer* layer = m_document->findLayer(m_selectedId);
+        if (!layer || layer->type() != LayerType::Image)
+            return;
+        auto* img = static_cast<ImageLayer*>(layer);
+        if (!img->smartSourceAssetId || img->smartSourceAssetId->isNull())
+            return;
+        // Já existe camada-cópia ligada? Seleciona-a para editar.
+        if (img->smartEditLayerId && m_document->findLayer(*img->smartEditLayerId)) {
+            selectLayer(*img->smartEditLayerId);
+            return;
+        }
+        const QImage sourceImg = m_document->assets().decodedImage(*img->smartSourceAssetId);
+        if (sourceImg.isNull())
+            return;
+        auto copy = std::make_unique<ImageLayer>();
+        copy->assetId = *img->smartSourceAssetId;
+        copy->naturalWidth = sourceImg.width();
+        copy->naturalHeight = sourceImg.height();
+        copy->transform = img->transform;
+        copy->smartOwnerId = img->id();
+        const QString suffix = m_i18n ? m_i18n->t("editor", "layer.smartSourceCopySuffix")
+                                      : QStringLiteral(" (Smart Source)");
+        copy->name = img->name + suffix;
+        const LayerId copyId = copy->id();
+        const LayerId ownerId = img->id();
+        if (m_history) {
+            auto compound = std::make_unique<CompoundCommand>(QStringLiteral("layer.smartEdit"));
+            compound->addCommand(std::make_unique<AddLayerCommand>(*m_document, std::move(copy)));
+            compound->addCommand(std::make_unique<LayerPropertyCommand<std::optional<LayerId>>>(
+                *m_document, ownerId, QStringLiteral("layer.smartEditLink"),
+                &Document::setLayerSmartEditLink,
+                std::optional<LayerId>(std::nullopt), std::optional<LayerId>(copyId)));
+            m_history->execute(std::move(compound));
+        } else {
+            m_document->addLayer(std::move(copy));
+            m_document->setLayerSmartEditLink(ownerId, copyId);
+        }
+        selectLayer(copyId);
+    });
+    connect(m_smartUpdateAction, &QAction::triggered, this, [this]() {
+        if (!m_document || m_selectedId.isNull())
+            return;
+        Layer* layer = m_document->findLayer(m_selectedId);
+        if (!layer || layer->type() != LayerType::Image)
+            return;
+        auto* copyImg = static_cast<ImageLayer*>(layer);
+        if (!copyImg->smartOwnerId || copyImg->smartOwnerId->isNull())
+            return;
+        Layer* ownerLayer = m_document->findLayer(*copyImg->smartOwnerId);
+        if (!ownerLayer || ownerLayer->type() != LayerType::Image)
+            return;
+        auto* owner = static_cast<ImageLayer*>(ownerLayer);
+        if (!owner->smartSourceAssetId)
+            return;
+        const QImage edited = m_document->assets().decodedImage(copyImg->assetId);
+        if (edited.isNull() || copyImg->assetId == *owner->smartSourceAssetId)
+            return;
+        const LayerId newSource = copyImg->assetId;
+        if (m_history) {
+            auto compound = std::make_unique<CompoundCommand>(QStringLiteral("layer.smartUpdate"));
+            compound->addCommand(std::make_unique<ModifyImageLayerCommand>(
+                *m_document, owner->id(),
+                owner->assetId, owner->naturalWidth, owner->naturalHeight, owner->transform,
+                newSource, edited.width(), edited.height(), owner->transform,
+                QStringLiteral("layer.smartUpdate")));
+            compound->addCommand(std::make_unique<LayerPropertyCommand<std::optional<LayerId>>>(
+                *m_document, owner->id(), QStringLiteral("layer.smartUpdateSource"),
+                &Document::setLayerSmartSource,
+                owner->smartSourceAssetId, std::optional<LayerId>(newSource)));
+            m_history->execute(std::move(compound));
+        } else {
+            m_document->setImageLayerAsset(owner->id(), newSource, edited.width(), edited.height());
+            m_document->setLayerSmartSource(owner->id(), newSource);
         }
         if (m_canvas) m_canvas->update();
     });
@@ -3292,8 +3386,6 @@ void MainWindow::connectActionSignals()
         if (m_imageInspector) m_imageInspector->openMockupDialog();
     });
 
-    connect(m_editInMiniPaintAction, &QAction::triggered, this,
-            &MainWindow::editSelectedLayerInMiniPaint);
 
     for (int i = 0; i < m_filterActions.size(); ++i) {
         connect(m_filterActions[i], &QAction::triggered, this, [this, i] {
@@ -3864,6 +3956,7 @@ void MainWindow::showStartScreen()
     if (m_textDock) m_textDock->hide();
     if (m_shapeDock) m_shapeDock->hide();
     if (m_imageDock) m_imageDock->hide();
+    if (m_frameDock) m_frameDock->hide();
     if (m_historyDock) m_historyDock->hide();
     if (m_navigatorDock) m_navigatorDock->hide();
     if (m_swatchesDock) m_swatchesDock->hide();
@@ -3892,6 +3985,7 @@ void MainWindow::enterEditor()
     if (m_textDock) m_textDock->show();
     if (m_shapeDock) m_shapeDock->show();
     if (m_imageDock) m_imageDock->show();
+    if (m_frameDock) m_frameDock->show();
     if (m_historyDock) m_historyDock->show();
     if (m_toggleHistoryAction) m_toggleHistoryAction->setChecked(true);
     refreshContextualActions();
@@ -4901,66 +4995,6 @@ void MainWindow::completeExport(bool success, const QString& path, const QString
 
     // Confirmação não modal: o progresso desaparece e o destino fica visível.
     statusBar()->showMessage(i18nText("export.success", "Exported to %1").arg(path), 4000);
-}
-
-void MainWindow::editSelectedLayerInMiniPaint()
-{
-    if (!m_document || !m_miniPaintBridge || !m_miniPaintBridge->isAvailable())
-        return;
-
-    LayerId selectedId;
-    if (m_canvas && !m_canvas->selectedLayers().isEmpty())
-        selectedId = m_canvas->selectedLayers().first();
-    else if (m_layersPanel && !m_layersPanel->selectedLayer().isNull())
-        selectedId = m_layersPanel->selectedLayer();
-
-    if (selectedId.isNull())
-        return;
-
-    Layer* layer = m_document->findLayer(selectedId);
-    if (!layer || layer->type() != LayerType::Image)
-        return;
-
-    auto* imageLayer = static_cast<ImageLayer*>(layer);
-    if (imageLayer->locked)
-        return;
-
-    // No wait cursor: the external MiniPaint window owns the session, and the
-    // bridge keeps pumping events, so CreatorCanvas must look alive and idle
-    // (a spinner here would lie for the whole editing session).
-    const QImage result = m_miniPaintBridge->editLayer(imageLayer, m_document,
-                                                       QStringLiteral("pencil"), 3.0F);
-
-    if (result.isNull())
-        return;
-
-    // Import the edited bitmap back as one undoable command.
-    AssetStore& assets = m_document->assets();
-    const LayerId oldAssetId = imageLayer->assetId;
-    const int oldW = imageLayer->naturalWidth;
-    const int oldH = imageLayer->naturalHeight;
-
-    LayerId newAssetId = assets.addImage(result, QStringLiteral("png"));
-    if (newAssetId.isNull())
-        return;
-
-    const QString cmdName = m_i18n
-        ? m_i18n->t("editor", "canvas.command.editInMiniPaint")
-        : QStringLiteral("Edit in MiniPaint");
-
-    if (m_history) {
-        m_history->execute(std::make_unique<SetLayerImageAssetCommand>(
-            *m_document, selectedId,
-            oldAssetId, oldW, oldH,
-            newAssetId, result.width(), result.height()
-        ));
-    } else {
-        m_document->setImageLayerAsset(selectedId, newAssetId,
-                                        result.width(), result.height());
-    }
-
-    if (m_canvas)
-        m_canvas->update();
 }
 
 void MainWindow::openBatchDialog()
@@ -6213,6 +6247,7 @@ void MainWindow::applySimpleWorkspace()
     if (m_imageDock) m_imageDock->show();
     if (m_textDock) m_textDock->hide();
     if (m_shapeDock) m_shapeDock->hide();
+    if (m_frameDock) m_frameDock->hide();
     if (m_historyDock) m_historyDock->hide();
     if (m_navigatorDock) m_navigatorDock->hide();
     if (m_swatchesDock) m_swatchesDock->hide();
@@ -6608,6 +6643,8 @@ void MainWindow::retranslateUi()
         m_shapeDock->setWindowTitle(m_i18n->t("editor", "shape.title"));
     if (m_imageDock)
         m_imageDock->setWindowTitle(m_i18n->t("common", "panel.image"));
+    if (m_frameDock)
+        m_frameDock->setWindowTitle(m_i18n->t("editor", "layer.frame"));
     if (m_historyDock)
         m_historyDock->setWindowTitle(m_i18n->t("common", "panel.history"));
     if (m_onboardingDock)

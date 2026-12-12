@@ -641,6 +641,12 @@ QJsonObject writeLayer(const Layer& layer)
         if (image.smartSourceAssetId)
             o.insert(QStringLiteral("smartSourceAssetId"),
                      image.smartSourceAssetId->toString(QUuid::WithoutBraces));
+        if (image.smartEditLayerId)
+            o.insert(QStringLiteral("smartEditLayerId"),
+                     image.smartEditLayerId->toString(QUuid::WithoutBraces));
+        if (image.smartOwnerId)
+            o.insert(QStringLiteral("smartOwnerId"),
+                     image.smartOwnerId->toString(QUuid::WithoutBraces));
         if (!image.alphaMask.isNull()) {
             o.insert(QStringLiteral("alphaMask"),
                      QStringLiteral("masks/%1.png")
@@ -688,6 +694,7 @@ QJsonObject writeLayer(const Layer& layer)
         const auto& frame = static_cast<const FrameLayer&>(layer);
         o.insert(QStringLiteral("frameW"), frame.frameRect.width());
         o.insert(QStringLiteral("frameH"), frame.frameRect.height());
+        o.insert(QStringLiteral("frameFitMode"), frame.fitMode);
         if (!frame.imageAssetId.isNull())
             o.insert(QStringLiteral("imageAssetId"),
                      frame.imageAssetId.toString(QUuid::WithoutBraces));
@@ -1726,6 +1733,7 @@ private:
             const double fw = clampEffect(o.value(QStringLiteral("frameW")).toDouble(0.0), 0.0, 1000000.0);
             const double fh = clampEffect(o.value(QStringLiteral("frameH")).toDouble(0.0), 0.0, 1000000.0);
             frame->frameRect = QRectF(0, 0, fw, fh);
+            frame->fitMode = qBound(0, o.value(QStringLiteral("frameFitMode")).toInt(0), 2);
             const QString assetStr = o.value(QStringLiteral("imageAssetId")).toString();
             if (!assetStr.isEmpty()) {
                 const QUuid parsed = QUuid::fromString(assetStr);
@@ -1829,6 +1837,18 @@ private:
             const QUuid parsed = QUuid::fromString(smartSourceId);
             if (!parsed.isNull())
                 image->smartSourceAssetId = parsed;
+        }
+        const QString smartEditId = o.value(QStringLiteral("smartEditLayerId")).toString();
+        if (!smartEditId.isEmpty()) {
+            const QUuid parsed = QUuid::fromString(smartEditId);
+            if (!parsed.isNull())
+                image->smartEditLayerId = parsed;
+        }
+        const QString smartOwnerId = o.value(QStringLiteral("smartOwnerId")).toString();
+        if (!smartOwnerId.isEmpty()) {
+            const QUuid parsed = QUuid::fromString(smartOwnerId);
+            if (!parsed.isNull())
+                image->smartOwnerId = parsed;
         }
 
         const QString maskFile = o.value(QStringLiteral("alphaMask")).toString();
@@ -2295,7 +2315,7 @@ bool validateProjectJsonNumbers(const QJsonValue& value, QString* error,
         QStringLiteral("letterSpacingPx"), QStringLiteral("lineHeightMult"),
         QStringLiteral("boxW"), QStringLiteral("boxH"), QStringLiteral("pathOffsetPct"),
         QStringLiteral("strokeWidth"), QStringLiteral("cornerRadius"),
-        QStringLiteral("frameW"), QStringLiteral("frameH"),
+        QStringLiteral("frameW"), QStringLiteral("frameH"), QStringLiteral("frameFitMode"),
         QStringLiteral("starInnerRatio"), QStringLiteral("strokeDashRatio"),
         QStringLiteral("patternOffsetX"), QStringLiteral("patternOffsetY"),
         QStringLiteral("angle"), QStringLiteral("centerX"), QStringLiteral("centerY"),

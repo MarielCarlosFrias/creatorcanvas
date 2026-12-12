@@ -78,7 +78,6 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     imageMenu->addAction(m_actions->removeBgAiQuickAction);
     imageMenu->addAction(m_actions->mockupAction);
     imageMenu->addSeparator();
-    imageMenu->addAction(m_actions->editInMiniPaintAction);
     adjustmentsMenu = imageMenu->addMenu(QStringLiteral("Adjustments"));
     for (QAction* act : m_actions->adjustmentActions)
         adjustmentsMenu->addAction(act);
@@ -226,6 +225,8 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     mergeMenu->addAction(m_actions->flattenAction);
     smartObjectMenu = layerMenu->addMenu(QString());
     smartObjectMenu->addAction(m_actions->smartConvertAction);
+    smartObjectMenu->addAction(m_actions->smartEditAction);
+    smartObjectMenu->addAction(m_actions->smartUpdateAction);
     smartObjectMenu->addAction(m_actions->smartResetAction);
     layerMenu->addAction(m_actions->rasterizeLayerAction);
     layerMenu->addSeparator();

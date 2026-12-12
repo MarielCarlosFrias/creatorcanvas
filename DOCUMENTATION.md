@@ -446,8 +446,6 @@ The manifest also carries the document color space, the pixel selection, and the
 
 `ExportDialog` (`src/ui/exportdialog.{h,cpp}`) is the `File ▸ Export As...` surface: scope control (full canvas vs selected layer), one row of platform preset chips (Original, Instagram, Story/TikTok, YouTube, Twitter/X — each applies format/quality/scale), the output card (format, quality, scale, transparency), a live checkerboard preview and the estimated file size (proxy render scaled by pixel ratio). Translating between languages re-renders the preview in place. JPEG has no alpha: the transparency toggle disables itself and the choice is remembered, restored when an alpha-capable format returns (covered by `test_export_dialog`).
 
-`MiniPaintBridge` (`src/services/minipaintbridge.cpp`) — `Image ▸ Edit in MiniPaint` — is covered by `test_minipaint_bridge`: a stub on `PATH` replays the documented launch contract (argument set, exit codes, output import) without the real editor.
-
 **Social Export Package:** `File ▸ Social Package…` / `MainWindow::exportSocialPackage()` calls `cc::exportSocialPackage`. It renders once and creates six PNG outputs — YouTube thumbnail 1280×720, Instagram square 1080×1080, Instagram portrait 1080×1350, Story/TikTok 1080×1920, X banner 1500×500 and LinkedIn 1200×627 — preserving aspect ratio with transparent padding. `socialExportPresets()` is the single size list; outputs are sanitized, independently checked, atomically written, collision-protected when `overwrite=false`, and individually reported. Registered as `file.exportSocialPackage`, so it is searchable in the command palette and shortcut editor.
 
 **Fast paths:** `File ▸ Save PNG Copy…` (`Ctrl+Shift+E`) exports the whole document as PNG in one file dialog (quality 95, scale 1, transparency on), and the layers-panel context menu keeps the per-layer variant; both confirm in the status bar instead of a modal popup — only real failures raise a `QMessageBox`. `MainWindow::exportImage()` also switched its success message to the status bar, so a routine export never interrupts the flow.
@@ -525,7 +523,7 @@ documented in `resources/packs/README.md`.
 
 ## 12. Testing & Verification
 
-**74** registered CTest tests: 73 `cc_add_test` suites plus the optional `minipaint_smoke` (skipped cleanly when no display is available). All Qt tests run with `QT_QPA_PLATFORM=offscreen`. The current suites cover:
+**84** registered CTest suites. All Qt tests run with `QT_QPA_PLATFORM=offscreen`. The current suites cover:
 
 1. `test_settings` — preferences persistence
 2. `test_i18n` — catalogs, key symmetry, fallback, and a **source scan** that fails if any `t("section", "key")` used in `src/` is missing from either catalog (regression: the status bar showed the raw key `editor.canvas.status.paintHelp`)
@@ -573,14 +571,12 @@ documented in `resources/packs/README.md`.
 44. `test_canvas_ops` — Canvas Size/Rotate transforms, selections, guides, slices and undo/redo
 45. `test_textstyles` — text-style presets
 46. `test_canvas_transform` — widget-free viewport transform
-47. `test_minipaint_bridge` — external MiniPaint launch contract
 48. `test_layer_operations` — grouping/re-parent/multi-parent geometry, flip/shear/rotation and undo/redo (registered earlier in the file)
 50. `test_selection_transform` — selection-outline move/scale/rotate, anti-aliasing, explicit spaces and undo/redo
 51. `test_image_size` — Nearest/Bilinear/Bicubic resampling, assets/masks, shared/nested layers, snapshots and dialog
 52. `test_smart_filters` — non-destructive/destructive filters, render, undo/redo and persistence including linked IDs
 53. `test_batch` — robust PNG/PSD input, resize, PNG/PDF/SVG output and overwrite rules
 53. `test_dialog_labels` — Image Size and Refine Edge dialogs show translated labels/buttons (no raw i18n keys) in en and pt-BR
-54. `minipaint_smoke` — optional MiniPaint OpenGL smoke test
 
 Several UI tests compile the corresponding `src/ui/*.cpp` file directly into the test executable instead of linking `creatorcanvas` (e.g. `test_mainwindow_tabs` compiles `mainwindow.cpp` and its dialog dependencies). When adding a test, keep this pattern and keep the symbols single-defined — a duplicated non-inline definition across translation units is an ODR violation (this bit `HealingTool` once already).
 
@@ -672,8 +668,6 @@ nothing selected) and `hints.doubleClickToEditText` (text layer selected).
 
 Install rules also stage locales, presets, desktop/AppStream files, and the SVG icon.
 
-**MiniPaint (external editor):** *Image ▸ Edit in MiniPaint* launches `minipaint-standalone`, a Paint-like editor module built **in-tree** from the vendored copy under `3rdparty/minipaint` (SFML 3). `CC_MINIPAINT_SOURCE_DIR` (cache var) selects that tree by default; `-DCC_MINIPAINT_SOURCE_DIR=OFF` skips the build (then `CC_MINIPAINT_BINARY`, a prebuilt executable, or `PATH` discovery applies — without any of them the menu action ships disabled and the startup log records it). A missing SFML only disables the module, never fails the configure. `MiniPaintBridge` (`src/services/minipaintbridge.cpp`) exports the selected layer to a temporary PNG, launches `minipaint-standalone --input <png> --output <png> --tool <name> --brush-size <n> --primary-color <RRGGBBAA> --secondary-color <RRGGBBAA> --title <text>`, and re-imports the result (exit 0 = saved, 2 = cancelled). The editor links SFML 3 dynamically and ships with its `$ORIGIN`-relative rpath: the DEB bundles the `libsfml-*.so.*` files under `lib/creatorcanvas` (same trick as `libonnxruntime`), the Windows portable ZIP copies the `sfml-*.dll` files next to the executable, and the AppImage lets `linuxdeploy` pick them up automatically. CI installs `libsfml-dev` so the module is exercised on every run.
-
 ## 14. Roadmap
 
 Already on `main` (do not treat as future work): multi-select, group/align/distribute, grid, safe zones, templates, extra raster tools, modular `cc_tools` architecture, Photoshop-style layer drag-and-drop, clipping masks, perspective mockups, pen (Bézier) tool, batch processing, workspace layouts, customizable shortcuts, the adjustments panel (curves/levels with a non-destructive path), layer comps and web slices with export.
@@ -738,12 +732,11 @@ Validation requires integer `version=1`, non-empty `steps`, safe registered-styl
 - **Software compositor** — the renderer has per-layer caches and an `IRenderer` seam, but very large layer trees can still hitch. A real GPU/QRhi path requires validation on a native display.
 - **Adjustment commits are non-destructive by default** — the *Adjustments* dialog exposes a "Não-destrutivo (camada de ajuste)" checkbox, checked by default, and `executeApplyAdjustment()` creates/updates an `AdjustmentLayer` that renders at render time (undo/redo as a single command); unchecking it bakes a new raster asset as before. Image layers linked to an adjustment layer can be re-edited live from the image inspector (advanced mode) via `setAdjustmentParameters()`.
 - **`Layer` encapsulation** — production mutations are command-driven, including Layer Comp undo notifications, but public fields still make future accidental bypasses possible. Encapsulation is a maintenance follow-up, not a known current UI undo defect.
-- **MiniPaint needs SFML 3 at build time** — *Image ▸ Edit in MiniPaint* is built in-tree and packages bundle its SFML runtime. CI installs it on Linux and downloads the SDK on Windows; the Windows portable path still needs validation on a Windows runner, which cannot be reproduced on this Linux host.
 - **UI concentration** — `CanvasView`'s overlays, gestures, context menu, inline text and transform are extracted, and selection/clipboard/filter-apply live in `ui/mainwindow_selection.cpp`, but `mainwindow.cpp` (about 4.5k lines) remains the main composition root; export/batch orchestration now live in `ui/exportcoordinator.*` and `ui/batchcoordinator.*`, and the next cuts should be incremental and test-backed.
 - **Hybrid vector export** — SVG and PDF preserve vector elements where supported, but images, masks and some compositing/effect paths necessarily remain raster. PDF deliberately uses `SoftwareRenderer` rather than the caching path to avoid rasterizing vector layers through pixmaps. SVG scale changes output dimensions while preserving the document `viewBox`.
 - **PSD support is intentionally minimal** — only the flattened composite of 8/16-bit-source grayscale/RGB PSD files, raw or PackBits RLE; output is 8-bit. Layers, PSB, CMYK and other colour modes are rejected safely.
 - **Spot Healing source is picked per stroke, not per click** — right-click (or `Shift`+click) sets the healing source point, then clicking heals; locked pixels are still respected. There is no patch-match synthesis (the patch is cloned from the source point).
 - **Gradients** — linear, radial, conical and multi-stop ramps are available in the normal inspector; conical is serialized as `"conical"` and older readers fall back to linear.
-- **Platform isolation is intentionally small** — production C++ currently has only two `Q_OS_*` branches (MiniPaint executable suffix and ICC search paths); larger platform differences remain in build/packaging scripts. A `platform/` module should be introduced only when those branches actually grow.
+- **Platform isolation is intentionally small** — production C++ currently has only one `Q_OS_*` branch area (ICC search paths); larger platform differences remain in build/packaging scripts. A `platform/` module should be introduced only when those branches actually grow.
 - **`Q_OBJECT` + `unique_ptr`** — incomplete type in the header still breaks the generated destructor; include the full type.
 - **macOS packaging + CI source implemented; native verification pending** — `packaging/macos`, `macOS Packaging`, `MACOSX_BUNDLE`, `macdeployqt`, QtSvg + qtimageformats, DMG; no macOS runner/native test; no Developer ID + notarization; shipping verification required.

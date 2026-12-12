@@ -428,6 +428,7 @@ void PaintTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
     // Pressão do tablet (1.0 com rato): multiplica a opacidade do traço.
     m_params.pressure = ctx.eventPressure;
     m_mixerLoaded = false;
+    m_mixerLoad = 0.0;
     if (ctx.paintIntoMask) { mousePressMask(event, docPos, ctx); return; }
     if (ctx.paintIntoChannel != PaintChannel::None) { mousePressChannel(event, docPos, ctx); return; }
 
@@ -544,24 +545,34 @@ void PaintTool::paintMixerSegment(const QPointF& prevLocal, const QPointF& curLo
     const double spacing = std::max(1.0, m_params.size * 0.5);
     const int stamps = std::max(1, static_cast<int>(std::ceil(dist / spacing)));
     const double wet = std::clamp(m_params.mixWetness, 0.0, 1.0);
+    const double stepLen = stamps > 0 ? dist / stamps : 0.0;
     for (int i = 0; i <= stamps; ++i) {
         const double t = stamps > 0 ? static_cast<double>(i) / stamps : 0.0;
         const QPointF pt = prevLocal + (curLocal - prevLocal) * t;
         const QColor sampled = sampleAverage(pt);
         if (!m_mixerLoaded) {
+            // Primeiro toque: o pincel carrega a cor do canvas (reservatório cheio).
             m_mixerColor = sampled;
             m_mixerLoaded = true;
+            m_mixerLoad = 1.0;
         } else {
+            // Recolhe tinta do canvas: mais quando há capacidade livre.
+            const double pickup = wet * (1.0 - m_mixerLoad * 0.5);
             m_mixerColor = QColor(
-                qRound(m_mixerColor.red() * (1.0 - wet) + sampled.red() * wet),
-                qRound(m_mixerColor.green() * (1.0 - wet) + sampled.green() * wet),
-                qRound(m_mixerColor.blue() * (1.0 - wet) + sampled.blue() * wet),
-                qRound(m_mixerColor.alpha() * (1.0 - wet) + sampled.alpha() * wet));
+                qRound(m_mixerColor.red() * (1.0 - pickup) + sampled.red() * pickup),
+                qRound(m_mixerColor.green() * (1.0 - pickup) + sampled.green() * pickup),
+                qRound(m_mixerColor.blue() * (1.0 - pickup) + sampled.blue() * pickup),
+                qRound(m_mixerColor.alpha() * (1.0 - pickup) + sampled.alpha() * pickup));
         }
+        // Deposita: opacidade proporcional à carga restante no reservatório.
         ImageProcessing::BrushParams p = m_params;
         p.type = ImageProcessing::BrushType::Brush;
         p.color = m_mixerColor;
+        p.opacity = m_params.opacity * (0.35 + 0.65 * m_mixerLoad);
         ImageProcessing::paintStrokeInPlace(m_workingImage, pt, pt, p);
+        // O reservatório esgota com a distância percorrida (menos com Wet alto).
+        const double depletion = stepLen / std::max(1.0, m_params.size * 6.0) * (1.0 - wet * 0.4);
+        m_mixerLoad = std::clamp(m_mixerLoad - depletion, 0.08, 1.0);
     }
 }
 

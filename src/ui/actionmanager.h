@@ -123,6 +123,8 @@ public:
     QAction* rasterizeLayerAction = nullptr;
     QAction* smartConvertAction = nullptr;
     QAction* smartResetAction = nullptr;
+    QAction* smartEditAction = nullptr;
+    QAction* smartUpdateAction = nullptr;
 
     QAction* textBehindSubjectAction = nullptr;
     QAction* flipHAction = nullptr;
@@ -199,7 +201,6 @@ public:
     QAction* removeBgAiAction = nullptr;
     QAction* removeBgAiQuickAction = nullptr;
     QAction* mockupAction = nullptr;
-    QAction* editInMiniPaintAction = nullptr;
 
     QList<QAction*> addNewShapeActions;
     QList<QAction*> modifyActions;

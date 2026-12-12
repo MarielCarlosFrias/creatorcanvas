@@ -1171,12 +1171,24 @@ void drawLayerContent(QPainter* painter, const Layer& layer, const Document& doc
                                    ? QImage()
                                    : doc.assets().decodedImage(frame.imageAssetId);
             if (!img.isNull()) {
-                // Cover-fit centrado, recortado ao rect do quadro.
-                const double scale = std::max(rect.width() / img.width(),
-                                               rect.height() / img.height());
-                const QSizeF scaled(img.width() * scale, img.height() * scale);
-                const QPointF topLeft = rect.center() - QPointF(scaled.width() / 2.0, scaled.height() / 2.0);
-                painter->drawImage(QRectF(topLeft, scaled), img);
+                if (frame.fitMode == 2) {
+                    // Stretch: preenche exatamente o rect.
+                    painter->drawImage(rect, img);
+                } else if (frame.fitMode == 1) {
+                    // Contain: cabe inteiro, centrado (letterbox transparente).
+                    const double scale = std::min(rect.width() / img.width(),
+                                                  rect.height() / img.height());
+                    const QSizeF scaled(img.width() * scale, img.height() * scale);
+                    const QPointF topLeft = rect.center() - QPointF(scaled.width() / 2.0, scaled.height() / 2.0);
+                    painter->drawImage(QRectF(topLeft, scaled), img);
+                } else {
+                    // Cover-fit centrado, recortado ao rect do quadro.
+                    const double scale = std::max(rect.width() / img.width(),
+                                                   rect.height() / img.height());
+                    const QSizeF scaled(img.width() * scale, img.height() * scale);
+                    const QPointF topLeft = rect.center() - QPointF(scaled.width() / 2.0, scaled.height() / 2.0);
+                    painter->drawImage(QRectF(topLeft, scaled), img);
+                }
             } else {
                 // Placeholder: xadrez + cruz diagonal.
                 const int cell = 12;

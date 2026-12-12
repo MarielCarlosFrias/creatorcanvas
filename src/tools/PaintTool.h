@@ -56,6 +56,7 @@ private:
     // Misturador: reservatório de tinta que se mistura com o canvas.
     QColor m_mixerColor;
     bool m_mixerLoaded = false;
+    qreal m_mixerLoad = 0.0; // volume de tinta no reservatório (0..1)
     void paintMixerSegment(const QPointF& prevLocal, const QPointF& curLocal);
 
     bool m_isPainting = false;

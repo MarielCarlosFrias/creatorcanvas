@@ -63,6 +63,8 @@
     "layer.smartSub": "Smart objekt",
     "layer.smartConvert": "Konvertera till smart objekt",
     "layer.smartReset": "Återställ original",
+    "layer.smartEdit": "Redigera smart källa...",
+    "layer.smartUpdate": "Uppdatera smart objekt från källager",
     "layer.versions": "Versioner och återställning",
     "select.lassoSub": "Lasso",
     "select.marqueeSub": "Markering",

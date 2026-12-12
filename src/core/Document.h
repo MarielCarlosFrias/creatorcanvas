@@ -105,6 +105,12 @@ public:
     /// Vincula uma camada de ajuste a uma camada de imagem (ajuste não destrutivo).
     /// Se |adjustmentLayerId| for nulo, remove o vínculo existente.
     bool setLayerFrameAsset(const LayerId& id, LayerId assetId);
+    bool setLayerFrameRect(const LayerId& id, QRectF rect);
+    bool setLayerFrameFitMode(const LayerId& id, int fitMode);
+    bool setLayerSmartEditLink(const LayerId& imageLayerId,
+                               std::optional<LayerId> editLayerId);
+    bool setLayerSmartOwner(const LayerId& imageLayerId,
+                            std::optional<LayerId> ownerId);
     bool setLayerSmartSource(const LayerId& imageLayerId,
                              std::optional<LayerId> sourceAssetId);
     bool setLayerAdjustmentLayerId(const LayerId& imageLayerId,

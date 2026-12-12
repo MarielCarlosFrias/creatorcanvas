@@ -187,6 +187,14 @@
     "fileSizeMB": "Est: ~%1 MB",
     "fileSizeUnknown": "~ -- KB"
   },
+  "frame": {
+    "fitMode": "Fit mode",
+    "fitCover": "Cover (crop)",
+    "fitContain": "Contain (fit all)",
+    "fitStretch": "Stretch",
+    "fillImage": "Fill with image...",
+    "clearImage": "Clear image"
+  },
   "tools": {
     "title": "Tools",
     "select": "Select",
@@ -377,9 +385,7 @@
     "filter.vividPop": "Vivid Pop",
     "filter.cyberpunk": "Cyberpunk",
     "filter.goldenHour": "Golden Hour",
-    "filter.noir": "Noir",
-    "menu.image.editInMiniPaint": "Edit in MiniPaint...",
-    "menu.image.editInMiniPaint.tooltip": "Open the selected image layer in the MiniPaint standalone editor"
+    "filter.noir": "Noir"
   },
   "aiBackground": {
     "title": "AI Background Removal - CreatorCanvas",
@@ -477,7 +483,6 @@
     "command.aiBackground": "AI Background Removal",
     "command.aiBackgroundQuick": "AI Background Removal (Quick)",
     "command.selectSubject": "Select Subject (AI)",
-    "command.editInMiniPaint": "Edit in MiniPaint",
     "layer.group": "Group",
     "layer.ungroup": "Ungroup",
     "status.marqueeHelp": "Marquee: drag to select. Shift adds, Alt subtracts, Shift+Alt intersects. Esc clears.",
@@ -509,8 +514,7 @@
     "status.layerLocked": "The layer is locked (image pixels).",
     "command": {
       "adjustment": "Adjustment",
-      "refineEdge": "Refine Edge",
-      "editInMiniPaint": "Edit in MiniPaint"
+      "refineEdge": "Refine Edge"
     },
     "status": {
       "nodeEditHint": "Nodes: drag to move, Alt+release breaks smoothness, double-click deletes, click on the path inserts.",
@@ -648,6 +652,7 @@
     "adjust.gradientMap": "Gradient Map",
     "flattenedToast": "Layers flattened",
     "frame": "Frame",
+    "smartSourceCopySuffix": " (Smart Source)",
     "deletedToast": "Layer deleted",
     "mergedToast": "Layers merged",
     "mergeDownToast": "Merged down",
@@ -665,6 +670,7 @@
   "panels.emptyForText": "Select a text layer to edit its text here.",
   "panels.emptyForShape": "Select a shape layer to edit it here.",
   "panels.emptyForImage": "Select an image layer to adjust it here.",
+  "panels.emptyForFrame": "Select a frame layer to adjust it here.",
   "tools.clone.hint": "Right-click/Shift-click: set source; drag to clone.",
   "tools.paint.brush": "Brush:",
   "tools.paint.size": "Size:",
@@ -1061,8 +1067,6 @@
   },
   "menu": {
     "image": {
-      "editInMiniPaint": "Edit in MiniPaint...",
-      "editInMiniPaint.tooltip": "Open this image layer in the external MiniPaint editor"
     }
   },
   "textPath": {

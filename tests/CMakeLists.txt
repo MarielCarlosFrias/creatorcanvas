@@ -135,6 +135,7 @@ cc_add_test(test_shortcuts_window unit/test_shortcuts_window.cpp
             ../src/ui/historypanel.cpp
             ../src/ui/textinspector.cpp
             ../src/ui/shapeinspector.cpp
+            ../src/ui/frameinspector.cpp
             ../src/ui/imageinspector.cpp
             ../src/ui/puppetwarpdialog.cpp
             ../src/ui/darktheme.cpp
@@ -165,7 +166,6 @@ cc_add_test(test_shortcuts_window unit/test_shortcuts_window.cpp
             ../src/ui/histogramview.cpp
             ../src/ui/batchdialog.cpp
             ../src/ui/workspacelayout.cpp
-            ../src/services/minipaintbridge.cpp
             ../src/services/autosaveservice.cpp
             ../src/services/recentfiles.cpp
             ../src/services/presetstore.cpp
@@ -205,6 +205,7 @@ cc_add_test(test_undo_toast unit/test_undo_toast.cpp
             ../src/ui/historypanel.cpp
             ../src/ui/textinspector.cpp
             ../src/ui/shapeinspector.cpp
+            ../src/ui/frameinspector.cpp
             ../src/ui/imageinspector.cpp
             ../src/ui/puppetwarpdialog.cpp
             ../src/ui/darktheme.cpp
@@ -235,7 +236,6 @@ cc_add_test(test_undo_toast unit/test_undo_toast.cpp
             ../src/ui/histogramview.cpp
             ../src/ui/batchdialog.cpp
             ../src/ui/workspacelayout.cpp
-            ../src/services/minipaintbridge.cpp
             ../src/services/autosaveservice.cpp
             ../src/services/recentfiles.cpp
             ../src/services/presetstore.cpp
@@ -287,6 +287,7 @@ cc_add_test(test_stress unit/test_stress.cpp
             ../src/ui/historypanel.cpp
             ../src/ui/textinspector.cpp
             ../src/ui/shapeinspector.cpp
+            ../src/ui/frameinspector.cpp
             ../src/ui/imageinspector.cpp
             ../src/ui/puppetwarpdialog.cpp
             ../src/ui/darktheme.cpp
@@ -315,7 +316,6 @@ cc_add_test(test_stress unit/test_stress.cpp
             ${PROJECT_SOURCE_DIR}/src/ui/histogramview.cpp
             ${PROJECT_SOURCE_DIR}/src/ui/batchdialog.cpp
             ${PROJECT_SOURCE_DIR}/src/ui/workspacelayout.cpp
-            ${PROJECT_SOURCE_DIR}/src/services/minipaintbridge.cpp
             ${PROJECT_SOURCE_DIR}/src/ui/aibackgrounddialog.cpp
             ${PROJECT_SOURCE_DIR}/src/ui/mockupdialog.cpp
             ${PROJECT_SOURCE_DIR}/src/ui/puppetwarpdialog.cpp
@@ -358,6 +358,7 @@ cc_add_test(test_panels unit/test_panels.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/aibackgrounddialog.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/maskeditcanvas.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/actionmanager.cpp
+    ${PROJECT_SOURCE_DIR}/src/ui/frameinspector.cpp
 )
 cc_add_test(test_canvas_ops unit/test_canvas_ops.cpp)
 cc_add_test(test_layer_render unit/test_layer_render.cpp)
@@ -427,36 +428,6 @@ cc_add_test(test_export_dialog unit/test_export_dialog.cpp
 cc_add_test(test_canvas_transform unit/test_canvas_transform.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/canvastransform.cpp
 )
-cc_add_test(test_minipaint_bridge unit/test_minipaint_bridge.cpp
-)
-target_link_libraries(test_minipaint_bridge PRIVATE cc_ui_services)
-
-# The vendored MiniPaint module's own smoke/regression tests (built only when
-# CC_MINIPAINT_SOURCE_DIR resolved and SFML 3 is present). They need an OpenGL
-# context; without one they exit 125, which CTest reports as skipped.
-if(TARGET minipaint-tests)
-    add_test(NAME minipaint_smoke COMMAND minipaint-tests)
-    set_tests_properties(minipaint_smoke PROPERTIES SKIP_RETURN_CODE 125)
-    # SFML aborta antes de retornar um código tratável quando não existe
-    # servidor X11. Em CI/headless o teste fica explicitamente desabilitado;
-    # em uma sessão gráfica ele continua sendo executado normalmente.
-    set(_minipaint_display_available FALSE)
-    if(DEFINED ENV{DISPLAY} AND NOT "$ENV{DISPLAY}" STREQUAL "")
-        find_program(XDPYINFO_EXECUTABLE xdpyinfo)
-        if(XDPYINFO_EXECUTABLE)
-            execute_process(
-                COMMAND ${XDPYINFO_EXECUTABLE} -display "$ENV{DISPLAY}"
-                RESULT_VARIABLE _xdpyinfo_result
-                OUTPUT_QUIET ERROR_QUIET)
-            if(_xdpyinfo_result EQUAL 0)
-                set(_minipaint_display_available TRUE)
-            endif()
-        endif()
-    endif()
-    if(NOT _minipaint_display_available)
-        set_tests_properties(minipaint_smoke PROPERTIES DISABLED TRUE)
-    endif()
-endif()
 cc_add_test(test_canvas_gesture_handler unit/test_canvas_gesture_handler.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/canvasgesturehandler.cpp
 )
@@ -491,6 +462,7 @@ cc_add_test(test_mainwindow_tabs unit/test_mainwindow_tabs.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/historypanel.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/textinspector.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/shapeinspector.cpp
+            ../src/ui/frameinspector.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/imageinspector.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/puppetwarpdialog.cpp
     ${PROJECT_SOURCE_DIR}/src/ui/darktheme.cpp

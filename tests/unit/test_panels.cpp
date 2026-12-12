@@ -11,6 +11,9 @@
 #include "ui/swatchpanel.h"
 #include "ui/tooloptionsbar.h"
 #include "ui/actionmanager.h"
+#include "ui/frameinspector.h"
+#include <QComboBox>
+#include <QDoubleSpinBox>
 #include "services/settingsservice.h"
 #include "localization/i18nservice.h"
 
@@ -28,6 +31,7 @@ private slots:
     void contextPanelSuggestsActionsForState();
     void contextFrequencyPersistsAcrossSessions();
     void variantActionsAreRegisteredAndExclusive();
+    void frameInspectorSyncsWithLayer();
     void optionsScrollRangeFollowsCurrentPage();
 };
 
@@ -280,6 +284,38 @@ void TestPanels::optionsScrollRangeFollowsCurrentPage()
     options.setCurrentTool(CanvasTool::Select);
     QCoreApplication::processEvents();
     QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+}
+
+void TestPanels::frameInspectorSyncsWithLayer()
+{
+    // Selecting a frame layer populates the dedicated inspector; changing
+    // the fit combo writes back to the layer.
+    QTemporaryDir tmpDir;
+    SettingsService settings(tmpDir.path() + "/settings.json");
+    I18nService i18n(&settings, {":/locales"});
+    QVERIFY(i18n.loadAvailableLanguages());
+    Document doc(100, 80);
+    auto frame = std::make_unique<FrameLayer>();
+    frame->frameRect = QRectF(0, 0, 40, 30);
+    frame->fitMode = 1;
+    const LayerId frameId = frame->id();
+    QVERIFY(doc.addLayer(std::move(frame)));
+
+    FrameInspector inspector(&i18n, &doc, nullptr);
+    inspector.setSelectedLayer(frameId);
+    auto* fitCombo = inspector.findChild<QComboBox*>();
+    QVERIFY(fitCombo != nullptr);
+    QCOMPARE(fitCombo->currentIndex(), 1); // Contain
+    auto* widthSpin = inspector.findChild<QDoubleSpinBox*>(QStringLiteral("FrameWidthSpin"));
+    // (objectName may be unset; fall back to first spinbox in the inspector)
+    if (!widthSpin)
+        widthSpin = inspector.findChild<QDoubleSpinBox*>();
+    QVERIFY(widthSpin != nullptr);
+    QCOMPARE(widthSpin->value(), 40.0);
+
+    fitCombo->setCurrentIndex(2); // Stretch
+    const auto* layer = static_cast<const FrameLayer*>(doc.findLayer(frameId));
+    QCOMPARE(layer->fitMode, 2);
 }
 
 QTEST_MAIN(TestPanels)

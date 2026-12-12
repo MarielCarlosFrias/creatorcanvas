@@ -44,8 +44,6 @@ jobs:
           cmake -S . -B build/macos-debug \
             -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
-            -DCC_MINIPAINT_SOURCE_DIR=OFF \
-            -DCC_MINIPAINT_BUILD_TESTS=OFF \
             -DCC_WARNINGS_AS_ERRORS=ON
           cmake --build build/macos-debug --parallel 4 --config Debug
           QT_QPA_PLATFORM=offscreen ctest --test-dir build/macos-debug -C Debug --output-on-failure -j4

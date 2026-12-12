@@ -63,6 +63,8 @@
     "layer.smartSub": "Objeto Inteligente",
     "layer.smartConvert": "Converter em Objeto Inteligente",
     "layer.smartReset": "Repor Original",
+    "layer.smartEdit": "Editar Fonte Inteligente...",
+    "layer.smartUpdate": "Atualizar Objeto Inteligente da Camada Fonte",
     "layer.versions": "Versões e Restaurações",
     "select.lassoSub": "Laço",
     "select.marqueeSub": "Seleção (marquee)",

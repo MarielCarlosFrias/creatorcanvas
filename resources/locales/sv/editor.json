@@ -187,6 +187,14 @@
     "fileSizeMB": "Ca: ~%1 MB",
     "fileSizeUnknown": "~ -- KB"
   },
+  "frame": {
+    "fitMode": "Passningsläge",
+    "fitCover": "Täck (beskär)",
+    "fitContain": "Innehåll (passa allt)",
+    "fitStretch": "Sträck",
+    "fillImage": "Fyll med bild...",
+    "clearImage": "Rensa bild"
+  },
   "tools": {
     "title": "Verktyg",
     "select": "Markera",
@@ -377,9 +385,7 @@
     "filter.vividPop": "Vivid Pop",
     "filter.cyberpunk": "Cyberpunk",
     "filter.goldenHour": "Golden Hour",
-    "filter.noir": "Noir",
-    "menu.image.editInMiniPaint": "Redigera i MiniPaint...",
-    "menu.image.editInMiniPaint.tooltip": "Öppna det markerade bildlagret i det fristående redigeringsprogrammet MiniPaint"
+    "filter.noir": "Noir"
   },
   "aiBackground": {
     "title": "Ta bort bakgrund med AI - CreatorCanvas",
@@ -508,8 +514,7 @@
     "status.layerLocked": "Lagret är låst (bildpixlar).",
     "command": {
       "adjustment": "Justering",
-      "refineEdge": "Förfina kant",
-      "editInMiniPaint": "Redigera i MiniPaint"
+      "refineEdge": "Förfina kant"
     },
     "status": {
       "nodeEditHint": "Noder: dra för att flytta, Alt+släpp bryter jämnheten, dubbelklick tar bort, klicka på banan för att infoga.",
@@ -647,6 +652,7 @@
     "adjust.gradientMap": "Gradient-mappning",
     "flattenedToast": "Lager utplattade",
     "frame": "Ram",
+    "smartSourceCopySuffix": " (Smart källa)",
     "deletedToast": "Lager borttaget",
     "mergedToast": "Lager sammanlagda",
     "mergeDownToast": "Sammanlagd nedat",
@@ -664,6 +670,7 @@
   "panels.emptyForText": "Välj ett textlager för att redigera texten här.",
   "panels.emptyForShape": "Välj ett formlager för att redigera det här.",
   "panels.emptyForImage": "Välj ett bildlager för att justera det här.",
+  "panels.emptyForFrame": "Välj ett ram lager för att justera det här.",
   "tools.clone.hint": "Högerklick/Shift+klick: välj källa, dra för att klona.",
   "tools.paint.brush": "Pensel:",
   "tools.paint.size": "Storlek:",
@@ -1051,8 +1058,6 @@
   },
   "menu": {
     "image": {
-      "editInMiniPaint": "Redigera i MiniPaint...",
-      "editInMiniPaint.tooltip": "Öppna detta bildlager i den externa redigeraren MiniPaint"
     }
   },
   "textPath": {

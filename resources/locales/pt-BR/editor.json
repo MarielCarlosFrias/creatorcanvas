@@ -187,6 +187,14 @@
     "fileSizeMB": "Est: ~%1 MB",
     "fileSizeUnknown": "~ -- KB"
   },
+  "frame": {
+    "fitMode": "Modo de ajuste",
+    "fitCover": "Cobrir (cortar)",
+    "fitContain": "Conter (caber tudo)",
+    "fitStretch": "Esticar",
+    "fillImage": "Preencher com imagem...",
+    "clearImage": "Limpar imagem"
+  },
   "tools": {
     "title": "Ferramentas",
     "select": "Selecionar",
@@ -377,9 +385,7 @@
     "filter.vividPop": "Vivid Pop",
     "filter.cyberpunk": "Cyberpunk",
     "filter.goldenHour": "Golden Hour",
-    "filter.noir": "Noir",
-    "menu.image.editInMiniPaint": "Editar no MiniPaint...",
-    "menu.image.editInMiniPaint.tooltip": "Abrir a camada de imagem selecionada no editor autônomo MiniPaint"
+    "filter.noir": "Noir"
   },
   "aiBackground": {
     "title": "Remoção de Fundo com IA - CreatorCanvas",
@@ -477,7 +483,6 @@
     "command.aiBackground": "Remoção de Fundo por IA",
     "command.aiBackgroundQuick": "Remoção Rápida de Fundo por IA",
     "command.selectSubject": "Selecionar Sujeito (IA)",
-    "command.editInMiniPaint": "Editar no MiniPaint",
     "layer.group": "Grupo",
     "layer.ungroup": "Desagrupar",
     "status.marqueeHelp": "Seleção: arraste para selecionar. Shift soma, Alt subtrai, Shift+Alt intersecta. Esc limpa.",
@@ -509,8 +514,7 @@
     "status.layerLocked": "A camada está trancada (pixels da imagem).",
     "command": {
       "adjustment": "Ajuste",
-      "refineEdge": "Refinar Borda",
-      "editInMiniPaint": "Editar no MiniPaint"
+      "refineEdge": "Refinar Borda"
     },
     "status": {
       "nodeEditHint": "Nós: arraste para mover, Alt+largar quebra a suavidade, duplo-clique apaga, clique no caminho insere.",
@@ -648,6 +652,7 @@
     "adjust.gradientMap": "Mapa de Gradiente",
     "flattenedToast": "Camadas achatadas",
     "frame": "Quadro",
+    "smartSourceCopySuffix": " (Fonte Inteligente)",
     "deletedToast": "Camada eliminada",
     "mergedToast": "Camadas combinadas",
     "mergeDownToast": "Combinado para baixo",
@@ -665,6 +670,7 @@
   "panels.emptyForText": "Selecione uma camada de texto para editar o texto aqui.",
   "panels.emptyForShape": "Selecione uma camada de forma para editá-la aqui.",
   "panels.emptyForImage": "Selecione uma camada de imagem para ajustá-la aqui.",
+  "panels.emptyForFrame": "Selecione uma camada de quadro para ajustá-la aqui.",
   "tools.clone.hint": "Clique direito/Shift: definir origem; arraste para clonar.",
   "tools.paint.brush": "Pincel:",
   "tools.paint.size": "Tamanho:",
@@ -1052,8 +1058,6 @@
   },
   "menu": {
     "image": {
-      "editInMiniPaint": "Editar no MiniPaint...",
-      "editInMiniPaint.tooltip": "Abrir esta camada de imagem no editor externo MiniPaint"
     }
   },
   "textPath": {

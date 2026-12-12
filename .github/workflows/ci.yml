@@ -15,7 +15,7 @@ jobs:
         include:
           - { name: linux-22.04,  os: ubuntu-22.04,   preset: linux-debug }
           - { name: linux-24.04,  os: ubuntu-24.04,   preset: linux-debug }
-          - { name: windows-msvc, os: windows-latest, preset: windows-debug, minipaint: '-DCC_MINIPAINT_SOURCE_DIR=OFF' }
+          - { name: windows-msvc, os: windows-latest, preset: windows-debug }
           - { name: linux-asan,   os: ubuntu-24.04,   preset: linux-asan }
     env:
       ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
@@ -87,22 +87,8 @@ jobs:
           Copy-Item "$native\*" "3rdparty\onnxruntime\lib" -Force
           Copy-Item "$include\*" "3rdparty\onnxruntime\include" -Recurse -Force
 
-      # SFML builds the bundled MiniPaint editor (Image > Edit in MiniPaint),
-      # so the Windows job compiles it too via the official prebuilt SDK.
-      - name: Install SFML 3 (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        continue-on-error: true   # o MiniPaint e opcional (-DCC_MINIPAINT_SOURCE_DIR=OFF)
-        run: |
-          Invoke-WebRequest -Uri "https://www.sfml-dev.org/files/SFML-3.0.0-windows-vc17-64-bit.zip" -OutFile "$env:TEMP\sfml.zip"
-          Expand-Archive -Path "$env:TEMP\sfml.zip" -DestinationPath "C:\sfml"
-          $sfml = (Get-ChildItem "C:\sfml" -Directory | Select-Object -First 1).FullName
-          "SFML_ROOT=$sfml" >> $env:GITHUB_ENV
-          "CMAKE_PREFIX_PATH=$sfml\lib\cmake\SFML" >> $env:GITHUB_ENV
-          Write-Host "SFML installed at $sfml"
-
       - name: Configure
-        run: cmake --preset ${{ matrix.preset }} ${{ matrix.minipaint || '' }}
+        run: cmake --preset ${{ matrix.preset }}
 
       - name: Build
         shell: bash

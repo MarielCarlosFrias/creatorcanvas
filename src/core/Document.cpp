@@ -746,6 +746,43 @@ bool Document::setLayerVectorMask(const LayerId& id, QImage mask)
     return true;
 }
 
+bool Document::setLayerFrameRect(const LayerId& id, QRectF rect)
+{
+    Layer* layer = findLayer(id);
+    if (!layer || layer->type() != LayerType::Frame)
+        return false;
+    if (effectiveLocks(id).all)
+        return false;
+    auto* frame = static_cast<FrameLayer*>(layer);
+    rect = rect.normalized();
+    if (rect.width() < 1.0) rect.setWidth(1.0);
+    if (rect.height() < 1.0) rect.setHeight(1.0);
+    rect.moveTopLeft(QPointF(0, 0));
+    if (frame->frameRect == rect)
+        return true;
+    frame->frameRect = rect;
+    bumpRevision();
+    emit layerPropertyChanged(id);
+    return true;
+}
+
+bool Document::setLayerFrameFitMode(const LayerId& id, int fitMode)
+{
+    Layer* layer = findLayer(id);
+    if (!layer || layer->type() != LayerType::Frame)
+        return false;
+    if (effectiveLocks(id).all)
+        return false;
+    auto* frame = static_cast<FrameLayer*>(layer);
+    const int clamped = qBound(0, fitMode, 2);
+    if (frame->fitMode == clamped)
+        return true;
+    frame->fitMode = clamped;
+    bumpRevision();
+    emit layerPropertyChanged(id);
+    return true;
+}
+
 bool Document::setLayerFrameAsset(const LayerId& id, LayerId assetId)
 {
     Layer* layer = findLayer(id);
@@ -759,6 +796,36 @@ bool Document::setLayerFrameAsset(const LayerId& id, LayerId assetId)
     frame->imageAssetId = assetId;
     bumpRevision();
     emit layerPropertyChanged(id);
+    return true;
+}
+
+bool Document::setLayerSmartEditLink(const LayerId& imageLayerId,
+                                     std::optional<LayerId> editLayerId)
+{
+    Layer* layer = findLayer(imageLayerId);
+    if (!layer || layer->type() != LayerType::Image)
+        return false;
+    auto* image = static_cast<ImageLayer*>(layer);
+    if (image->smartEditLayerId == editLayerId)
+        return true;
+    image->smartEditLayerId = editLayerId;
+    bumpRevision();
+    emit layerPropertyChanged(imageLayerId);
+    return true;
+}
+
+bool Document::setLayerSmartOwner(const LayerId& imageLayerId,
+                                  std::optional<LayerId> ownerId)
+{
+    Layer* layer = findLayer(imageLayerId);
+    if (!layer || layer->type() != LayerType::Image)
+        return false;
+    auto* image = static_cast<ImageLayer*>(layer);
+    if (image->smartOwnerId == ownerId)
+        return true;
+    image->smartOwnerId = ownerId;
+    bumpRevision();
+    emit layerPropertyChanged(imageLayerId);
     return true;
 }
 
