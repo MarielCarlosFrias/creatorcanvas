@@ -244,6 +244,10 @@ add_library(cc_tools STATIC
     tools/PenTool.cpp
     tools/VectorNodeTool.h
     tools/VectorNodeTool.cpp
+    tools/QuickSelectTool.h
+    tools/QuickSelectTool.cpp
+    tools/ViewTools.h
+    tools/ViewTools.cpp
 )
 target_link_libraries(cc_tools PUBLIC Qt6::Core Qt6::Gui cc_core cc_localization)
 target_include_directories(cc_tools PUBLIC ${PROJECT_SOURCE_DIR}/src)

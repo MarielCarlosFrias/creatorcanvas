@@ -34,7 +34,10 @@ enum class CanvasTool {
     Retouch,   // blur/sharpen/smudge/dodge/burn/sponge
     Healing,
     Vector,    // caneta / curvas Bezier
-    VectorNodes // edição de nós do caminho (avançado)
+    VectorNodes, // edição de nós do caminho (avançado)
+    QuickSelection, // seleção rápida por pincel edge-aware
+    Hand,      // deslocar a vista (pan)
+    Zoom       // zoom por clique/arrasto
 };
 
 /// Individual color-channel painting target (Channels panel).
@@ -74,6 +77,10 @@ struct ToolContext {
     /// renderiza por cima da camada sem criar assets no documento.
     std::function<void(const LayerId&, const QImage&)> setLayerPreview;
     std::function<void()> clearLayerPreview;
+    /// Navegação da vista (ferramentas Mão/Zoom), via CanvasView.
+    std::function<void(const QPointF&)> panByWidget;
+    std::function<void(const QPointF&, qreal)> zoomAtWidget;
+    std::function<void(const QRectF&)> zoomToDocRect;
 };
 
 /// Abstract base class for all canvas interaction tools

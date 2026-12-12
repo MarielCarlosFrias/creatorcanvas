@@ -172,6 +172,14 @@ public:
     /// Opções da caneta (traço do caminho Bézier).
     void setPenStrokeColor(const QColor& color);
     void setWandCombineMode(int mode);
+    void setQuickSelectTolerance(int tol);
+    void setQuickSelectBrushSize(int size);
+    void setQuickSelectCombineMode(int mode);
+    void setSampleSize(int size);
+    int sampleSize() const { return m_sampleSize; }
+    void zoomAtWidget(const QPointF& widgetPos, qreal factor);
+    void panByWidget(const QPointF& delta);
+    void zoomToDocRect(const QRectF& rect);
     void setMarqueeCombineMode(int mode);
     void setLassoCombineMode(int mode);
     void setPenFillColor(const QColor& color);
@@ -384,6 +392,10 @@ private:
     std::unique_ptr<MarqueeTool> m_marqueeTool;
     std::unique_ptr<class LassoTool> m_lassoTool;
     std::unique_ptr<GradientTool> m_gradientTool;
+    std::unique_ptr<class QuickSelectTool> m_quickSelectTool;
+    std::unique_ptr<class HandTool> m_handTool;
+    std::unique_ptr<class ZoomTool> m_zoomTool;
+    int m_sampleSize = 1;
     std::unique_ptr<RetouchTool> m_retouchTool;
     std::unique_ptr<HealingTool> m_healingTool;
     std::unique_ptr<PenTool> m_penTool;

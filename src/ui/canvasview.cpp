@@ -23,6 +23,8 @@
 #include "tools/RasterTools.h"
 #include "tools/PenTool.h"
 #include "tools/VectorNodeTool.h"
+#include "tools/QuickSelectTool.h"
+#include "tools/ViewTools.h"
 #include "designtokens.h"
 #include <QTimer>
 #include <QThread>
@@ -115,6 +117,9 @@ CanvasView::CanvasView(QWidget* parent)
     m_healingTool = std::make_unique<HealingTool>();
     m_penTool = std::make_unique<PenTool>();
     m_vectorNodeTool = std::make_unique<VectorNodeTool>();
+    m_quickSelectTool = std::make_unique<QuickSelectTool>();
+    m_handTool = std::make_unique<HandTool>();
+    m_zoomTool = std::make_unique<ZoomTool>();
     m_activeTool = m_selectTool.get();
 
     // Animação das "marching ants": só corre enquanto há seleção ativa.
@@ -165,6 +170,15 @@ ToolContext CanvasView::makeToolContext() const
     };
     ctx.switchTool = [this](CanvasTool t) {
         const_cast<CanvasView*>(this)->setTool(t);
+    };
+    ctx.panByWidget = [this](const QPointF& delta) {
+        const_cast<CanvasView*>(this)->panByWidget(delta);
+    };
+    ctx.zoomAtWidget = [this](const QPointF& pos, qreal factor) {
+        const_cast<CanvasView*>(this)->zoomAtWidget(pos, factor);
+    };
+    ctx.zoomToDocRect = [this](const QRectF& rect) {
+        const_cast<CanvasView*>(this)->zoomToDocRect(rect);
     };
     ctx.setLayerPreview = [this](const LayerId& id, const QImage& img) {
         const_cast<CanvasView*>(this)->setImagePreview(id, img);
@@ -731,8 +745,13 @@ void CanvasView::updateCursor(const QPointF& widgetPos)
         || m_tool == CanvasTool::Lasso || m_tool == CanvasTool::Marquee
         || m_tool == CanvasTool::Gradient || m_tool == CanvasTool::Retouch
         || m_tool == CanvasTool::Healing || m_tool == CanvasTool::Vector
-        || m_tool == CanvasTool::VectorNodes) {
+        || m_tool == CanvasTool::VectorNodes || m_tool == CanvasTool::QuickSelection
+        || m_tool == CanvasTool::Zoom) {
         setCursor(Qt::CrossCursor);
+        return;
+    }
+    if (m_tool == CanvasTool::Hand) {
+        setCursor(Qt::OpenHandCursor);
         return;
     }
 
@@ -1260,7 +1279,7 @@ void CanvasView::mousePressEvent(QMouseEvent* event)
         && (m_tool == CanvasTool::Vector || m_tool == CanvasTool::VectorNodes
             || m_tool == CanvasTool::CloneStamp || m_tool == CanvasTool::Healing
             || m_tool == CanvasTool::Marquee || m_tool == CanvasTool::Lasso
-            || m_tool == CanvasTool::MagicWand);
+            || m_tool == CanvasTool::MagicWand || m_tool == CanvasTool::QuickSelection);
     if (m_tool == CanvasTool::Eyedropper
         || ((event->modifiers() & Qt::AltModifier) && event->button() == Qt::LeftButton
             && !toolOwnsAlt)) {
@@ -2036,6 +2055,15 @@ void CanvasView::setTool(CanvasTool tool)
     case CanvasTool::VectorNodes:
         m_activeTool = m_vectorNodeTool.get();
         break;
+    case CanvasTool::QuickSelection:
+        m_activeTool = m_quickSelectTool.get();
+        break;
+    case CanvasTool::Hand:
+        m_activeTool = m_handTool.get();
+        break;
+    case CanvasTool::Zoom:
+        m_activeTool = m_zoomTool.get();
+        break;
     }
 
     if (m_tool != CanvasTool::Eyedropper && !m_activeTool) {
@@ -2082,6 +2110,25 @@ QColor CanvasView::sampleColorAt(const QPointF& docPos) const
     if (!m_document)
         return {};
 
+    // Amostra por área (1/3/5/11/31): média da janela SxS em redor do pixel.
+    auto sampleAveraged = [this](const QImage& img, int cx, int cy) {
+        if (m_sampleSize <= 1)
+            return img.pixelColor(cx, cy);
+        const int r = (m_sampleSize - 1) / 2;
+        long sr = 0, sg = 0, sb = 0, sa = 0, count = 0;
+        for (int y = std::max(0, cy - r); y <= std::min(img.height() - 1, cy + r); ++y) {
+            for (int x = std::max(0, cx - r); x <= std::min(img.width() - 1, cx + r); ++x) {
+                const QColor c = img.pixelColor(x, y);
+                sr += c.red(); sg += c.green(); sb += c.blue(); sa += c.alpha();
+                ++count;
+            }
+        }
+        if (count == 0)
+            return img.pixelColor(cx, cy);
+        return QColor(static_cast<int>(sr / count), static_cast<int>(sg / count),
+                      static_cast<int>(sb / count), static_cast<int>(sa / count));
+    };
+
     // 1. Se uma camada de imagem estiver selecionada, prioriza a amostragem direta dos pixels da camada
     if (!m_selectedId.isNull()) {
         if (auto* layer = m_document->findLayer(m_selectedId)) {
@@ -2097,7 +2144,7 @@ QColor CanvasView::sampleColorAt(const QPointF& docPos) const
                         if (!img.isNull()) {
                             const int imgX = qBound(0, qFloor(local.x() * img.width() / imgLayer->naturalWidth), img.width() - 1);
                             const int imgY = qBound(0, qFloor(local.y() * img.height() / imgLayer->naturalHeight), img.height() - 1);
-                            return img.pixelColor(imgX, imgY);
+                            return sampleAveraged(img, imgX, imgY);
                         }
                     }
                 }
@@ -2116,7 +2163,7 @@ QColor CanvasView::sampleColorAt(const QPointF& docPos) const
                 if (!img.isNull() && bounds.contains(local)) {
                     const int imgX = qBound(0, qFloor(local.x() * img.width() / imgLayer->naturalWidth), img.width() - 1);
                     const int imgY = qBound(0, qFloor(local.y() * img.height() / imgLayer->naturalHeight), img.height() - 1);
-                    return img.pixelColor(imgX, imgY);
+                    return sampleAveraged(img, imgX, imgY);
                 }
             }
         }
@@ -2292,6 +2339,52 @@ void CanvasView::setPenStrokeWidth(double width)
 {
     if (m_penTool)
         m_penTool->setStrokeWidth(width);
+}
+
+void CanvasView::setQuickSelectTolerance(int tol)
+{
+    if (m_quickSelectTool)
+        m_quickSelectTool->setTolerance(tol);
+}
+
+void CanvasView::setQuickSelectBrushSize(int size)
+{
+    if (m_quickSelectTool)
+        m_quickSelectTool->setBrushSize(size);
+}
+
+void CanvasView::setQuickSelectCombineMode(int mode)
+{
+    if (m_quickSelectTool)
+        m_quickSelectTool->setCombineMode(mode);
+}
+
+void CanvasView::setSampleSize(int size)
+{
+    m_sampleSize = (size == 3 || size == 5 || size == 11 || size == 31) ? size : 1;
+}
+
+void CanvasView::zoomAtWidget(const QPointF& widgetPos, qreal factor)
+{
+    m_transform->zoomAt(widgetPos, factor);
+    update();
+}
+
+void CanvasView::panByWidget(const QPointF& delta)
+{
+    m_transform->panBy(delta);
+    update();
+}
+
+void CanvasView::zoomToDocRect(const QRectF& rect)
+{
+    if (rect.isEmpty() || size().width() <= 0 || size().height() <= 0)
+        return;
+    const double z = std::min(size().width() * 0.9 / rect.width(),
+                              size().height() * 0.9 / rect.height());
+    m_transform->zoomTo(z);
+    m_transform->centerOn(rect.center());
+    update();
 }
 
 void CanvasView::setWandCombineMode(int mode)
