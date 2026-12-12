@@ -354,6 +354,8 @@ private:
 
     bool m_panning = false;
     bool m_spacePanning = false;
+    bool m_eyedropperDragging = false; // arrasto a amostrar cor continuamente
+    QColor m_lastPickedColor;          // última cor emitida (evita repetições)
     qreal m_tabletPressure = 1.0;
     QRectF m_lastCropRect;
     bool m_cropRectEmitted = false;

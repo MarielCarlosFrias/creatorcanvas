@@ -43,6 +43,7 @@ private slots:
     void testArrowNudgeCoalescesToOneUndoStep();
     void testShiftWheelPansHorizontally();
     void testRulerStepsAdaptToZoom();
+    void testEyedropperDragSamplesContinuously();
     void testSharedInstanceCachesSessionPerModelPath();
     void testApplyMatteSubjectHoleSpecksAndCancel();
 };
@@ -627,6 +628,54 @@ void TestAiQuick::testRulerStepsAdaptToZoom()
     check(1.0, 100.0);
     check(8.0, 10.0);      // 800%: old minor (10) was 80 device px apart
     check(0.5, 200.0);
+}
+
+void TestAiQuick::testEyedropperDragSamplesContinuously()
+{
+    // Pressing on red and dragging to blue keeps sampling: colorPicked
+    // fires again on the move (before any release).
+    Document doc(64, 64);
+    QImage img(64, 64, QImage::Format_ARGB32);
+    for (int y = 0; y < 64; ++y)
+        for (int x = 0; x < 64; ++x)
+            img.setPixel(x, y, x < 32 ? qRgb(200, 30, 30) : qRgb(30, 30, 200));
+    auto layer = std::make_unique<ImageLayer>();
+    layer->assetId = doc.assets().addImage(img);
+    layer->naturalWidth = 64;
+    layer->naturalHeight = 64;
+    layer->transform.position = QPointF(32, 32);
+    const LayerId layerId = layer->id();
+    QVERIFY(doc.addLayer(std::move(layer)));
+
+    CanvasView view;
+    view.setDocument(&doc);
+    view.resize(256, 256);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setSelectedLayer(layerId);
+    view.setTool(CanvasTool::Eyedropper);
+
+    QSignalSpy pickedSpy(&view, &CanvasView::colorPicked);
+    QVERIFY(pickedSpy.isValid());
+    const QPoint redPos = view.docToDevice().map(QPointF(16, 32)).toPoint();
+    const QPoint bluePos = view.docToDevice().map(QPointF(48, 32)).toPoint();
+    auto send = [&view](QEvent::Type type, const QPoint& pos, Qt::MouseButtons b) {
+        QMouseEvent ev(type, QPointF(pos), QPointF(pos), Qt::LeftButton, b, Qt::NoModifier);
+        QApplication::sendEvent(&view, &ev);
+    };
+    send(QEvent::MouseButtonPress, redPos, Qt::LeftButton);
+    QCOMPARE(pickedSpy.count(), 1);
+    QVERIFY(pickedSpy.last().at(0).value<QColor>().red() > 150);
+    send(QEvent::MouseMove, bluePos, Qt::LeftButton);
+    QVERIFY(pickedSpy.count() >= 2);
+    const QColor last = pickedSpy.last().at(0).value<QColor>();
+    QVERIFY2(last.blue() > 150 && last.red() < 100,
+             qPrintable(QStringLiteral("drag sampled #%1").arg(last.name())));
+    send(QEvent::MouseButtonRelease, bluePos, Qt::NoButton);
+    // After release, further moves no longer sample.
+    const int afterRelease = pickedSpy.count();
+    send(QEvent::MouseMove, redPos, Qt::NoButton);
+    QCOMPARE(pickedSpy.count(), afterRelease);
 }
 
 QTEST_MAIN(TestAiQuick)

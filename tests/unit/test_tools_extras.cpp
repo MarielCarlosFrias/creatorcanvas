@@ -1429,6 +1429,45 @@ private slots:
         QVERIFY(sel.constScanLine(10)[10] == 255); // old area kept
         QVERIFY(sel.constScanLine(75)[87] > 0);    // new area added
     }
+    void paintMaskShiftClickDrawsStraightLine()
+    {
+        // Shift+click line works in mask mode too: dot, then Shift+click
+        // far away conceals the whole segment in between.
+        Document doc(60, 30);
+        QImage bitmap(60, 30, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        auto layer = makeImageLayer(doc, 60, 30, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+        auto* img = static_cast<ImageLayer*>(doc.findLayer(layerId));
+        QVERIFY(img);
+
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.paintIntoMask = true;
+        ctx.requestUpdate = [] {};
+
+        PaintTool tool;
+        tool.setSize(6);
+        tool.setOpacity(1.0);
+        tool.setColor(Qt::black);
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(10, 15));
+        auto rel = makeMouse(QEvent::MouseButtonRelease, QPointF(10, 15));
+        tool.mousePress(&press, QPointF(10, 15), ctx);
+        tool.mouseRelease(&rel, QPointF(10, 15), ctx);
+
+        auto pressShift = makeMouse(QEvent::MouseButtonPress, QPointF(50, 15), Qt::ShiftModifier);
+        auto rel2 = makeMouse(QEvent::MouseButtonRelease, QPointF(50, 15));
+        tool.mousePress(&pressShift, QPointF(50, 15), ctx);
+        tool.mouseRelease(&rel2, QPointF(50, 15), ctx);
+
+        QVERIFY(!img->alphaMask.isNull());
+        QVERIFY2(img->alphaMask.constScanLine(15)[30] < 160,
+                 qPrintable(QStringLiteral("mid mask=%1").arg(int(img->alphaMask.constScanLine(15)[30]))));
+        QCOMPARE(img->alphaMask.constScanLine(15)[55] > 200 || img->alphaMask.constScanLine(15)[5] > 200, true);
+    }
+
     void paintIntoMaskPaintsAlphaMaskAndUndoes()
     {
         Document doc(40, 30);

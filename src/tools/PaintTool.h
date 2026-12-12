@@ -58,6 +58,9 @@ private:
     bool m_mixerLoaded = false;
     qreal m_mixerLoad = 0.0; // volume de tinta no reservatório (0..1)
     void paintMixerSegment(const QPointF& prevLocal, const QPointF& curLocal);
+    // Início do segmento para Shift+clique (reta desde a âncora) ou o
+    // próprio ponto; atualiza a âncora para este ponto.
+    QPointF shiftLineStart(QMouseEvent* event, const QPointF& localPos, const LayerId& layerId);
 
     bool m_isPainting = false;
     bool m_hoverValid = false;

@@ -1470,7 +1470,9 @@ void CanvasView::mousePressEvent(QMouseEvent* event)
         const QColor sampled = sampleColorAt(docPos);
         if (sampled.isValid()) {
             emit colorPicked(sampled);
+            m_lastPickedColor = sampled;
         }
+        m_eyedropperDragging = true;
         event->accept();
         return;
     }
@@ -1593,6 +1595,22 @@ void CanvasView::collectSnapTargets(GroupLayer* group, const LayerId& excludeId,
 
 void CanvasView::mouseMoveEvent(QMouseEvent* event)
 {
+    if (m_eyedropperDragging && m_document) {
+        // Arrastar com o conta-gotas: continua a amostrar (a lupa já mostra
+        // a cor; isto confirma-a sem exigir um novo clique preciso).
+        const QPointF p = deviceToDoc().map(QPointF(event->pos()));
+        m_hoverDocPos = p;
+        m_hoverValid = true;
+        const QColor sampled = sampleColorAt(p);
+        if (sampled.isValid() && sampled != m_lastPickedColor) {
+            m_lastPickedColor = sampled;
+            emit colorPicked(sampled);
+        }
+        emit cursorMoved(p);
+        update();
+        event->accept();
+        return;
+    }
     if (m_draggingGuide) {
         const QPointF docPos = deviceToDoc().map(QPointF(event->pos()));
         m_dragGuidePosition = m_dragGuideHorizontal ? docPos.y() : docPos.x();
@@ -1727,6 +1745,19 @@ void CanvasView::mouseMoveEvent(QMouseEvent* event)
 
 void CanvasView::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (m_eyedropperDragging
+        && (event->button() == Qt::LeftButton || event->button() == Qt::NoButton)) {
+        m_eyedropperDragging = false;
+        if (m_document && event->button() == Qt::LeftButton) {
+            const QColor sampled = sampleColorAt(deviceToDoc().map(QPointF(event->pos())));
+            if (sampled.isValid() && sampled != m_lastPickedColor) {
+                m_lastPickedColor = sampled;
+                emit colorPicked(sampled);
+            }
+        }
+        event->accept();
+        return;
+    }
     if (m_draggingGuide) {
         if (m_document) {
             const double extent = m_dragGuideHorizontal
@@ -2204,6 +2235,7 @@ void CanvasView::resizeEvent(QResizeEvent* event)
 
 void CanvasView::leaveEvent(QEvent* event)
 {
+    m_eyedropperDragging = false;
     m_hoverValid = false;
     if (m_activeTool)
         m_activeTool->mouseLeave(makeToolContext());

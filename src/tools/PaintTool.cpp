@@ -144,9 +144,19 @@ void PaintTool::paintChannelSegment(const QPointF& prevLocal, const QPointF& cur
     m_workingImage = out;
 }
 
+QPointF PaintTool::shiftLineStart(QMouseEvent* event, const QPointF& localPos, const LayerId& layerId)
+{
+    const bool shiftLine = event && event->modifiers().testFlag(Qt::ShiftModifier)
+        && m_hasLineAnchor && m_lineAnchorLayerId == layerId;
+    const QPointF start = shiftLine ? m_lineAnchorLocal : localPos;
+    m_lineAnchorLocal = localPos;
+    m_lineAnchorLayerId = layerId;
+    m_hasLineAnchor = true;
+    return start;
+}
+
 void PaintTool::mousePressChannel(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
-    Q_UNUSED(event);
     if (!ctx.document || ctx.selectedLayerId.isNull())
         return;
     Layer* layer = ctx.document->findLayer(ctx.selectedLayerId);
@@ -171,8 +181,9 @@ void PaintTool::mousePressChannel(QMouseEvent* event, const QPointF& docPos, con
     m_workingImage = pixels.copy().convertToFormat(QImage::Format_ARGB32);
     m_originalImage = pixels.copy();
 
-    m_prevPointLocal = documentToLayerPoint(*ctx.document, *layer, docPos);
-    paintChannelSegment(m_prevPointLocal, m_prevPointLocal, m_channel);
+    const QPointF localPos = documentToLayerPoint(*ctx.document, *layer, docPos);
+    m_prevPointLocal = shiftLineStart(event, localPos, layer->id());
+    paintChannelSegment(m_prevPointLocal, localPos, m_channel);
     m_isPainting = true;
 
     if (ctx.setLayerPreview) ctx.setLayerPreview(m_activeLayerId, m_workingImage);
@@ -191,6 +202,9 @@ void PaintTool::mouseMoveChannel(QMouseEvent* event, const QPointF& docPos, cons
     const QPointF localPos = documentToLayerPoint(*ctx.document, *layer, docPos);
     paintChannelSegment(m_prevPointLocal, localPos, m_channel);
     m_prevPointLocal = localPos;
+    m_lineAnchorLocal = localPos;
+    m_lineAnchorLayerId = m_activeLayerId;
+    m_hasLineAnchor = true;
     if (ctx.setLayerPreview) ctx.setLayerPreview(m_activeLayerId, m_workingImage);
     if (ctx.requestUpdate) ctx.requestUpdate();
     event->accept();
@@ -276,7 +290,6 @@ void PaintTool::mouseReleaseChannel(QMouseEvent* event, const QPointF& docPos, c
 
 void PaintTool::mousePressMask(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
-    Q_UNUSED(event);
     if (!ctx.document || ctx.selectedLayerId.isNull())
         return; // mask painting targets the selected image layer (no auto-create)
     Layer* layer = ctx.document->findLayer(ctx.selectedLayerId);
@@ -310,8 +323,9 @@ void PaintTool::mousePressMask(QMouseEvent* event, const QPointF& docPos, const 
     m_workingImage = workingBase;
     m_activeLayerId = layer->id();
 
-    m_prevPointLocal = documentToLayerPoint(*ctx.document, *layer, docPos);
-    paintMaskSegment(m_prevPointLocal, m_prevPointLocal);
+    const QPointF localPos = documentToLayerPoint(*ctx.document, *layer, docPos);
+    m_prevPointLocal = shiftLineStart(event, localPos, layer->id());
+    paintMaskSegment(m_prevPointLocal, localPos);
     m_isPainting = true;
     m_paintingMask = true;
 
@@ -336,6 +350,9 @@ void PaintTool::mouseMoveMask(QMouseEvent* event, const QPointF& docPos, const T
     const QPointF localPos = documentToLayerPoint(*ctx.document, *layer, docPos);
     paintMaskSegment(m_prevPointLocal, localPos);
     m_prevPointLocal = localPos;
+    m_lineAnchorLocal = localPos;
+    m_lineAnchorLayerId = m_activeLayerId;
+    m_hasLineAnchor = true;
 
     auto* img = static_cast<ImageLayer*>(layer);
     img->alphaMask = m_workingImage;
@@ -501,12 +518,7 @@ void PaintTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
 
     // Shift+clique: reta do fim do traço anterior até este ponto
     // (comportamento clássico das ferramentas de pincel).
-    const bool shiftLine = event->modifiers().testFlag(Qt::ShiftModifier)
-        && m_hasLineAnchor && m_lineAnchorLayerId == layer->id();
-    m_prevPointLocal = shiftLine ? m_lineAnchorLocal : localPos;
-    m_lineAnchorLocal = localPos;
-    m_lineAnchorLayerId = layer->id();
-    m_hasLineAnchor = true;
+    m_prevPointLocal = shiftLineStart(event, localPos, layer->id());
     m_isPainting = true;
 
     if (m_params.type == ImageProcessing::BrushType::MixerBrush)
