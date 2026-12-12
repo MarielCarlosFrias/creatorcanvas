@@ -529,6 +529,80 @@ private slots:
         QVERIFY(qRed(out.pixel(30, 5)) > 200); // off the line: untouched
     }
 
+    void retouchShiftClickBlursStraightLine()
+    {
+        // Dot on the black side, then Shift+click across the edge: the
+        // blur segment between them softens the edge midpoint.
+        Document doc(60, 30);
+        QImage bitmap(60, 30, QImage::Format_ARGB32);
+        for (int y = 0; y < 30; ++y)
+            for (int x = 0; x < 60; ++x)
+                bitmap.setPixel(x, y, x < 30 ? qRgb(0, 0, 0) : qRgb(255, 255, 255));
+        auto layer = makeImageLayer(doc, 60, 30, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        RetouchTool tool;
+        tool.setMode(0); // Blur
+        tool.setSize(24);
+        tool.setStrength(1.0);
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(10, 15));
+        auto rel = makeMouse(QEvent::MouseButtonRelease, QPointF(10, 15));
+        tool.mousePress(&press, QPointF(10, 15), ctx);
+        tool.mouseRelease(&rel, QPointF(10, 15), ctx);
+        auto pressShift = makeMouse(QEvent::MouseButtonPress, QPointF(50, 15), Qt::ShiftModifier);
+        auto rel2 = makeMouse(QEvent::MouseButtonRelease, QPointF(50, 15));
+        tool.mousePress(&pressShift, QPointF(50, 15), ctx);
+        tool.mouseRelease(&rel2, QPointF(50, 15), ctx);
+
+        const auto* result = static_cast<const ImageLayer*>(doc.findLayer(layerId));
+        const QImage out = doc.assets().decodedImage(result->assetId);
+        const int mid = qRed(out.pixel(30, 15));
+        QVERIFY2(mid > 40 && mid < 215, qPrintable(QStringLiteral("edge mid=%1").arg(mid)));
+    }
+
+    void historyBrushShiftClickPaintsStraightLine()
+    {
+        Document doc(60, 30);
+        QImage black(60, 30, QImage::Format_ARGB32);
+        black.fill(Qt::black);
+        auto layer = makeImageLayer(doc, 60, 30, black);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+        QImage white(60, 30, QImage::Format_ARGB32);
+        white.fill(Qt::white);
+        const LayerId snapshotAsset = doc.assets().addImage(white);
+
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        HistoryBrushTool tool;
+        tool.setSnapshots({snapshotAsset});
+        tool.setBrushSize(6);
+        tool.setOpacity(1.0);
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(10, 15));
+        auto rel = makeMouse(QEvent::MouseButtonRelease, QPointF(10, 15));
+        tool.mousePress(&press, QPointF(10, 15), ctx);
+        tool.mouseRelease(&rel, QPointF(10, 15), ctx);
+        auto pressShift = makeMouse(QEvent::MouseButtonPress, QPointF(50, 15), Qt::ShiftModifier);
+        auto rel2 = makeMouse(QEvent::MouseButtonRelease, QPointF(50, 15));
+        tool.mousePress(&pressShift, QPointF(50, 15), ctx);
+        tool.mouseRelease(&rel2, QPointF(50, 15), ctx);
+
+        const auto* result = static_cast<const ImageLayer*>(doc.findLayer(layerId));
+        const QImage out = doc.assets().decodedImage(result->assetId);
+        QVERIFY2(qRed(out.pixel(30, 15)) > 200,
+                 qPrintable(QStringLiteral("mid line red=%1").arg(qRed(out.pixel(30, 15)))));
+        QVERIFY(qRed(out.pixel(30, 3)) < 60);
+    }
+
     void tabletPressureScalesStrokeOpacity()
     {
         // ctx.eventPressure (tablet) multiplies stroke opacity: a 0.4

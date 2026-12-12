@@ -98,6 +98,9 @@ private:
     bool m_active = false;
     bool m_hoverValid = false;
     QPointF m_prevLocal;
+    bool m_hasLineAnchor = false;
+    QPointF m_lineAnchorLocal;
+    LayerId m_lineAnchorLayerId;
     QPointF m_currentDoc;
     QImage m_workingImage;
     QImage m_strokeSnapshot;

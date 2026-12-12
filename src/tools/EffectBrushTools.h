@@ -64,6 +64,9 @@ private:
     QPointF m_hoverLocal;
     QPointF m_prevLocal;
     LayerId m_layerId;
+    bool m_hasLineAnchor = false;
+    QPointF m_lineAnchorLocal;
+    LayerId m_lineAnchorLayerId;
     QImage m_workingImage;
     QImage m_originalImage;
     LayerId m_origAssetId;

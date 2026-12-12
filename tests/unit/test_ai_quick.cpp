@@ -44,6 +44,7 @@ private slots:
     void testShiftWheelPansHorizontally();
     void testRulerStepsAdaptToZoom();
     void testEyedropperDragSamplesContinuously();
+    void testBracketKeysResizeMoreBrushTools();
     void testSharedInstanceCachesSessionPerModelPath();
     void testApplyMatteSubjectHoleSpecksAndCancel();
 };
@@ -676,6 +677,32 @@ void TestAiQuick::testEyedropperDragSamplesContinuously()
     const int afterRelease = pickedSpy.count();
     send(QEvent::MouseMove, redPos, Qt::NoButton);
     QCOMPARE(pickedSpy.count(), afterRelease);
+}
+
+void TestAiQuick::testBracketKeysResizeMoreBrushTools()
+{
+    // [ and ] resize Quick Selection, Liquify and History Brush too.
+    CanvasView canvas;
+    canvas.show();
+    canvas.setFocus();
+    QVERIFY(QTest::qWaitForWindowExposed(&canvas));
+
+    canvas.setTool(CanvasTool::QuickSelection);
+    const int qs0 = canvas.quickSelectBrushSize();
+    QTest::keyPress(&canvas, Qt::Key_BracketRight);
+    QCOMPARE(canvas.quickSelectBrushSize(), qs0 + 2);
+    QTest::keyPress(&canvas, Qt::Key_BracketLeft, Qt::ShiftModifier);
+    QCOMPARE(canvas.quickSelectBrushSize(), qs0 - 8);
+
+    canvas.setTool(CanvasTool::Liquify);
+    const int liq0 = canvas.liquifyBrushSize();
+    QTest::keyPress(&canvas, Qt::Key_BracketRight);
+    QCOMPARE(canvas.liquifyBrushSize(), liq0 + 2);
+
+    canvas.setTool(CanvasTool::HistoryBrush);
+    const int hist0 = canvas.historyBrushSize();
+    QTest::keyPress(&canvas, Qt::Key_BracketLeft);
+    QCOMPARE(canvas.historyBrushSize(), hist0 - 2);
 }
 
 QTEST_MAIN(TestAiQuick)

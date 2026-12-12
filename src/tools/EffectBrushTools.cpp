@@ -92,6 +92,7 @@ void HistoryBrushTool::clearGesture()
 
 void HistoryBrushTool::cancel(const ToolContext& ctx)
 {
+    m_hasLineAnchor = false;
     if (m_isPainting && ctx.clearLayerPreview)
         ctx.clearLayerPreview();
     clearGesture();
@@ -135,11 +136,18 @@ void HistoryBrushTool::mousePress(QMouseEvent* event, const QPointF& docPos, con
         return;
     m_workingImage = pixels.copy().convertToFormat(QImage::Format_ARGB32_Premultiplied);
     m_originalImage = pixels.copy();
-    m_prevLocal = documentToLayerPoint(*ctx.document, *img, docPos);
+    const QPointF localPos = documentToLayerPoint(*ctx.document, *img, docPos);
+    const bool shiftLine = event->modifiers().testFlag(Qt::ShiftModifier)
+        && m_hasLineAnchor && m_lineAnchorLayerId == img->id();
+    const QPointF startLocal = shiftLine ? m_lineAnchorLocal : localPos;
+    m_prevLocal = localPos;
+    m_lineAnchorLocal = localPos;
+    m_lineAnchorLayerId = img->id();
+    m_hasLineAnchor = true;
     m_hoverLocal = m_prevLocal;
     m_hoverValid = true;
     m_isPainting = true;
-    stampSegment(m_prevLocal, m_prevLocal);
+    stampSegment(startLocal, localPos);
     if (ctx.setLayerPreview)
         ctx.setLayerPreview(m_layerId, m_workingImage);
     if (ctx.requestUpdate)
@@ -161,6 +169,9 @@ void HistoryBrushTool::mouseMove(QMouseEvent* event, const QPointF& docPos, cons
     if (m_isPainting && m_layerId == img->id()) {
         stampSegment(m_prevLocal, local);
         m_prevLocal = local;
+        m_lineAnchorLocal = local;
+        m_lineAnchorLayerId = m_layerId;
+        m_hasLineAnchor = true;
         if (ctx.setLayerPreview)
             ctx.setLayerPreview(m_layerId, m_workingImage);
     }

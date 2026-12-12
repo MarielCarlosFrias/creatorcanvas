@@ -180,6 +180,9 @@ public:
     void setFloodOpacity(qreal opacity);
     void setQuickSelectTolerance(int tol);
     void setQuickSelectBrushSize(int size);
+    int quickSelectBrushSize() const;
+    int liquifyBrushSize() const;
+    int historyBrushSize() const;
     void setQuickSelectCombineMode(int mode);
     void setHistorySnapshots(const QVector<LayerId>& assetIds);
     void setHistorySnapshotIndex(int index);

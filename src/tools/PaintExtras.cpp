@@ -367,8 +367,14 @@ void RetouchTool::mousePress(QMouseEvent* event, const QPointF& docPos, const To
     m_currentDoc = docPos;
 
     const QPointF local = toLocal(ctx, img, docPos);
+    const bool shiftLine = event->modifiers().testFlag(Qt::ShiftModifier)
+        && m_hasLineAnchor && m_lineAnchorLayerId == img->id();
+    const QPointF start = shiftLine ? m_lineAnchorLocal : local;
     m_prevLocal = local;
-    applyAt(local, local, ctx);
+    m_lineAnchorLocal = local;
+    m_lineAnchorLayerId = img->id();
+    m_hasLineAnchor = true;
+    applyAt(start, local, ctx);
     event->accept();
 }
 
@@ -401,6 +407,9 @@ void RetouchTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Too
     const QPointF local = toLocal(ctx, static_cast<ImageLayer*>(layer), docPos);
     applyAt(m_prevLocal, local, ctx);
     m_prevLocal = local;
+    m_lineAnchorLocal = local;
+    m_lineAnchorLayerId = m_layerId;
+    m_hasLineAnchor = true;
 }
 
 void RetouchTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
@@ -458,6 +467,7 @@ void RetouchTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
 
 void RetouchTool::cancel(const ToolContext& ctx)
 {
+    m_hasLineAnchor = false;
     if (ctx.clearLayerPreview)
         ctx.clearLayerPreview();
     m_active = false;

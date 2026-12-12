@@ -2019,7 +2019,9 @@ void CanvasView::keyPressEvent(QKeyEvent* event)
     // Pincel promete isto; vale também para Carimbo/Retoque/Reparo).
     if ((event->key() == Qt::Key_BracketLeft || event->key() == Qt::Key_BracketRight)
         && (m_tool == CanvasTool::Paint || m_tool == CanvasTool::CloneStamp
-            || m_tool == CanvasTool::Retouch || m_tool == CanvasTool::Healing)) {
+            || m_tool == CanvasTool::Retouch || m_tool == CanvasTool::Healing
+            || m_tool == CanvasTool::QuickSelection || m_tool == CanvasTool::Liquify
+            || m_tool == CanvasTool::HistoryBrush)) {
         const int step = (event->modifiers() & Qt::ShiftModifier) ? 10 : 2;
         const int delta = event->key() == Qt::Key_BracketLeft ? -step : step;
         switch (m_tool) {
@@ -2034,6 +2036,15 @@ void CanvasView::keyPressEvent(QKeyEvent* event)
             break;
         case CanvasTool::Healing:
             if (m_healingTool) setHealingRadius(qBound(4, m_healingTool->radius() + delta, 120));
+            break;
+        case CanvasTool::QuickSelection:
+            if (m_quickSelectTool) setQuickSelectBrushSize(qBound(2, m_quickSelectTool->brushSize() + delta, 300));
+            break;
+        case CanvasTool::Liquify:
+            if (m_liquifyTool) setLiquifyBrushSize(qBound(4, m_liquifyTool->brushSize() + delta, 600));
+            break;
+        case CanvasTool::HistoryBrush:
+            if (m_historyBrushTool) setHistoryBrushSize(qBound(2, m_historyBrushTool->brushSize() + delta, 400));
             break;
         default:
             break;
@@ -2638,6 +2649,21 @@ void CanvasView::setQuickSelectBrushSize(int size)
 {
     if (m_quickSelectTool)
         m_quickSelectTool->setBrushSize(size);
+}
+
+int CanvasView::quickSelectBrushSize() const
+{
+    return m_quickSelectTool ? m_quickSelectTool->brushSize() : 0;
+}
+
+int CanvasView::liquifyBrushSize() const
+{
+    return m_liquifyTool ? m_liquifyTool->brushSize() : 0;
+}
+
+int CanvasView::historyBrushSize() const
+{
+    return m_historyBrushTool ? m_historyBrushTool->brushSize() : 0;
 }
 
 void CanvasView::setQuickSelectCombineMode(int mode)
