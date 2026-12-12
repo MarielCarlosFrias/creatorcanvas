@@ -4219,8 +4219,9 @@ void MainWindow::importImage(const QString& filePath)
     const double scale = std::min(1.0, fitScale);
     layer->transform.scaleX = scale;
     layer->transform.scaleY = scale;
-    layer->transform.position = QPointF(m_document->width() / 2.0,
-                                        m_document->height() / 2.0);
+    layer->transform.position = m_canvas ? m_canvas->visibleCenterDoc()
+                                         : QPointF(m_document->width() / 2.0,
+                                                   m_document->height() / 2.0);
 
     m_history->execute(
         std::make_unique<AddLayerCommand>(*m_document, std::move(layer)));
@@ -4234,8 +4235,9 @@ void MainWindow::addText()
     auto layer = std::make_unique<TextLayer>();
     layer->name = QStringLiteral("Text");
     layer->content = m_i18n->t("editor", "text.default");
-    layer->transform.position = QPointF(m_document->width() / 2.0,
-                                        m_document->height() / 2.0);
+    layer->transform.position = m_canvas ? m_canvas->visibleCenterDoc()
+                                         : QPointF(m_document->width() / 2.0,
+                                                   m_document->height() / 2.0);
     const LayerId id = layer->id();
 
     m_history->execute(
@@ -4256,8 +4258,10 @@ void MainWindow::addShape(ShapeKind kind)
     const double docW = m_document->width();
     const double docH = m_document->height();
 
-    // Centraliza a nova forma no meio do documento
-    layer->transform.position = QPointF(docW / 2.0, docH / 2.0);
+    // Centraliza a nova forma no meio da área visível (não do documento:
+    // com zoom num canto, o centro do documento ficaria fora da tela).
+    layer->transform.position = m_canvas ? m_canvas->visibleCenterDoc()
+                                         : QPointF(docW / 2.0, docH / 2.0);
 
     switch (kind) {
     case ShapeKind::Rectangle: {

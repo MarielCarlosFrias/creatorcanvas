@@ -46,6 +46,7 @@ private slots:
     void testEyedropperDragSamplesContinuously();
     void testBracketKeysResizeMoreBrushTools();
     void testCtrlTrackpadWheelPinchZooms();
+    void testVisibleCenterFollowsPan();
     void testSharedInstanceCachesSessionPerModelPath();
     void testApplyMatteSubjectHoleSpecksAndCancel();
 };
@@ -727,6 +728,39 @@ void TestAiQuick::testCtrlTrackpadWheelPinchZooms()
     QApplication::sendEvent(&view, &ev);
     QVERIFY2(view.zoom() > zoom0 * 1.02,
              qPrintable(QStringLiteral("zoom %1 -> %2").arg(zoom0).arg(view.zoom())));
+}
+
+void TestAiQuick::testVisibleCenterFollowsPan()
+{
+    // New text/shapes/imports/pastes are inserted at the visible centre,
+    // which follows pan/zoom instead of the document centre.
+    Document doc(200, 200);
+    LayerId layerId;
+    {
+        QImage img(200, 200, QImage::Format_ARGB32);
+        img.fill(Qt::white);
+        auto layer = std::make_unique<ImageLayer>();
+        layer->assetId = doc.assets().addImage(img);
+        layer->naturalWidth = 200;
+        layer->naturalHeight = 200;
+        layer->transform.position = QPointF(100, 100);
+        layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+    }
+    CanvasView view;
+    view.setDocument(&doc);
+    view.resize(256, 256);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    const QPointF c0 = view.visibleCenterDoc();
+    QVERIFY(std::abs(c0.x() - 100.0) < 1.0 && std::abs(c0.y() - 100.0) < 1.0);
+    const double z = view.zoom();
+    view.panByWidget(QPointF(50, 0));
+    const QPointF c1 = view.visibleCenterDoc();
+    QVERIFY2(std::abs(c1.x() - (c0.x() - 50.0 / z)) < 0.01,
+             qPrintable(QStringLiteral("centre x %1 -> %2 (zoom %3)").arg(c0.x()).arg(c1.x()).arg(z)));
+    QVERIFY(std::abs(c1.y() - c0.y()) < 0.01);
 }
 
 QTEST_MAIN(TestAiQuick)

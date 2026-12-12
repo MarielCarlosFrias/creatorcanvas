@@ -327,6 +327,9 @@ public:
     /// Conversão de coordenadas (exposta para testes e sincronia de UI).
     QTransform docToDevice() const;
     QTransform deviceToDoc() const;
+    /// Centro da área visível em coordenadas de documento (limitado ao
+    /// documento): ponto de inserção de texto/formas/importações.
+    QPointF visibleCenterDoc() const;
 
 private:
     Layer* hitTestLayer(const QPointF& docPos, bool includeLocked = false) const;

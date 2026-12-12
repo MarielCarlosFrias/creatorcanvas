@@ -590,6 +590,20 @@ QTransform CanvasView::deviceToDoc() const
     return m_transform->deviceToDoc();
 }
 
+QPointF CanvasView::visibleCenterDoc() const
+{
+    if (!m_document)
+        return QPointF();
+    const QPointF docCenter(m_document->width() / 2.0, m_document->height() / 2.0);
+    if (size().isEmpty())
+        return docCenter;
+    QPointF c = deviceToDoc().map(
+        QPointF(size().width() / 2.0, size().height() / 2.0));
+    c.setX(qBound(0.0, c.x(), double(m_document->width())));
+    c.setY(qBound(0.0, c.y(), double(m_document->height())));
+    return c;
+}
+
 // Amostra o alfa efetivo (imagem * mascara alfa) nas coordenadas naturais
 // da camada. Retorna true se o pixel for praticamente transparente — nesses
 // pontos o clique deve ATRAVESSAR a imagem e acertar o que está por baixo.

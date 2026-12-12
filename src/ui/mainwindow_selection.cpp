@@ -641,8 +641,9 @@ bool MainWindow::pasteFromClipboard()
     }
     layer->naturalWidth = systemImage.width();
     layer->naturalHeight = systemImage.height();
-    layer->transform.position = QPointF(m_document->width() / 2.0,
-                                        m_document->height() / 2.0);
+    layer->transform.position = m_canvas ? m_canvas->visibleCenterDoc()
+                                         : QPointF(m_document->width() / 2.0,
+                                                   m_document->height() / 2.0);
     const LayerId newId = layer->id();
     if (m_history)
         m_history->execute(std::make_unique<AddLayerCommand>(
