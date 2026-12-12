@@ -1937,23 +1937,41 @@ QImage composeLayers(const std::vector<std::unique_ptr<Layer>>& layers,
                 continue;
             }
 
-            // Camada normal: desenha no acumulado. Se for a última
-            // não-recortada antes de um grupo de recorte, guarda a sua
-            // alfa como base (é a máscara do recorte, como no Photoshop).
-            QImage rendered(bufferSize, QImage::Format_ARGB32_Premultiplied);
-            if (!rendered.isNull()) {
-                rendered.fill(Qt::transparent);
-                {
-                    QPainter rp(&rendered);
-                    rp.setRenderHint(QPainter::Antialiasing, true);
-                    rp.setRenderHint(QPainter::TextAntialiasing, true);
-                    if (!options.interactive)
-                        rp.setRenderHint(QPainter::SmoothPixmapTransform, true);
-                    rp.setClipRect(localRect);
-                    rp.setTransform(baseTransform);
-                    drawLayer(&rp, *child, doc, localRect, 1.0f, options);
+            // Camada normal: desenha no acumulado. A rasterização isolada
+            // só é precisa quando (a) a camada tem blend personalizado
+            // (mistura contra o acumulado) ou (b) ela é a base de alfa de
+            // um recorte seguinte. Antes TODAS as camadas eram
+            // rasterizadas duas vezes (isolada + direto no acumulado).
+            const bool customBlend = blendmodes::isCustomBlend(child->blendMode);
+            bool neededAsBase = false;
+            if (!customBlend) {
+                for (int j = index + 1; j < static_cast<int>(layers.size()); ++j) {
+                    const auto& next = layers[static_cast<std::size_t>(j)];
+                    if (!next || !next->visible)
+                        continue;
+                    if (next->type() == LayerType::Adjustment)
+                        continue; // ajustes não substituem a base de alfa
+                    neededAsBase = next->clipped;
+                    break;
                 }
-                baseAlpha = rendered;
+            }
+            QImage rendered;
+            if (customBlend || neededAsBase) {
+                rendered = QImage(bufferSize, QImage::Format_ARGB32_Premultiplied);
+                if (!rendered.isNull()) {
+                    rendered.fill(Qt::transparent);
+                    {
+                        QPainter rp(&rendered);
+                        rp.setRenderHint(QPainter::Antialiasing, true);
+                        rp.setRenderHint(QPainter::TextAntialiasing, true);
+                        if (!options.interactive)
+                            rp.setRenderHint(QPainter::SmoothPixmapTransform, true);
+                        rp.setClipRect(localRect);
+                        rp.setTransform(baseTransform);
+                        drawLayer(&rp, *child, doc, localRect, 1.0f, options);
+                    }
+                    baseAlpha = rendered;
+                }
             }
             lastNonClippedIndex = index;
             if (blendmodes::isCustomBlend(child->blendMode) && !rendered.isNull()) {
@@ -2116,6 +2134,82 @@ void renderSiblingLayers(const Document& doc, const QList<QUuid>& layerIds,
     // Keep document paint order, rather than the row-click order.
     GroupLayer* parent = doc.parentOf(layerIds.first());
     if (!parent) {
+        painter->restore();
+        return;
+    }
+
+    // Alguma camada selecionada com blend personalizado: compõe os
+    // irmãos num acumulador para misturar contra o backdrop real (o
+    // caminho direto desenharia SourceOver, ignorando o modo).
+    const bool anyCustom = std::any_of(parent->children.begin(), parent->children.end(),
+        [&](const std::unique_ptr<Layer>& c) {
+            return c && layerIds.contains(c->id()) && blendmodes::isCustomBlend(c->blendMode);
+        });
+    if (anyCustom) {
+        const QSize bufSize(doc.width(), doc.height());
+        QImage acc(bufSize, QImage::Format_ARGB32_Premultiplied);
+        acc.fill(Qt::transparent);
+        QPainter ap(&acc);
+        ap.setRenderHint(QPainter::Antialiasing, true);
+        ap.setRenderHint(QPainter::TextAntialiasing, true);
+        ap.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        ap.setClipRect(canvasRect);
+        for (const auto& child : parent->children) {
+            if (!child || !layerIds.contains(child->id()) || !child->visible)
+                continue;
+            const bool custom = blendmodes::isCustomBlend(child->blendMode);
+            if (!child->clipped && !custom) {
+                drawLayer(&ap, *child, doc, canvasRect, 1.0f, options);
+                continue;
+            }
+            QImage temp(bufSize, QImage::Format_ARGB32_Premultiplied);
+            temp.fill(Qt::transparent);
+            {
+                QPainter tp(&temp);
+                tp.setRenderHint(QPainter::Antialiasing, true);
+                tp.setRenderHint(QPainter::TextAntialiasing, true);
+                tp.setRenderHint(QPainter::SmoothPixmapTransform, true);
+                tp.setClipRect(canvasRect);
+                drawLayer(&tp, *child, doc, canvasRect, 1.0f, options);
+            }
+            if (child->clipped) {
+                const Layer* base = nullptr;
+                int childIdx = -1;
+                for (int i = 0; i < static_cast<int>(parent->children.size()); ++i) {
+                    if (parent->children[static_cast<std::size_t>(i)] == child) { childIdx = i; break; }
+                }
+                for (int i = childIdx - 1; i >= 0; --i) {
+                    const auto* cand = parent->children[static_cast<std::size_t>(i)].get();
+                    if (cand && cand->visible && !cand->clipped) { base = cand; break; }
+                }
+                if (!base)
+                    continue;
+                QImage baseAlpha(bufSize, QImage::Format_ARGB32_Premultiplied);
+                baseAlpha.fill(Qt::transparent);
+                {
+                    QPainter bp(&baseAlpha);
+                    bp.setRenderHint(QPainter::Antialiasing, true);
+                    bp.setRenderHint(QPainter::TextAntialiasing, true);
+                    bp.setClipRect(canvasRect);
+                    drawLayer(&bp, *base, doc, canvasRect, 1.0f, options);
+                }
+                QPainter masker(&temp);
+                masker.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+                masker.drawImage(0, 0, baseAlpha);
+                masker.end();
+            }
+            if (custom) {
+                const QImage out = blendmodes::blendCustomCanvas(acc.copy(), temp, child->blendMode);
+                ap.save();
+                ap.setCompositionMode(QPainter::CompositionMode_Source);
+                ap.drawImage(0, 0, out);
+                ap.restore();
+            } else {
+                ap.drawImage(0, 0, temp);
+            }
+        }
+        ap.end();
+        painter->drawImage(0, 0, acc);
         painter->restore();
         return;
     }
@@ -2360,6 +2454,21 @@ quint64 documentFingerprint(const Document& doc)
                 mixScaled(shape->shadow.offsetX);
                 mixScaled(shape->shadow.offsetY);
                 mixScaled(shape->shadow.blur);
+            }
+            if (child->type() == LayerType::Frame) {
+                const auto* fr = static_cast<const FrameLayer*>(child.get());
+                mix(static_cast<quint64>(fr->imageAssetId.data1));
+                mix(static_cast<quint64>(fr->fitMode));
+                auto mixD = [&mix](double v) {
+                    mix(static_cast<quint64>(static_cast<qint64>(v * 1000.0)));
+                };
+                mixD(fr->frameRect.x()); mixD(fr->frameRect.y());
+                mixD(fr->frameRect.width()); mixD(fr->frameRect.height());
+            }
+            if (child->type() == LayerType::Adjustment) {
+                const auto* adj = static_cast<const AdjustmentLayer*>(child.get());
+                mix(adjustmentStateKey(*adj));
+                mix(adj->sourceLayerId.has_value() ? adj->sourceLayerId->data1 : 0);
             }
             if (child->type() == LayerType::Group)
                 stack.push_back(static_cast<const GroupLayer*>(child.get()));

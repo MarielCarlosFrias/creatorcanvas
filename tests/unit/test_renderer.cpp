@@ -869,6 +869,36 @@ private slots:
         QCOMPARE(out.pixelColor(2, 2).alpha(), 0);
     }
 
+    void siblingExportHonorsCustomBlend()
+    {
+        // Exporting two siblings where the top has a custom blend must
+        // blend against the sibling below, not paint SourceOver.
+        Document doc(4, 4);
+        QImage bg(4, 4, QImage::Format_ARGB32); bg.fill(QColor(180, 180, 180));
+        auto bgLayer = std::make_unique<ImageLayer>();
+        bgLayer->assetId = doc.assets().addImage(bg);
+        bgLayer->naturalWidth = 4; bgLayer->naturalHeight = 4;
+        bgLayer->transform.position = QPointF(2, 2);
+        const LayerId bgId = bgLayer->id();
+        QVERIFY(doc.addLayer(std::move(bgLayer)));
+        QImage src(4, 4, QImage::Format_ARGB32); src.fill(QColor(128, 128, 128));
+        auto top = std::make_unique<ImageLayer>();
+        top->assetId = doc.assets().addImage(src);
+        top->naturalWidth = 4; top->naturalHeight = 4;
+        top->transform.position = QPointF(2, 2);
+        top->blendMode = BlendMode::LinearBurn;
+        const LayerId topId = top->id();
+        QVERIFY(doc.addLayer(std::move(top)));
+
+        QImage out(4, 4, QImage::Format_ARGB32);
+        out.fill(Qt::transparent);
+        QPainter painter(&out);
+        renderSiblingLayers(doc, {bgId, topId}, &painter);
+        painter.end();
+        const int v = qRed(out.pixel(2, 2));
+        QVERIFY2(v > 30 && v < 80, qPrintable(QStringLiteral("sibling blend=%1").arg(v)));
+    }
+
     void compositeCacheAccountingReplacementBudgetAndClear()
     {
         CachingRenderer renderer;

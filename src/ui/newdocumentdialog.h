@@ -56,6 +56,9 @@ private:
     QSpinBox* m_width = nullptr;
     QLabel* m_heightLabel = nullptr;
     QSpinBox* m_height = nullptr;
+    QToolButton* m_aspectLock = nullptr;
+    double m_lockedRatio = 0.0; // largura/altura quando a cadeia está ativa
+    bool m_syncingSize = false;
     QToolButton* m_orientPortrait = nullptr;
     QToolButton* m_orientLandscape = nullptr;
     QLabel* m_dpiLabel = nullptr;

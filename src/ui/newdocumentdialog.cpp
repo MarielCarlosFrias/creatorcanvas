@@ -17,6 +17,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSpinBox>
+#include <cmath>
 #include <QTabBar>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -95,7 +96,33 @@ void NewDocumentDialog::buildUi()
     auto* form = new QFormLayout;
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     form->addRow(m_widthLabel, m_width);
-    form->addRow(m_heightLabel, m_height);
+    m_aspectLock = new QToolButton(this);
+    m_aspectLock->setObjectName(QStringLiteral("AspectLockButton"));
+    m_aspectLock->setCheckable(true);
+    m_aspectLock->setAutoRaise(true);
+    auto* heightRow = new QHBoxLayout;
+    heightRow->addWidget(m_height);
+    heightRow->addWidget(m_aspectLock);
+    heightRow->addStretch();
+    form->addRow(m_heightLabel, heightRow);
+    connect(m_aspectLock, &QToolButton::toggled, this, [this](bool on) {
+        m_lockedRatio = on && m_height->value() > 0
+            ? double(m_width->value()) / double(m_height->value()) : 0.0;
+    });
+    connect(m_width, qOverload<int>(&QSpinBox::valueChanged), this, [this](int w) {
+        if (m_lockedRatio <= 0.0 || m_syncingSize || !m_height)
+            return;
+        m_syncingSize = true;
+        m_height->setValue(qMax(1, int(std::round(w / m_lockedRatio))));
+        m_syncingSize = false;
+    });
+    connect(m_height, qOverload<int>(&QSpinBox::valueChanged), this, [this](int h) {
+        if (m_lockedRatio <= 0.0 || m_syncingSize || !m_width)
+            return;
+        m_syncingSize = true;
+        m_width->setValue(qMax(1, int(std::round(h * m_lockedRatio))));
+        m_syncingSize = false;
+    });
 
     auto* orientationRow = new QHBoxLayout;
     m_orientPortrait = new QToolButton(this);
@@ -205,6 +232,8 @@ void NewDocumentDialog::applyPreset(QListWidgetItem* current)
         current->data(Qt::UserRole).value<DocumentPreset>();
     m_width->setValue(preset.spec.width);
     m_height->setValue(preset.spec.height);
+    if (m_aspectLock && m_aspectLock->isChecked() && preset.spec.height > 0)
+        m_lockedRatio = double(preset.spec.width) / double(preset.spec.height);
     m_dpi->setValue(preset.spec.dpi);
     m_transparent->setChecked(preset.spec.transparentBackground);
     m_backgroundColor = preset.spec.backgroundColor;
@@ -268,6 +297,10 @@ void NewDocumentDialog::retranslateUi()
     m_widthLabel->setText(m_i18n->t("editor", "dialog.newDocument.width"));
     m_heightLabel->setText(m_i18n->t("editor", "dialog.newDocument.height"));
     m_dpiLabel->setText(m_i18n->t("editor", "dialog.newDocument.dpi"));
+    if (m_aspectLock) {
+        m_aspectLock->setText(m_i18n->t("editor", "transformBar.aspectShort"));
+        m_aspectLock->setToolTip(m_i18n->t("editor", "transformBar.aspectLock"));
+    }
     m_backgroundLabel->setText(m_i18n->t("editor", "dialog.newDocument.background"));
     m_transparent->setText(m_i18n->t("editor", "dialog.newDocument.transparent"));
     m_savePresetButton->setText(m_i18n->t("editor", "dialog.newDocument.savePreset"));

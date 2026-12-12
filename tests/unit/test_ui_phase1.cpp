@@ -14,6 +14,8 @@
 #include "ui/themeicons.h"
 #include "ui/collapsiblesection.h"
 #include "ui/startscreen.h"
+#include "ui/newdocumentdialog.h"
+#include <QSpinBox>
 #include "ui/layerspanel.h"
 #include "ui/historypanel.h"
 #include "ui/textinspector.h"
@@ -130,6 +132,34 @@ private slots:
         // Switch back to en
         QVERIFY(i18n.setLanguage(QStringLiteral("en")));
         QCOMPARE(i18n.currentLanguage(), QStringLiteral("en"));
+    }
+
+    void testNewDocumentAspectLock()
+    {
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        i18n.loadAvailableLanguages();
+        PresetStore presets(tmpDir.path() + "/presets.json");
+
+        NewDocumentDialog dialog(&i18n, &presets);
+        auto* lock = dialog.findChild<QToolButton*>(QStringLiteral("AspectLockButton"));
+        QVERIFY(lock != nullptr);
+        const auto spins = dialog.findChildren<QSpinBox*>();
+        QVERIFY(spins.size() >= 2);
+        QSpinBox* width = spins.at(0);
+        QSpinBox* height = spins.at(1);
+        width->setValue(200);
+        height->setValue(100);
+        lock->click(); // lock ratio 2:1
+        QVERIFY(lock->isChecked());
+        width->setValue(300);
+        QCOMPARE(height->value(), 150);
+        height->setValue(50);
+        QCOMPARE(width->value(), 100);
+        lock->click(); // unlock: independent again
+        width->setValue(400);
+        QCOMPARE(height->value(), 50);
     }
 
     void testLayersPanelThumbnailsAndRebuild()
