@@ -157,6 +157,56 @@
       "file": "fundo-grade-azul.jpg",
       "key": "pack.starter.blueGridBg",
       "category": "background"
+    },
+    {
+      "file": "fundo-dinheiro.jpg",
+      "key": "pack.starter.moneyBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-grade-ciano.jpg",
+      "key": "pack.starter.cyanGridBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-onda-particulas.jpg",
+      "key": "pack.starter.particleWaveBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-topografico.jpg",
+      "key": "pack.starter.topoBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-nebulosa-escura.jpg",
+      "key": "pack.starter.darkNebulaBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-grade-rosa.jpg",
+      "key": "pack.starter.pinkGridBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-tunel-branco.jpg",
+      "key": "pack.starter.whiteTunnelBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-tunel-vermelho.jpg",
+      "key": "pack.starter.redTunnelBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-brilho-azul.jpg",
+      "key": "pack.starter.blueGlowBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-topografico-branco.jpg",
+      "key": "pack.starter.whiteTopoBg",
+      "category": "background"
     }
   ]
 }

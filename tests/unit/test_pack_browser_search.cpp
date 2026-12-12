@@ -20,7 +20,7 @@ QString testSettingsFile()
 
 using namespace cc;
 
-/// Com 122 itens, a pesquisa do navegador tem de filtrar (e aceitar o nome
+/// Com 143 itens, a pesquisa do navegador tem de filtrar (e aceitar o nome
 /// traduzido ou a chave).
 class TestPackBrowserSearch final : public QObject
 {
@@ -39,7 +39,7 @@ private slots:
         auto* query = browser.findChild<QLineEdit*>();
         QVERIFY(grid && query);
         const int total = grid->count();
-        QCOMPARE(total, 122);
+        QCOMPARE(total, 143);
 
         query->setText(QStringLiteral("dust"));
         QVERIFY(grid->count() > 0);

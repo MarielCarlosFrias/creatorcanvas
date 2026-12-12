@@ -187,6 +187,11 @@
       "file": "free-4.jpg",
       "key": "pack.texturas.free-4",
       "category": "texture"
+    },
+    {
+      "file": "torn-paper.jpg",
+      "key": "pack.texturas.torn-paper",
+      "category": "texture"
     }
   ]
 }

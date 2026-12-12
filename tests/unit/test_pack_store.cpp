@@ -38,7 +38,7 @@ private slots:
                 starter = &pack;
         }
         QVERIFY(starter);
-        QCOMPARE(starter->items.size(), 31);
+        QCOMPARE(starter->items.size(), 41);
 
         // Pacotes de texturas e sobreposicoes com categorias proprias.
         const PackInfo* texturas = nullptr;
@@ -50,7 +50,7 @@ private slots:
                 sobre = &pack;
         }
         QVERIFY(texturas);
-        QCOMPARE(texturas->items.size(), 37);
+        QCOMPARE(texturas->items.size(), 38);
         QVERIFY(sobre);
         QCOMPARE(sobre->items.size(), 24);
         QVERIFY(PackStore::categories().contains(QLatin1String("overlay")));
@@ -63,7 +63,7 @@ private slots:
                 elementos = &pack;
         }
         QVERIFY(elementos);
-        QCOMPARE(elementos->items.size(), 30);
+        QCOMPARE(elementos->items.size(), 40);
         for (const PackItem& item : elementos->items)
             QCOMPARE(item.category, QStringLiteral("sticker"));
 
@@ -98,7 +98,7 @@ private slots:
         PackBrowser browser(&i18n);
         auto* grid = browser.findChild<QListWidget*>();
         QVERIFY(grid);
-        QCOMPARE(grid->count(), 122); // 31 starter + 37 texturas + 24 sobreposicoes + 30 elementos
+        QCOMPARE(grid->count(), 143); // 41 starter + 38 texturas + 24 sobreposicoes + 40 elementos
 
         auto* combo = browser.findChild<QComboBox*>();
         QVERIFY(combo);
@@ -119,7 +119,7 @@ private slots:
                 break;
             }
         }
-        QCOMPARE(grid->count(), 14); // 6 originais + 8 frames de vídeo
+        QCOMPARE(grid->count(), 24); // 6 originais + 18 frames de vídeo
     }
 };
 

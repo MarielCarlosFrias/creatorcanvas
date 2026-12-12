@@ -20,16 +20,16 @@ As categorias são lidas dos manifestos: o filtro do navegador
 
 ## Pacotes incluídos
 
-### `starter` — 31 itens
+### `starter` — 41 itens
 Fundos para miniaturas, texturas e três ecrãs finais de vídeo.
 
-### `elementos` — 30 itens
+### `elementos` — 40 itens
 Stickers e elementos com alfa para miniaturas: joinha, nuvens, explosões,
 balões de fala, corações, brilhos coloridos, linhas de explosão, fogo,
 saco de dinheiro e emojis (de *thumb e video* e *PACK de imagens e memes*),
 PNG com alfa até 900 px. Categoria `sticker`.
 
-### `texturas` — 37 itens
+### `texturas` — 38 itens
 Papeis (grunge, pardo, branco, liso, amassado, manchado, rasgado), parede
 rachada, tapete, plásticos, topografias, abstractos, riscos e linhas
 onduladas. JPEG progressivo, qualidade 80, lado maior limitado a 1280 px.
@@ -44,8 +44,8 @@ cobertura com modo de mesclagem **Screen** (`MainWindow::applyPackItem`).
 
 Todo o conteúdo vem de `~/Documentos/Pack de ediçao` (pastas *Texturas*,
 *thumb e video*, *intro de finais de video* e *EFEITOS DE EDIÇÃO*),
-reencodado e sem metadados de origem. Total: **~22 MB** (starter 3,4 MB,
-texturas 8,7 MB, sobreposições 5,4 MB, elementos 5,0 MB). Os fundos `fundo-*`
+reencodado e sem metadados de origem. Total: **~24 MB** (starter 4,0 MB,
+texturas 8,8 MB, sobreposições 5,4 MB, elementos 5,6 MB). Os fundos `fundo-*`
 do starter e as sobreposições `particulas-*`/`galaxia`/`faiscas-brancas` são
 frames extraídos (ffmpeg) de vídeos das pastas *BACKGROUNDS* e
 *EFEITOS DE EDIÇÃO/Particulas*; os restantes overlays são para usar com Screen.

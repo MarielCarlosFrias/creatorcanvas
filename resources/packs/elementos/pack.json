@@ -152,6 +152,56 @@
       "file": "thumbs-down.png",
       "key": "pack.elementos.thumbs-down",
       "category": "sticker"
+    },
+    {
+      "file": "seta-verde-baixo.png",
+      "key": "pack.elementos.down-green-arrow",
+      "category": "sticker"
+    },
+    {
+      "file": "seta-ciano-baixo.png",
+      "key": "pack.elementos.down-teal-arrow",
+      "category": "sticker"
+    },
+    {
+      "file": "seta-curva-ciano-cima.png",
+      "key": "pack.elementos.curved-up-cyan-arrow",
+      "category": "sticker"
+    },
+    {
+      "file": "moldura-rosa.png",
+      "key": "pack.elementos.pink-frame",
+      "category": "sticker"
+    },
+    {
+      "file": "moldura-verde.png",
+      "key": "pack.elementos.green-frame",
+      "category": "sticker"
+    },
+    {
+      "file": "moldura-ciano.png",
+      "key": "pack.elementos.cyan-frame",
+      "category": "sticker"
+    },
+    {
+      "file": "moldura-chama-roxa.png",
+      "key": "pack.elementos.purple-flame-frame",
+      "category": "sticker"
+    },
+    {
+      "file": "certo-verde.png",
+      "key": "pack.elementos.green-check",
+      "category": "sticker"
+    },
+    {
+      "file": "errado-vermelho.png",
+      "key": "pack.elementos.red-cross",
+      "category": "sticker"
+    },
+    {
+      "file": "interrogacao-vermelha.png",
+      "key": "pack.elementos.red-question",
+      "category": "sticker"
     }
   ]
 }

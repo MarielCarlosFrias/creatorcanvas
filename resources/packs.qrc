@@ -128,5 +128,26 @@
         <file>packs/sobreposicoes/particulas-avancadas.jpg</file>
         <file>packs/sobreposicoes/galaxia.jpg</file>
         <file>packs/sobreposicoes/faiscas-brancas.jpg</file>
+        <file>packs/elementos/seta-verde-baixo.png</file>
+        <file>packs/elementos/seta-ciano-baixo.png</file>
+        <file>packs/elementos/seta-curva-ciano-cima.png</file>
+        <file>packs/elementos/moldura-rosa.png</file>
+        <file>packs/elementos/moldura-verde.png</file>
+        <file>packs/elementos/moldura-ciano.png</file>
+        <file>packs/elementos/moldura-chama-roxa.png</file>
+        <file>packs/elementos/certo-verde.png</file>
+        <file>packs/elementos/errado-vermelho.png</file>
+        <file>packs/elementos/interrogacao-vermelha.png</file>
+        <file>packs/starter/fundo-dinheiro.jpg</file>
+        <file>packs/starter/fundo-grade-ciano.jpg</file>
+        <file>packs/starter/fundo-onda-particulas.jpg</file>
+        <file>packs/starter/fundo-topografico.jpg</file>
+        <file>packs/starter/fundo-nebulosa-escura.jpg</file>
+        <file>packs/starter/fundo-grade-rosa.jpg</file>
+        <file>packs/starter/fundo-tunel-branco.jpg</file>
+        <file>packs/starter/fundo-tunel-vermelho.jpg</file>
+        <file>packs/starter/fundo-brilho-azul.jpg</file>
+        <file>packs/starter/fundo-topografico-branco.jpg</file>
+        <file>packs/texturas/torn-paper.jpg</file>
 </qresource>
 </RCC>
