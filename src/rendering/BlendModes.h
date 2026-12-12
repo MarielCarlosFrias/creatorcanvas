@@ -221,28 +221,82 @@ inline QRgb blendPixelCustom(QRgb backdrop, QRgb source, BlendMode mode)
                  aOut);
 }
 
+/// Premultiplied-float blend of one pixel: inputs/outputs are
+/// Format_ARGB32_Premultiplied QRgb values. Working straight->blend->premult
+/// in float (single final rounding) avoids the double 8-bit round-trip
+/// (premult->straight8->premult) that destroyed hue on low-alpha pixels
+/// (fringing on cut-out/photo edges). W3C compositing numerator co is
+/// already premultiplied, so no division by ao is needed.
+inline QRgb blendPixelPremultiplied(QRgb backdropPm, QRgb sourcePm, BlendMode mode)
+{
+    const float ab = qAlpha(backdropPm) / 255.0F;
+    const float as = qAlpha(sourcePm) / 255.0F;
+    if (as <= 0.0F)
+        return backdropPm;
+    const float ao = as + ab * (1.0F - as);
+    if (ao <= 0.0F)
+        return qRgba(0, 0, 0, 0);
+    const FRgb cb = ab > 0.0F
+        ? FRgb{ (qRed(backdropPm) / 255.0F) / ab, (qGreen(backdropPm) / 255.0F) / ab,
+                (qBlue(backdropPm) / 255.0F) / ab }
+        : FRgb{ 0.0F, 0.0F, 0.0F };
+    const FRgb cs{ (qRed(sourcePm) / 255.0F) / as, (qGreen(sourcePm) / 255.0F) / as,
+                   (qBlue(sourcePm) / 255.0F) / as };
+
+    FRgb blend;
+    if (isNonSeparableCustom(mode)) {
+        blend = blendNonSeparable(cb, cs, mode);
+    } else if (mode == BlendMode::DarkerColor) {
+        const float lb = 0.3F * cb.r + 0.59F * cb.g + 0.11F * cb.b;
+        const float ls = 0.3F * cs.r + 0.59F * cs.g + 0.11F * cs.b;
+        blend = (ls < lb) ? cs : cb;
+    } else if (mode == BlendMode::LighterColor) {
+        const float lb = 0.3F * cb.r + 0.59F * cb.g + 0.11F * cb.b;
+        const float ls = 0.3F * cs.r + 0.59F * cs.g + 0.11F * cs.b;
+        blend = (ls > lb) ? cs : cb;
+    } else {
+        blend = { blendSeparableChannel(cb.r, cs.r, mode),
+                  blendSeparableChannel(cb.g, cs.g, mode),
+                  blendSeparableChannel(cb.b, cs.b, mode) };
+    }
+
+    const float k1 = as * (1.0F - ab);
+    const float k2 = as * ab;
+    const float k3 = (1.0F - as) * ab;
+    const int aOut = static_cast<int>(ao * 255.0F + 0.5F);
+    auto premultByte = [&](float straightPremult) {
+        const int v = static_cast<int>(clamp01(straightPremult) * 255.0F + 0.5F);
+        return qMin(v, aOut); // invariante premultiplied: canal <= alfa
+    };
+    return qRgba(premultByte(k1 * cs.r + k2 * blend.r + k3 * cb.r),
+                 premultByte(k1 * cs.g + k2 * blend.g + k3 * cb.g),
+                 premultByte(k1 * cs.b + k2 * blend.b + k3 * cb.b),
+                 aOut);
+}
+
 /// Full-canvas per-pixel custom blend: returns `source` custom-blended over
-/// `backdrop` (both Format_ARGB32 / Premultiplied accepted; output
-/// Format_ARGB32_Premultiplied).
+/// `backdrop` (premultiplied accepted; output Format_ARGB32_Premultiplied).
 inline QImage blendCustomCanvas(const QImage& backdropIn, const QImage& sourceIn, BlendMode mode)
 {
-    QImage backdrop = backdropIn.convertToFormat(QImage::Format_ARGB32);
-    QImage source = sourceIn.convertToFormat(QImage::Format_ARGB32);
+    const QImage backdrop = backdropIn.format() == QImage::Format_ARGB32_Premultiplied
+        ? backdropIn : backdropIn.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    const QImage source = sourceIn.format() == QImage::Format_ARGB32_Premultiplied
+        ? sourceIn : sourceIn.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     // Tamanhos diferentes liam fora do buffer da source (OOB latente).
     if (backdrop.isNull() || source.size() != backdrop.size())
         return sourceIn.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-    QImage outUn(backdrop.size(), QImage::Format_ARGB32);
-    outUn.fill(Qt::transparent);
+    QImage out(backdrop.size(), QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
     const int w = backdrop.width();
     const int h = backdrop.height();
     for (int y = 0; y < h; ++y) {
         const QRgb* bRow = reinterpret_cast<const QRgb*>(backdrop.constScanLine(y));
         const QRgb* sRow = reinterpret_cast<const QRgb*>(source.constScanLine(y));
-        QRgb* oRow = reinterpret_cast<QRgb*>(outUn.scanLine(y));
+        QRgb* oRow = reinterpret_cast<QRgb*>(out.scanLine(y));
         for (int x = 0; x < w; ++x)
-            oRow[x] = blendPixelCustom(bRow[x], sRow[x], mode);
+            oRow[x] = blendPixelPremultiplied(bRow[x], sRow[x], mode);
     }
-    return outUn.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    return out;
 }
 
 } // namespace cc::blendmodes

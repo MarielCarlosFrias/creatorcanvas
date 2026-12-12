@@ -1310,6 +1310,102 @@ private slots:
         QVERIFY2(v > 30 && v < 80, qPrintable(QString::number(v)));   // LinearBurn(0.7,0.5)=0.2 ~ 51
     }
 
+    void checkerboardAnchorsToCanvasOnPan()
+    {
+        // The transparency checkerboard is document-anchored: translating
+        // the canvas by 24 px (1.5 checker periods) must move the pattern
+        // with it, not leave it screen-fixed ("swimming" squares on pan).
+        Document doc(40, 40);
+        RenderOptions opts;
+        opts.drawCheckerboard = true;
+        opts.checkerSize = 8;
+        QImage base(100, 60, QImage::Format_ARGB32);
+        base.fill(Qt::white);
+        { QPainter p(&base); renderDocument(doc, &p, QTransform(), opts); }
+        QImage panned(100, 60, QImage::Format_ARGB32);
+        panned.fill(Qt::white);
+        { QPainter p(&panned);
+          renderDocument(doc, &p, QTransform::fromTranslate(24, 0), opts); }
+        // Same document point (10,10): identical checker square.
+        QCOMPARE(panned.pixelColor(34, 10), base.pixelColor(10, 10));
+        // Sanity: neighbouring square differs.
+        QVERIFY(base.pixelColor(10, 10) != base.pixelColor(2, 10));
+    }
+
+    void customBlendInteractiveDownscaleCoversWholeCanvas()
+    {
+        // Interactive downscale (big doc, small on-screen size): the
+        // custom-blend composite must cover the WHOLE buffer, not only a
+        // top-left fraction (clip rect left in downscaled space).
+        Document doc(4000, 1200);
+        QImage bg(4000, 1200, QImage::Format_ARGB32);
+        bg.fill(QColor(180, 180, 180));
+        auto bgLayer = std::make_unique<ImageLayer>();
+        bgLayer->assetId = doc.assets().addImage(bg);
+        bgLayer->naturalWidth = 4000; bgLayer->naturalHeight = 1200;
+        bgLayer->transform.position = QPointF(2000, 600);
+        QVERIFY(doc.addLayer(std::move(bgLayer)));
+        QImage src(4000, 1200, QImage::Format_ARGB32);
+        src.fill(QColor(128, 128, 128));
+        auto top = std::make_unique<ImageLayer>();
+        top->assetId = doc.assets().addImage(src);
+        top->naturalWidth = 4000; top->naturalHeight = 1200;
+        top->transform.position = QPointF(2000, 600);
+        top->blendMode = BlendMode::LinearBurn;
+        QVERIFY(doc.addLayer(std::move(top)));
+
+        QImage out(400, 120, QImage::Format_ARGB32);
+        out.fill(Qt::transparent);
+        RenderOptions opts;
+        opts.drawCheckerboard = false;
+        opts.interactive = true;
+        QTransform toDev;
+        toDev.scale(0.1, 0.1);
+        { QPainter p(&out); renderDocument(doc, &p, toDev, opts); }
+        // Centre: LinearBurn(180,128) ~= 53 (source-over would be 128).
+        const int v = qRed(out.pixel(200, 60));
+        QVERIFY2(v > 20 && v < 90, qPrintable(QStringLiteral("centre=%1").arg(v)));
+    }
+
+    void customBlendNeutralElementsAndPremultiplied()
+    {
+        using namespace cc::blendmodes;
+        auto blend1 = [](QRgb backdropStraight, QRgb sourceStraight, BlendMode mode) {
+            QImage b(1, 1, QImage::Format_ARGB32);
+            b.setPixel(0, 0, backdropStraight);
+            QImage s(1, 1, QImage::Format_ARGB32);
+            s.setPixel(0, 0, sourceStraight);
+            const QImage out = blendCustomCanvas(
+                b.convertToFormat(QImage::Format_ARGB32_Premultiplied),
+                s.convertToFormat(QImage::Format_ARGB32_Premultiplied), mode);
+            return QColor::fromRgba(qUnpremultiply(out.pixel(0, 0)));
+        };
+        const QRgb backdrop = qRgba(200, 100, 50, 255);
+        const QRgb black = qRgba(0, 0, 0, 255);
+        const QRgb white = qRgba(255, 255, 255, 255);
+        const QRgb gray = qRgba(128, 128, 128, 255);
+        // Neutral elements leave the backdrop untouched.
+        QCOMPARE(blend1(backdrop, black, BlendMode::LinearDodge), QColor(200, 100, 50));
+        QCOMPARE(blend1(backdrop, white, BlendMode::LinearBurn), QColor(200, 100, 50));
+        const QColor vivid = blend1(backdrop, gray, BlendMode::VividLight);
+        QVERIFY(std::abs(vivid.red() - 200) <= 2 && std::abs(vivid.green() - 100) <= 2);
+        const QColor pin = blend1(backdrop, gray, BlendMode::PinLight);
+        QVERIFY(std::abs(pin.red() - 200) <= 2 && std::abs(pin.green() - 100) <= 2);
+        // Hue with a grey source: saturation 0, backdrop luminance kept.
+        const QColor hue = blend1(backdrop, gray, BlendMode::Hue);
+        QVERIFY(std::abs(hue.red() - hue.green()) <= 2 && std::abs(hue.green() - hue.blue()) <= 2);
+        QVERIFY(std::abs(hue.red() - 125) <= 3); // lum(200,100,50) ~= 124.5
+        // Luminosity: backdrop hue/saturation at the SOURCE luminance
+        // (W3C setLum+clipColor: dark red here, lum ~= 18, r>g>b kept).
+        const QColor lum = blend1(backdrop, qRgba(10, 20, 30, 255), BlendMode::Luminosity);
+        const int lumVal = int(0.3 * lum.red() + 0.59 * lum.green() + 0.11 * lum.blue());
+        QVERIFY2(std::abs(lumVal - 18) <= 3 && lum.red() > lum.green() && lum.green() > lum.blue(),
+                 qPrintable(QStringLiteral("lum=(%1,%2,%3)").arg(lum.red()).arg(lum.green()).arg(lum.blue())));
+        // Transparent source: backdrop byte-identical (premultiplied path).
+        const QColor same = blend1(backdrop, qRgba(0, 0, 0, 0), BlendMode::Hue);
+        QCOMPARE(same, QColor(200, 100, 50));
+    }
+
     void customBlendModesSerialization()
     {
         Document doc(4,4);

@@ -457,8 +457,9 @@ private:
     int m_antsPhase = 0;             // fase atual das formigas (0/1)
 
     QPixmap m_shadowCache;
-    QSize m_shadowCacheSize;
+    QSize m_shadowCacheSize; // tamanho do canvas no dispositivo (não do widget)
     bool m_shadowCacheDark = false;
+    qreal m_shadowCacheDpr = 0.0;
     LayerId m_pendingQuickAiLayerId;
 };
 

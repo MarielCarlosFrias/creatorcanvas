@@ -807,28 +807,38 @@ void CanvasView::paintEvent(QPaintEvent*)
     const QRectF canvasOnDevice = docToDevice().mapRect(
         QRectF(0, 0, m_document->width(), m_document->height()));
 
-    // Sombra suave profissional de prancheta (ambient shadow + key light shadow).
-    // Cacheada: só refaz quando o rect do canvas ou o tema mudam — antes eram
-    // 16 fillRects do tamanho do canvas em CADA pintura.
-    if (m_shadowCache.isNull() || m_shadowCacheSize != size()
-        || m_shadowCacheDark != dark) {
+    // Sombra suave de prancheta cacheada POR TAMANHO do canvas (não por
+    // posição): durante pan a sombra acompanha o canvas sem regenerar —
+    // a chave antiga (tamanho do widget) deixava a sombra congelada na
+    // posição inicial (mancha fantasma ao mover/zoom).
+    {
+        const QSize canvasDevSize = canvasOnDevice.size().toSize();
         const qreal dpr = devicePixelRatio();
-        m_shadowCache = QPixmap(size() * dpr);
-        m_shadowCache.setDevicePixelRatio(dpr);
-        m_shadowCache.fill(Qt::transparent);
-        QPainter sp(&m_shadowCache);
-        for (int spread = 16; spread >= 1; --spread) {
-            const qreal factor = 1.0 - (static_cast<qreal>(spread) / 16.0);
-            const int alpha = static_cast<int>(3 + factor * factor * (dark ? 36 : 22));
-            const qreal yShift = spread > 3 ? 2.0 : 1.0;
-            sp.fillRect(canvasOnDevice.adjusted(-spread, -spread + yShift, spread, spread + yShift),
-                        QColor(0, 0, 0, alpha));
+        constexpr qreal kMargin = 16.0;
+        if (m_shadowCache.isNull() || m_shadowCacheSize != canvasDevSize
+            || m_shadowCacheDark != dark || !qFuzzyCompare(m_shadowCacheDpr, dpr)) {
+            const QSize logicalSize(qMax(1, canvasDevSize.width() + 2 * int(kMargin)),
+                                    qMax(1, canvasDevSize.height() + 2 * int(kMargin)));
+            m_shadowCache = QPixmap(logicalSize * dpr);
+            m_shadowCache.setDevicePixelRatio(dpr);
+            m_shadowCache.fill(Qt::transparent);
+            QPainter sp(&m_shadowCache);
+            const QRectF base(QPointF(kMargin, kMargin), QSizeF(canvasDevSize));
+            for (int spread = 16; spread >= 1; --spread) {
+                const qreal factor = 1.0 - (static_cast<qreal>(spread) / 16.0);
+                const int alpha = static_cast<int>(3 + factor * factor * (dark ? 36 : 22));
+                const qreal yShift = spread > 3 ? 2.0 : 1.0;
+                sp.fillRect(base.adjusted(-spread, -spread + yShift, spread, spread + yShift),
+                            QColor(0, 0, 0, alpha));
+            }
+            sp.end();
+            m_shadowCacheSize = canvasDevSize;
+            m_shadowCacheDark = dark;
+            m_shadowCacheDpr = dpr;
         }
-        sp.end();
-        m_shadowCacheSize = size();
-        m_shadowCacheDark = dark;
+        painter.drawPixmap(canvasOnDevice.topLeft() - QPointF(kMargin, kMargin),
+                           m_shadowCache);
     }
-    painter.drawPixmap(0, 0, m_shadowCache);
     painter.restore();
 
     RenderOptions options;

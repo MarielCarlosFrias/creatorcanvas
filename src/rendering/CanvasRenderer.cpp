@@ -187,6 +187,9 @@ void drawCheckerboard(QPainter* painter, const QRectF& canvasOnDevice,
         it = s_checkerboardCache.insert(key, QBrush(tile));
     }
 
+    // Padrão ancorado à ORIGEM do canvas (não ao ecrã): ao fazer pan/zoom
+    // os quadrados movem-se com o documento em vez de nadarem no lugar.
+    painter->setBrushOrigin(canvasOnDevice.topLeft());
     painter->fillRect(canvasOnDevice, it.value());
     painter->restore();
 }
@@ -1919,6 +1922,10 @@ QImage composeLayers(const std::vector<std::unique_ptr<Layer>>& layers,
                         accBefore, temp, child->blendMode);
                     accPainter.save();
                     accPainter.resetTransform();
+                    // O clip foi definido em espaço transformado (buffer
+                    // reduzido no modo interativo): sem o repor aqui, o
+                    // drawImage ficava recortado a uma fração do buffer.
+                    accPainter.setClipRect(QRectF(0, 0, outPm.width(), outPm.height()));
                     accPainter.setCompositionMode(QPainter::CompositionMode_Source);
                     accPainter.drawImage(0, 0, outPm);
                     accPainter.restore();
@@ -1958,6 +1965,7 @@ QImage composeLayers(const std::vector<std::unique_ptr<Layer>>& layers,
                     accBefore, rendered, child->blendMode);
                 accPainter.save();
                 accPainter.resetTransform();
+                accPainter.setClipRect(QRectF(0, 0, outPm.width(), outPm.height()));
                 accPainter.setCompositionMode(QPainter::CompositionMode_Source);
                 accPainter.drawImage(0, 0, outPm);
                 accPainter.restore();
