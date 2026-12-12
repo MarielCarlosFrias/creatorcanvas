@@ -17,6 +17,7 @@
 #include "core/image/BackgroundRemover.h"
 #include "ui/aibackgrounddialog.h"
 #include "ui/canvasview.h"
+#include "ui/canvasoverlayrenderer.h"
 #include "core/history/CommandStack.h"
 #include "core/commands/LayerTransformCommands.h"
 #include <QWheelEvent>
@@ -41,6 +42,7 @@ private slots:
     void testGuideDragMovesAndRemoves();
     void testArrowNudgeCoalescesToOneUndoStep();
     void testShiftWheelPansHorizontally();
+    void testRulerStepsAdaptToZoom();
     void testSharedInstanceCachesSessionPerModelPath();
     void testApplyMatteSubjectHoleSpecksAndCancel();
 };
@@ -608,6 +610,23 @@ void TestAiQuick::testShiftWheelPansHorizontally()
     QVERIFY(std::abs(view.docToDevice().m31() - tx0 - 60.0) < 0.01);
     QVERIFY(std::abs(view.docToDevice().m32() - ty0) < 0.01);
     QVERIFY(std::abs(view.zoom() - zoom0) < 1e-9);
+}
+
+void TestAiQuick::testRulerStepsAdaptToZoom()
+{
+    // Major step is the smallest 1/2/5x10^n spanning >= 64 device px;
+    // minor is major/5. Fixed 10/100 steps collapsed at low zoom.
+    auto check = [this](double zoom, double expMajor) {
+        const auto [minor, major] = CanvasOverlayRenderer::rulerSteps(zoom);
+        QVERIFY2(std::abs(major - expMajor) < 1e-9,
+                 qPrintable(QStringLiteral("zoom=%1 major=%2").arg(zoom).arg(major)));
+        QVERIFY(std::abs(minor * 5.0 - major) < 1e-9);
+        QVERIFY(major * zoom >= 64.0 - 1e-9);
+    };
+    check(0.125, 1000.0);  // 12.5%: old fixed major (100) was 12.5 device px
+    check(1.0, 100.0);
+    check(8.0, 10.0);      // 800%: old minor (10) was 80 device px apart
+    check(0.5, 200.0);
 }
 
 QTEST_MAIN(TestAiQuick)

@@ -2378,6 +2378,23 @@ quint64 documentFingerprint(const Document& doc)
                 mixD(tr.scaleX); mixD(tr.scaleY);
                 mixD(tr.shearX); mixD(tr.shearY);
             }
+            auto mixScaled = [&mix](double v, double scale = 1000.0) {
+                mix(static_cast<quint64>(static_cast<qint64>(v * scale)));
+            };
+            auto mixColor = [&mix](const QColor& c) { mix(c.rgba()); };
+            auto mixGradient = [&mix, &mixScaled, &mixColor](const Gradient& g) {
+                mix(g.enabled ? 1 : 0);
+                mix(static_cast<quint64>(g.kind));
+                mixScaled(g.angleDeg);
+                mixScaled(g.center.x());
+                mixScaled(g.center.y());
+                mixScaled(g.radius);
+                mix(static_cast<quint64>(g.stops.size()));
+                for (const GradientStop& stop : g.stops) {
+                    mixScaled(stop.position, 1000.0);
+                    mixColor(stop.color);
+                }
+            };
             if (child->type() == LayerType::Image) {
                 const auto* img = static_cast<const ImageLayer*>(child.get());
                 mix(static_cast<quint64>(img->alphaMask.cacheKey()));
@@ -2418,26 +2435,35 @@ quint64 documentFingerprint(const Document& doc)
                 const auto* vec = static_cast<const VectorLayer*>(child.get());
                 mix(vec->nodes.size());
                 mix(vec->closed ? 1 : 0);
+                mix(vec->fillEnabled ? 1 : 0);
+                mix(vec->strokeEnabled ? 1 : 0);
+                mixColor(vec->fill);
+                mixColor(vec->stroke);
+                mixScaled(vec->strokeWidth);
+                for (const auto& node : vec->nodes) {
+                    mixScaled(node.position.x()); mixScaled(node.position.y());
+                    mixScaled(node.handleIn.x()); mixScaled(node.handleIn.y());
+                    mixScaled(node.handleOut.x()); mixScaled(node.handleOut.y());
+                    mix(node.smooth ? 1 : 0);
+                }
+            }
+            if (child->type() == LayerType::Background) {
+                const auto* bg = static_cast<const BackgroundLayer*>(child.get());
+                mixColor(bg->fill);
+                mixGradient(bg->gradient);
+            }
+            if (child->type() == LayerType::Fill) {
+                const auto* fl = static_cast<const FillLayer*>(child.get());
+                mix(static_cast<quint64>(fl->kind));
+                mixColor(fl->color);
+                mixGradient(fl->gradient);
+                mix(fl->dither ? 1 : 0);
+                mix(fl->alignWithLayer ? 1 : 0);
+                mixScaled(fl->patternOffset.x());
+                mixScaled(fl->patternOffset.y());
             }
             if (child->type() == LayerType::Shape) {
                 const auto* shape = static_cast<const ShapeLayer*>(child.get());
-                auto mixScaled = [&mix](double v, double scale = 1000.0) {
-                    mix(static_cast<quint64>(static_cast<qint64>(v * scale)));
-                };
-                auto mixColor = [&mix](const QColor& c) { mix(c.rgba()); };
-                auto mixGradient = [&mix, &mixScaled, &mixColor](const Gradient& g) {
-                    mix(g.enabled ? 1 : 0);
-                    mix(static_cast<quint64>(g.kind));
-                    mixScaled(g.angleDeg);
-                    mixScaled(g.center.x());
-                    mixScaled(g.center.y());
-                    mixScaled(g.radius);
-                    mix(static_cast<quint64>(g.stops.size()));
-                    for (const GradientStop& stop : g.stops) {
-                        mixScaled(stop.position, 1000.0);
-                        mixColor(stop.color);
-                    }
-                };
                 mix(static_cast<quint64>(shape->kind));
                 mixColor(shape->fill);
                 mixGradient(shape->gradient);

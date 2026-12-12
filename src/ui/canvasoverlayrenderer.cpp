@@ -613,6 +613,20 @@ void CanvasOverlayRenderer::drawGuides(QPainter* painter,
     painter->restore();
 }
 
+QPair<double, double> CanvasOverlayRenderer::rulerSteps(double zoom)
+{
+    const double z = std::max(1e-6, std::abs(zoom));
+    for (int exp = -3; exp <= 9; ++exp) {
+        const double base = std::pow(10.0, exp);
+        for (double m : {1.0, 2.0, 5.0}) {
+            const double major = m * base;
+            if (major * z >= 64.0)
+                return {major / 5.0, major};
+        }
+    }
+    return {20000.0, 100000.0};
+}
+
 void CanvasOverlayRenderer::drawRulers(QPainter* painter,
                                         const QSize& widgetSize,
                                         const QTransform& docToDevice,
@@ -650,25 +664,36 @@ void CanvasOverlayRenderer::drawRulers(QPainter* painter,
     majorPen.setCosmetic(true);
     painter->setFont(QFont(painter->font().family(), 7));
 
+    // Passos adaptativos ao zoom (1/2/5x10^n): com passo fixo de 10/100
+    // as marcas colapsavam a zooms baixos e rareavam a zooms altos.
+    const double zoomFactor = std::hypot(docToDevice.m11(), docToDevice.m12());
+    const auto [minorStep, majorStep] = rulerSteps(zoomFactor);
+    auto isMajorAt = [majorStep](double v) {
+        const double r = std::fmod(std::abs(v), majorStep);
+        return r < 1e-9 || std::abs(r - majorStep) < 1e-9;
+    };
+    auto formatVal = [](double v) {
+        return QString::number(v, 'g', 10);
+    };
     // régua horizontal (topo)
-    for (int docX = int(std::floor(x0 / 10.0)) * 10; docX <= x1; docX += 10) {
+    for (double docX = std::floor(x0 / minorStep) * minorStep; docX <= x1; docX += minorStep) {
         const double devX = docToDevice.map(QPointF(docX, 0)).x();
-        const bool isMajor = (docX % 100) == 0;
+        const bool isMajor = isMajorAt(docX);
         painter->setPen(isMajor ? majorPen : minorPen);
         const double len = isMajor ? rulerSize * 0.7 : rulerSize * 0.4;
         painter->drawLine(QPointF(devX, rulerSize), QPointF(devX, rulerSize - len));
         if (isMajor && devX > rulerSize)
-            painter->drawText(QPointF(devX + 2, rulerSize - 3), QString::number(docX));
+            painter->drawText(QPointF(devX + 2, rulerSize - 3), formatVal(docX));
     }
     // régua vertical (esquerda)
-    for (int docY = int(std::floor(y0 / 10.0)) * 10; docY <= y1; docY += 10) {
+    for (double docY = std::floor(y0 / minorStep) * minorStep; docY <= y1; docY += minorStep) {
         const double devY = docToDevice.map(QPointF(0, docY)).y();
-        const bool isMajor = (docY % 100) == 0;
+        const bool isMajor = isMajorAt(docY);
         painter->setPen(isMajor ? majorPen : minorPen);
         const double len = isMajor ? rulerSize * 0.7 : rulerSize * 0.4;
         painter->drawLine(QPointF(rulerSize, devY), QPointF(rulerSize - len, devY));
         if (isMajor && devY > rulerSize)
-            painter->drawText(QPointF(2, devY - 2), QString::number(docY));
+            painter->drawText(QPointF(2, devY - 2), formatVal(docY));
     }
     painter->restore();
 }

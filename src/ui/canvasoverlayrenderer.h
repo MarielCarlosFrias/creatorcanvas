@@ -8,6 +8,7 @@
 #include <QPointF>
 #include <QRectF>
 #include <QTransform>
+#include <QPair>
 #include <QVector>
 
 #include <vector>
@@ -78,6 +79,10 @@ public:
 
     /// Réguas sobrepostas no topo/esquerda do widget (faixas de |rulerSize| px
     /// com ticks a cada 10 px de documento e rótulos a cada 100 px).
+    /// (minor, major) tick spacing in document units for a zoom factor:
+    /// major is the smallest 1/2/5x10^n step spanning >= 64 device px.
+    static QPair<double, double> rulerSteps(double zoom);
+
     static void drawRulers(QPainter* painter,
                            const QSize& widgetSize,
                            const QTransform& docToDevice,
