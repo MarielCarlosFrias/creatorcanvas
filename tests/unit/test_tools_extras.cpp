@@ -10,6 +10,7 @@
 #include "core/image/ImageProcessing.h"
 #include "core/layers/Layer.h"
 #include "tools/MarqueeTool.h"
+#include "tools/QuickSelectTool.h"
 #include "tools/LassoTool.h"
 #include "core/selection/SelectionOperations.h"
 #include "core/selection/SelectionState.h"
@@ -253,6 +254,48 @@ private slots:
         const QRgb light = paintDot(0.4);
         QVERIFY(qRed(full) < 60);
         QVERIFY(qRed(light) > 120 && qRed(light) < 210);
+    }
+
+    void quickSelectionGrowsAlongEdgesAndSubtracts()
+    {
+        Document doc(60, 30);
+        QImage bitmap(60, 30, QImage::Format_ARGB32);
+        for (int y = 0; y < 30; ++y)
+            for (int x = 0; x < 60; ++x)
+                bitmap.setPixel(x, y, x < 30 ? qRgb(0, 0, 0) : qRgb(255, 255, 255));
+        auto layer = makeImageLayer(doc, 60, 30, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        QuickSelectTool tool;
+        tool.setTolerance(10);
+        tool.setBrushSize(12);
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(10, 15));
+        auto move = makeMouse(QEvent::MouseMove, QPointF(20, 15));
+        auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(20, 15));
+        tool.mousePress(&press, QPointF(10, 15), ctx);
+        tool.mouseMove(&move, QPointF(20, 15), ctx);
+        tool.mouseRelease(&release, QPointF(20, 15), ctx);
+
+        QImage sel = doc.pixelSelection();
+        QVERIFY(!sel.isNull());
+        QCOMPARE(sel.size(), QSize(60, 30));
+        QVERIFY(sel.constScanLine(15)[15] > 200); // painted black side selected
+        QVERIFY(sel.constScanLine(15)[50] == 0);  // white side untouched
+
+        // Latched subtract removes what it paints over.
+        tool.setCombineMode(1);
+        auto press2 = makeMouse(QEvent::MouseButtonPress, QPointF(14, 15));
+        auto release2 = makeMouse(QEvent::MouseButtonRelease, QPointF(16, 15));
+        tool.mousePress(&press2, QPointF(14, 15), ctx);
+        tool.mouseRelease(&release2, QPointF(16, 15), ctx);
+        sel = doc.pixelSelection();
+        QVERIFY(sel.constScanLine(15)[15] == 0);
     }
 
     void marqueeFixedSizePreviewAndLatchedSubtract()

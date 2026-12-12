@@ -183,6 +183,9 @@ public:
     QAction* toolEyedropperAction = nullptr;
     QAction* toolPenAction = nullptr;
     QAction* toolVectorNodesAction = nullptr;
+    QAction* toolQuickSelectAction = nullptr;
+    QAction* toolHandAction = nullptr;
+    QAction* toolZoomAction = nullptr;
     QAction* toolRetouchAction = nullptr;
     QAction* toolHealingAction = nullptr;
 

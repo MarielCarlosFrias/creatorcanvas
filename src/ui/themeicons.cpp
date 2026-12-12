@@ -1607,6 +1607,66 @@ QIcon ThemeIcons::toolVectorNodes(const QColor& requestedColor)
     });
 }
 
+QIcon ThemeIcons::toolQuickSelect(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("toolQuickSelect"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        // Pincel sobre círculo tracejado (seleção por pincel edge-aware).
+        p.setPen(QPen(color, 1.6 * scale, Qt::DashLine));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(11 * scale, 13 * scale), 7 * scale, 7 * scale);
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(15 * scale, 10 * scale), QPointF(20 * scale, 4 * scale));
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawPolygon(QPolygonF() << QPointF(15 * scale, 10 * scale)
+                                  << QPointF(13 * scale, 13 * scale)
+                                  << QPointF(17 * scale, 12 * scale));
+    });
+}
+
+QIcon ThemeIcons::toolHand(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("toolHand"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.6 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        QPainterPath hand;
+        hand.moveTo(8 * scale, 21 * scale);
+        hand.lineTo(8 * scale, 11 * scale);
+        hand.cubicTo(8 * scale, 9 * scale, 10 * scale, 9 * scale, 10 * scale, 11 * scale);
+        hand.lineTo(10 * scale, 6 * scale);
+        hand.cubicTo(10 * scale, 4 * scale, 12 * scale, 4 * scale, 12 * scale, 6 * scale);
+        hand.lineTo(12 * scale, 10 * scale);
+        hand.lineTo(12 * scale, 5 * scale);
+        hand.cubicTo(12 * scale, 3 * scale, 14 * scale, 3 * scale, 14 * scale, 5 * scale);
+        hand.lineTo(14 * scale, 10 * scale);
+        hand.lineTo(14 * scale, 6 * scale);
+        hand.cubicTo(14 * scale, 4 * scale, 16 * scale, 4 * scale, 16 * scale, 6 * scale);
+        hand.lineTo(16 * scale, 12 * scale);
+        hand.cubicTo(17.5 * scale, 10 * scale, 19 * scale, 11 * scale, 19 * scale, 13 * scale);
+        hand.cubicTo(19 * scale, 18 * scale, 16 * scale, 21 * scale, 12 * scale, 21 * scale);
+        hand.closeSubpath();
+        p.drawPath(hand);
+    });
+}
+
+QIcon ThemeIcons::toolZoom(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("toolZoom"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.8 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(10 * scale, 10 * scale), 6.5 * scale, 6.5 * scale);
+        p.drawLine(QPointF(15 * scale, 15 * scale), QPointF(21 * scale, 21 * scale));
+        p.drawLine(QPointF(10 * scale, 7 * scale), QPointF(10 * scale, 13 * scale));
+        p.drawLine(QPointF(7 * scale, 10 * scale), QPointF(13 * scale, 10 * scale));
+    });
+}
+
 // ============================================================================
 // Clipboard & Edit
 // ============================================================================

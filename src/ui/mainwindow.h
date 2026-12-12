@@ -523,6 +523,9 @@ private:
     QAction* m_toolVectorNodesAction = nullptr;
     QAction* m_toolMarqueeAction = nullptr;
     QAction* m_toolLassoAction = nullptr;
+    QAction* m_toolQuickSelectAction = nullptr;
+    QAction* m_toolHandAction = nullptr;
+    QAction* m_toolZoomAction = nullptr;
     QAction* m_toolGradientAction = nullptr;
     QAction* m_toolRetouchAction = nullptr;
     QAction* m_toolHealingAction = nullptr;

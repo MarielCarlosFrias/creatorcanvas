@@ -212,6 +212,18 @@ private:
     QPushButton* m_penCancelBtn = nullptr;
     QColor m_penFillColor = Qt::transparent;
     QLabel* m_vectorNodesHintLabel = nullptr;
+    QLabel* m_quickSelectTolLabel = nullptr;
+    QSlider* m_quickSelectTolSlider = nullptr;
+    QLabel* m_quickSelectTolValueLabel = nullptr;
+    QLabel* m_quickSelectSizeLabel = nullptr;
+    QSlider* m_quickSelectSizeSlider = nullptr;
+    QLabel* m_quickSelectSizeValueLabel = nullptr;
+    QLabel* m_quickSelectModeLabel = nullptr;
+    QComboBox* m_quickSelectModeCombo = nullptr;
+    QLabel* m_viewHintLabel = nullptr;
+    bool m_viewIsZoom = false;
+    QLabel* m_eyedropperSampleLabel = nullptr;
+    QComboBox* m_eyedropperSampleCombo = nullptr;
     QPushButton* m_vectorToggleBtn = nullptr;
     QPushButton* m_vectorDeleteBtn = nullptr;
 

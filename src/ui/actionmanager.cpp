@@ -526,6 +526,10 @@ void ActionManager::createActions(I18nService* i18n)
     toolEyedropperAction = makeTool(ThemeIcons::toolEyedropper(), QKeySequence(QStringLiteral("I")));
     toolPenAction = makeTool(ThemeIcons::toolPen(), QKeySequence(QStringLiteral("P")));
     toolVectorNodesAction = makeTool(ThemeIcons::toolVectorNodes(), QKeySequence(QStringLiteral("A")));
+    // Sem atalho por omissão: Q/M/W/B já ocupados (paleta/menu/rail bastam).
+    toolQuickSelectAction = makeTool(ThemeIcons::toolQuickSelect(), QKeySequence());
+    toolHandAction = makeTool(ThemeIcons::toolHand(), QKeySequence(QStringLiteral("H")));
+    toolZoomAction = makeTool(ThemeIcons::toolZoom(), QKeySequence(QStringLiteral("Z")));
 
     // Sub-modos (tipos de pincel / modos de retoque) como ações pesquisáveis:
     // antes só existiam nos combos da barra de opções, invisíveis à paleta.
@@ -1016,6 +1020,13 @@ void ActionManager::retranslate(I18nService* i18n)
     setToolHint(toolHealingAction,    "tools.healing",    QStringLiteral("J"));
     setToolHint(toolPenAction,        "tools.pen",        QStringLiteral("P"));
     setToolHint(toolVectorNodesAction, "tools.vectorNodes", QStringLiteral("A"));
+    setToolHint(toolHandAction, "tools.hand", QStringLiteral("H"));
+    setToolHint(toolZoomAction, "tools.zoom", QStringLiteral("Z"));
+    if (toolQuickSelectAction) {
+        const QString qsName = i18n->t("editor", "tools.quickSelect");
+        toolQuickSelectAction->setText(qsName);
+        toolQuickSelectAction->setToolTip(qsName);
+    }
 
     static const char* const kBrushKeys[] = {
         "tools.paint.brush", "tools.paint.pencil", "tools.paint.highlighter",
@@ -1278,6 +1289,7 @@ void ActionManager::registerShortcutActions()
     add("tool.paint", toolPaintAction); add("tool.gradient", toolGradientAction); add("tool.flood", toolFloodAction);
     add("tool.eyedropper", toolEyedropperAction); add("tool.pen", toolPenAction);
     add("tool.vectorNodes", toolVectorNodesAction); add("tool.retouch", toolRetouchAction); add("tool.healing", toolHealingAction);
+    add("tool.quickSelect", toolQuickSelectAction); add("tool.hand", toolHandAction); add("tool.zoom", toolZoomAction);
     static const char* const kBrushIds[] = {
         "tool.paint.brush", "tool.paint.pencil", "tool.paint.highlighter",
         "tool.paint.airbrush", "tool.paint.eraser", "tool.paint.scatter",

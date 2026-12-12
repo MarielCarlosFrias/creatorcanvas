@@ -33,6 +33,7 @@ private slots:
     void testMaskBrushStrokeIsContinuous();
     void testPaintSizeBracketKeys();
     void testAltEyedropperDoesNotStealSelectionGestures();
+    void testEyedropperSampleSizeAverages();
     void testSharedInstanceCachesSessionPerModelPath();
     void testApplyMatteSubjectHoleSpecksAndCancel();
 };
@@ -338,6 +339,50 @@ void TestAiQuick::testAltEyedropperDoesNotStealSelectionGestures()
     view.setTool(CanvasTool::MagicWand);
     sendAltPress();
     QCOMPARE(pickedSpy.count(), 0); // Wand owns Alt (subtract)
+}
+
+void TestAiQuick::testEyedropperSampleSizeAverages()
+{
+    // Sample size 3x3 averages the neighbourhood: a single white pixel on
+    // black samples near-black, while point sampling returns pure white.
+    Document doc(64, 64);
+    QImage img(64, 64, QImage::Format_ARGB32);
+    img.fill(QColor(0, 0, 0, 255));
+    img.setPixel(32, 32, qRgb(255, 255, 255));
+    auto layer = std::make_unique<ImageLayer>();
+    layer->assetId = doc.assets().addImage(img);
+    layer->naturalWidth = 64;
+    layer->naturalHeight = 64;
+    layer->transform.position = QPointF(32, 32);
+    const LayerId layerId = layer->id();
+    QVERIFY(doc.addLayer(std::move(layer)));
+
+    CanvasView view;
+    view.setDocument(&doc);
+    view.resize(256, 256);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setSelectedLayer(layerId);
+    view.setTool(CanvasTool::Eyedropper);
+    const QPoint devPos = view.docToDevice().map(QPointF(32, 32)).toPoint();
+
+    QSignalSpy pickedSpy(&view, &CanvasView::colorPicked);
+    auto clickCenter = [&view, devPos]() {
+        QMouseEvent press(QEvent::MouseButtonPress, devPos, devPos, Qt::LeftButton,
+                          Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&view, &press);
+    };
+
+    view.setSampleSize(1);
+    clickCenter();
+    QCOMPARE(pickedSpy.count(), 1);
+    QCOMPARE(pickedSpy.last().at(0).value<QColor>().red(), 255);
+
+    pickedSpy.clear();
+    view.setSampleSize(3);
+    clickCenter();
+    QCOMPARE(pickedSpy.count(), 1);
+    QVERIFY(pickedSpy.last().at(0).value<QColor>().red() < 100); // 255/9 ≈ 28
 }
 
 void TestAiQuick::testSharedInstanceCachesSessionPerModelPath()

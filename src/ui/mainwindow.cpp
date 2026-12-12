@@ -1372,6 +1372,15 @@ void MainWindow::buildCentralWidget()
                     case CanvasTool::Lasso:
                         if (m_toolLassoAction) m_toolLassoAction->setChecked(true);
                         break;
+                    case CanvasTool::QuickSelection:
+                        if (m_toolQuickSelectAction) m_toolQuickSelectAction->setChecked(true);
+                        break;
+                    case CanvasTool::Hand:
+                        if (m_toolHandAction) m_toolHandAction->setChecked(true);
+                        break;
+                    case CanvasTool::Zoom:
+                        if (m_toolZoomAction) m_toolZoomAction->setChecked(true);
+                        break;
                     case CanvasTool::Gradient:
                         if (m_toolGradientAction) m_toolGradientAction->setChecked(true);
                         break;
@@ -1869,6 +1878,9 @@ void MainWindow::buildActions()
     m_toolVectorNodesAction = m_actions->toolVectorNodesAction;
     m_toolMarqueeAction = m_actions->toolMarqueeAction;
     m_toolLassoAction = m_actions->toolLassoAction;
+    m_toolQuickSelectAction = m_actions->toolQuickSelectAction;
+    m_toolHandAction = m_actions->toolHandAction;
+    m_toolZoomAction = m_actions->toolZoomAction;
     m_toolGradientAction = m_actions->toolGradientAction;
     m_toolRetouchAction = m_actions->toolRetouchAction;
     m_toolHealingAction = m_actions->toolHealingAction;
@@ -2970,6 +2982,12 @@ void MainWindow::connectActionSignals()
     connect(m_toolMarqueeAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Marquee); });
     if (m_toolLassoAction)
         connect(m_toolLassoAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Lasso); });
+    if (m_toolQuickSelectAction)
+        connect(m_toolQuickSelectAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::QuickSelection); });
+    if (m_toolHandAction)
+        connect(m_toolHandAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Hand); });
+    if (m_toolZoomAction)
+        connect(m_toolZoomAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Zoom); });
     connect(m_toolGradientAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Gradient); });
     connect(m_toolRetouchAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Retouch); });
     connect(m_toolHealingAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Healing); });
@@ -3128,7 +3146,8 @@ void MainWindow::buildToolBars()
         // Slot 2: Seleção de Pixels (M, Q, X, W) — o Laço estava ausente do
         // rail (só por menu/atalho) e o botão desincronizava ao ativá-lo.
         auto* slot2 = addSlot({m_toolMarqueeAction, m_toolLassoAction,
-                               m_toolScissorsAction, m_toolWandAction});
+                               m_toolScissorsAction, m_toolWandAction,
+                               m_toolQuickSelectAction});
 
         // Slot 3: Corte / Crop (C)
         addSlot({m_toolCropAction});
@@ -3163,6 +3182,11 @@ void MainWindow::buildToolBars()
 
         // Slot 9: Conta-gotas & Amostrador (I)
         addSlot({m_toolEyedropperAction});
+
+        bar->addSeparator();
+
+        // Slot 10: Navegação da vista (H, Z)
+        addSlot({m_toolHandAction, m_toolZoomAction});
 
         // Atalhos de ciclo de ferramentas (Photoshop style: Shift+M, Shift+B, Shift+J, Shift+P)
         if (registerShortcuts) {
@@ -4959,6 +4983,9 @@ void MainWindow::showToolHint(CanvasTool tool)
     case CanvasTool::Select:       key = "tool.select";     break;
     case CanvasTool::Marquee:      key = "tool.marquee";    break;
     case CanvasTool::Lasso:        key = "tool.lasso";      break;
+    case CanvasTool::QuickSelection: key = "tool.quickSelect"; break;
+    case CanvasTool::Hand:         key = "tool.hand";       break;
+    case CanvasTool::Zoom:         key = "tool.zoom";       break;
     case CanvasTool::Crop:         key = "tool.crop";       break;
     case CanvasTool::Scissors:     key = "tool.scissors";   break;
     case CanvasTool::MagicWand:    key = "tool.wand";       break;

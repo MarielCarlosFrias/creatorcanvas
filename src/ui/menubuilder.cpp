@@ -247,6 +247,9 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     zoomMenu->addAction(m_actions->zoomOutAction);
     zoomMenu->addAction(m_actions->zoomFitAction);
     zoomMenu->addAction(m_actions->zoomToSelectionAction);
+    zoomMenu->addSeparator();
+    zoomMenu->addAction(m_actions->toolHandAction);
+    zoomMenu->addAction(m_actions->toolZoomAction);
     viewMenu->addSeparator();
     viewMenu->addAction(m_actions->quickMaskAction);
     viewChannelsMenu = viewMenu->addMenu(QString());
@@ -292,6 +295,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     selectionToolsMenu->addAction(m_actions->toolLassoAction);
     selectionToolsMenu->addAction(m_actions->toolScissorsAction);
     selectionToolsMenu->addAction(m_actions->toolWandAction);
+    selectionToolsMenu->addAction(m_actions->toolQuickSelectAction);
     selectionToolsMenu->addAction(m_actions->toolCropAction);
 
     retouchToolsMenu = toolsMenu->addMenu(QString());

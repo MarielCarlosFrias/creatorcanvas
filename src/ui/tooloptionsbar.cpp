@@ -43,6 +43,9 @@ int toolOptionsPageIndex(CanvasTool tool)
     case CanvasTool::Healing:    return 11;
     case CanvasTool::Vector:      return 12;   // página da caneta (traço)
     case CanvasTool::VectorNodes: return 14;   // página própria dos nós
+    case CanvasTool::QuickSelection: return 15;
+    case CanvasTool::Hand:
+    case CanvasTool::Zoom:       return 16;   // página de navegação
     default:                     return 0;
     }
 }
@@ -297,6 +300,16 @@ void ToolOptionsBar::setCurrentTool(CanvasTool tool)
         syncMarqueeControls();
     if (tool == CanvasTool::Crop)
         syncCropControls();
+    if (tool == CanvasTool::Hand || tool == CanvasTool::Zoom) {
+        m_viewIsZoom = tool == CanvasTool::Zoom;
+        if (m_viewHintLabel) {
+            m_viewHintLabel->setText(m_i18n
+                ? m_i18n->t("editor", m_viewIsZoom ? QStringLiteral("hints.tool.zoom")
+                                                   : QStringLiteral("hints.tool.hand"))
+                : (m_viewIsZoom ? QStringLiteral("Zoom - click to zoom in, Alt+click out, drag a rectangle to fit it.")
+                                : QStringLiteral("Hand - drag to pan the view.")));
+        }
+    }
     updateStackWidthLimits();
 }
 
@@ -897,6 +910,20 @@ void ToolOptionsBar::buildUi()
     eyedropperLayout->setSpacing(8);
     m_eyedropperHintLabel = new QLabel(QStringLiteral("Click the canvas to sample a color."), this);
     eyedropperLayout->addWidget(m_eyedropperHintLabel);
+    m_eyedropperSampleLabel = new QLabel(this);
+    eyedropperLayout->addWidget(m_eyedropperSampleLabel);
+    m_eyedropperSampleCombo = new QComboBox(this);
+    m_eyedropperSampleCombo->addItem(QStringLiteral("Point"), 1);
+    m_eyedropperSampleCombo->addItem(QStringLiteral("3x3"), 3);
+    m_eyedropperSampleCombo->addItem(QStringLiteral("5x5"), 5);
+    m_eyedropperSampleCombo->addItem(QStringLiteral("11x11"), 11);
+    m_eyedropperSampleCombo->addItem(QStringLiteral("31x31"), 31);
+    connect(m_eyedropperSampleCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int index) {
+                if (m_canvas && index >= 0)
+                    m_canvas->setSampleSize(m_eyedropperSampleCombo->itemData(index).toInt());
+            });
+    eyedropperLayout->addWidget(m_eyedropperSampleCombo);
     eyedropperLayout->addStretch();
     m_stack->addWidget(eyedropperPage);
 
@@ -1337,6 +1364,68 @@ void ToolOptionsBar::buildUi()
     vectorNodesLayout->addStretch();
     m_stack->addWidget(vectorNodesPage);
 
+    // --- Página 15: Seleção Rápida (Quick Selection) ---
+    QWidget* quickSelectPage = new QWidget(this);
+    auto* quickSelectLayout = new QHBoxLayout(quickSelectPage);
+    quickSelectLayout->setContentsMargins(8, 2, 8, 2);
+    quickSelectLayout->setSpacing(8);
+
+    m_quickSelectModeLabel = new QLabel(this);
+    m_quickSelectModeCombo = new QComboBox(this);
+    m_quickSelectModeCombo->addItem(QStringLiteral("Add"), 0);
+    m_quickSelectModeCombo->addItem(QStringLiteral("Subtract"), 1);
+    m_quickSelectModeCombo->addItem(QStringLiteral("Intersect"), 2);
+    m_quickSelectModeCombo->addItem(QStringLiteral("New"), 3);
+    connect(m_quickSelectModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int index) {
+                if (m_canvas) m_canvas->setQuickSelectCombineMode(index);
+            });
+    quickSelectLayout->addWidget(m_quickSelectModeLabel);
+    quickSelectLayout->addWidget(m_quickSelectModeCombo);
+
+    m_quickSelectTolLabel = new QLabel(this);
+    m_quickSelectTolSlider = new QSlider(Qt::Horizontal, this);
+    m_quickSelectTolSlider->setRange(0, 255);
+    m_quickSelectTolSlider->setValue(32);
+    m_quickSelectTolSlider->setMinimumWidth(90);
+    m_quickSelectTolValueLabel = new QLabel(QStringLiteral("32"), this);
+    m_quickSelectTolValueLabel->setMinimumWidth(36);
+    connect(m_quickSelectTolSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_quickSelectTolValueLabel->setText(QString::number(val));
+        if (m_canvas) m_canvas->setQuickSelectTolerance(val);
+    });
+    quickSelectLayout->addWidget(m_quickSelectTolLabel);
+    quickSelectLayout->addWidget(m_quickSelectTolSlider);
+    quickSelectLayout->addWidget(m_quickSelectTolValueLabel);
+
+    m_quickSelectSizeLabel = new QLabel(this);
+    m_quickSelectSizeSlider = new QSlider(Qt::Horizontal, this);
+    m_quickSelectSizeSlider->setRange(2, 300);
+    m_quickSelectSizeSlider->setValue(24);
+    m_quickSelectSizeSlider->setMinimumWidth(90);
+    m_quickSelectSizeValueLabel = new QLabel(QStringLiteral("24 px"), this);
+    m_quickSelectSizeValueLabel->setMinimumWidth(44);
+    connect(m_quickSelectSizeSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_quickSelectSizeValueLabel->setText(QString::number(val) + QStringLiteral(" px"));
+        if (m_canvas) m_canvas->setQuickSelectBrushSize(val);
+    });
+    quickSelectLayout->addWidget(m_quickSelectSizeLabel);
+    quickSelectLayout->addWidget(m_quickSelectSizeSlider);
+    quickSelectLayout->addWidget(m_quickSelectSizeValueLabel);
+    quickSelectLayout->addStretch();
+    m_stack->addWidget(quickSelectPage);
+
+    // --- Página 16: Navegação (Mão / Zoom) ---
+    QWidget* viewPage = new QWidget(this);
+    auto* viewLayout = new QHBoxLayout(viewPage);
+    viewLayout->setContentsMargins(8, 2, 8, 2);
+    viewLayout->setSpacing(8);
+    m_viewHintLabel = new QLabel(this);
+    m_viewHintLabel->setObjectName(QStringLiteral("HintLabel"));
+    viewLayout->addWidget(m_viewHintLabel);
+    viewLayout->addStretch();
+    m_stack->addWidget(viewPage);
+
     // Scroll Area wrapper
     m_stack->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     m_scrollArea = new QScrollArea(this);
@@ -1470,6 +1559,22 @@ void ToolOptionsBar::retranslateUi()
         m_wandModeCombo->setItemText(1, m_i18n->t("editor", "tools.selectionMode.add"));
         m_wandModeCombo->setItemText(2, m_i18n->t("editor", "tools.selectionMode.subtract"));
         m_wandModeCombo->setItemText(3, m_i18n->t("editor", "tools.selectionMode.intersect"));
+    if (m_quickSelectModeLabel)
+        m_quickSelectModeLabel->setText(m_i18n->t("editor", "tools.selectionMode") + QStringLiteral(":"));
+    if (m_quickSelectModeCombo && m_quickSelectModeCombo->count() >= 4) {
+        m_quickSelectModeCombo->setItemText(0, m_i18n->t("editor", "tools.selectionMode.add"));
+        m_quickSelectModeCombo->setItemText(1, m_i18n->t("editor", "tools.selectionMode.subtract"));
+        m_quickSelectModeCombo->setItemText(2, m_i18n->t("editor", "tools.selectionMode.intersect"));
+        m_quickSelectModeCombo->setItemText(3, m_i18n->t("editor", "tools.selectionMode.new"));
+    }
+    if (m_quickSelectTolLabel)
+        m_quickSelectTolLabel->setText(m_i18n->t("editor", "tools.wand.tolerance") + QStringLiteral(":"));
+    if (m_quickSelectSizeLabel)
+        m_quickSelectSizeLabel->setText(m_i18n->t("editor", "tools.paint.size") + QStringLiteral(":"));
+    if (m_viewHintLabel) {
+        m_viewHintLabel->setText(m_i18n->t("editor", m_viewIsZoom ? QStringLiteral("hints.tool.zoom")
+                                                                   : QStringLiteral("hints.tool.hand")));
+    }
     }
     if (m_wandHintLabel)
         m_wandHintLabel->setText(m_i18n->t("editor", "tools.wand.hint"));
@@ -1629,6 +1734,10 @@ void ToolOptionsBar::retranslateUi()
 
     if (m_eyedropperHintLabel)
         m_eyedropperHintLabel->setText(m_i18n->t("editor", "tools.eyedropper.hint"));
+    if (m_eyedropperSampleLabel)
+        m_eyedropperSampleLabel->setText(m_i18n->t("editor", "tools.eyedropper.sampleSize") + QStringLiteral(":"));
+    if (m_eyedropperSampleCombo && m_eyedropperSampleCombo->count() >= 1)
+        m_eyedropperSampleCombo->setItemText(0, m_i18n->t("editor", "tools.eyedropper.samplePoint"));
 
     if (m_penColorLabel)
         m_penColorLabel->setText(m_i18n->t("editor", "shape.stroke") + QStringLiteral(":"));

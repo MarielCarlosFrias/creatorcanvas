@@ -36,6 +36,9 @@ public:
     static QIcon toolHealing(const QColor& color = QColor());
     static QIcon toolShape(const QColor& color = QColor());
     static QIcon toolVectorNodes(const QColor& color = QColor());
+    static QIcon toolQuickSelect(const QColor& color = QColor());
+    static QIcon toolHand(const QColor& color = QColor());
+    static QIcon toolZoom(const QColor& color = QColor());
 
     // --- Layer Controls ---
     static QIcon layerVisibility(bool visible);
