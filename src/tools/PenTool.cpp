@@ -200,8 +200,34 @@ void PenTool::mousePress(QMouseEvent* event, const QPointF& docPos, const ToolCo
     event->accept();
 }
 
+void PenTool::mouseDoubleClick(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
+{
+    Q_UNUSED(docPos);
+    if (!m_drawing)
+        return;
+    // O duplo-clique chega como dois presses: remover o ponto duplicado final.
+    if (m_nodes.size() >= 2) {
+        const QPointF a = m_nodes.back().pos;
+        const QPointF b = m_nodes.at(m_nodes.size() - 2).pos;
+        if (QLineF(a, b).length() < 1.0) {
+            m_nodes.pop_back();
+            rebuildCurrentPath();
+        }
+    }
+    finishPath(ctx);
+    if (event) event->accept();
+}
+
+void PenTool::mouseLeave(const ToolContext& ctx)
+{
+    m_hoverValid = false;
+    if (ctx.requestUpdate)
+        ctx.requestUpdate();
+}
+
 void PenTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
+    m_hoverValid = true;
     const bool shiftHeld = event && (event->modifiers() & Qt::ShiftModifier);
 
     if (m_drawing && m_isDraggingHandle && !m_nodes.empty() && (event->buttons() & Qt::LeftButton)) {
@@ -221,7 +247,7 @@ void PenTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolCon
         m_currentHover = docPos;
     }
 
-    if (m_drawing && ctx.document && ctx.requestUpdate) {
+    if (ctx.document && ctx.requestUpdate) {
         ctx.requestUpdate();
     }
 }
@@ -279,7 +305,21 @@ void PenTool::keyPress(QKeyEvent* event, const ToolContext& ctx)
 
 void PenTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
 {
-    if (!ctx.document || !m_drawing || m_nodes.empty()) return;
+    if (!ctx.document || !painter) return;
+    if (!m_drawing) {
+        // Nó fantasma antes do primeiro clique (feedback de onde vai nascer).
+        if (m_hoverValid) {
+            const QPointF dev = ctx.docToDevice.map(m_currentHover);
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing, true);
+            painter->setPen(QPen(QColor(255, 255, 255, 220), 1.5));
+            painter->setBrush(QColor(0, 0, 0, 60));
+            painter->drawEllipse(dev, 5, 5);
+            painter->restore();
+        }
+        return;
+    }
+    if (m_nodes.empty()) return;
 
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);

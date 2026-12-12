@@ -53,7 +53,7 @@ public:
     void startMove(const Layer& layer, const QPointF& docPos, const QList<Layer*>& multiLayers = {});
 
     /// Computa a nova transformação da camada com base na posição atual no documento
-    AffineTransform updateTransform(const QPointF& docNow) const;
+    AffineTransform updateTransform(const QPointF& docNow, bool proportional = false) const;
 
     /// Computa o delta de movimento para multi-seleção ou translação
     QPointF computeMoveDelta(const QPointF& docNow) const;

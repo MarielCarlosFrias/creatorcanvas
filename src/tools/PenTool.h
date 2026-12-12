@@ -28,6 +28,8 @@ public:
     void cancel(const ToolContext& ctx) override;
 
     void finishPath(const ToolContext& ctx);
+    void mouseDoubleClick(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
+    void mouseLeave(const ToolContext& ctx) override;
 
     /// Âncoras do caminho em construção — viram os nós da VectorLayer, para
     /// a edição de nós funcionar desde o primeiro momento.
@@ -59,6 +61,7 @@ private:
     QPointF m_lastPoint;
     QPointF m_currentHover;
     bool m_drawing = false;
+    bool m_hoverValid = false;
     bool m_isDraggingHandle = false;
     bool m_closed = false;
 

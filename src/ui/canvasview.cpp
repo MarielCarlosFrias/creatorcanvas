@@ -1569,7 +1569,8 @@ void CanvasView::mouseMoveEvent(QMouseEvent* event)
                 return;
             }
             const QPointF docNow = deviceToDoc().map(QPointF(event->pos()));
-            AffineTransform t = m_gestureHandler.updateTransform(docNow);
+            AffineTransform t = m_gestureHandler.updateTransform(
+                docNow, event->modifiers().testFlag(Qt::ShiftModifier));
 
             if (m_gestureHandler.gestureType() == CanvasGestureType::Move) {
                 if (m_multiSelection.size() > 1) {
@@ -2392,12 +2393,6 @@ void CanvasView::setScissorsKeepInside(bool keepInside)
     update();
 }
 
-void CanvasView::setScissorsAutoCrop(bool autoCrop)
-{
-    if (m_scissorsTool)
-        m_scissorsTool->setAutoCrop(autoCrop);
-    update();
-}
 
 void CanvasView::applyScissorsCut()
 {
@@ -2580,6 +2575,36 @@ void CanvasView::setLiquifyStrength(qreal strength)
 {
     if (m_liquifyTool)
         m_liquifyTool->setStrength(strength);
+}
+
+void CanvasView::setHealingHardness(qreal hardness)
+{
+    if (m_healingTool)
+        m_healingTool->setHardness(hardness);
+}
+
+void CanvasView::setCloneAligned(bool aligned)
+{
+    if (m_cloneTool)
+        m_cloneTool->setAligned(aligned);
+}
+
+void CanvasView::setWandFeather(int feather)
+{
+    if (m_wandTool)
+        m_wandTool->setFeather(feather);
+}
+
+void CanvasView::setQuickSelectFeather(int feather)
+{
+    if (m_quickSelectTool)
+        m_quickSelectTool->setFeather(feather);
+}
+
+void CanvasView::setFloodOpacity(qreal opacity)
+{
+    if (m_floodTool)
+        m_floodTool->setOpacity(opacity);
 }
 
 void CanvasView::setWandCombineMode(int mode)

@@ -166,12 +166,12 @@ public:
     static QImage removeRedEye(const QImage& source, const QPoint& center, int radius);
     static QImage spotHeal(const QImage& target, const QPoint& targetPoint,
                            const QPoint& sourcePoint, int radius,
-                           qreal strength = 0.85);
+                           qreal strength = 0.85, qreal hardness = 1.0);
     /// In-place variant returning the affected rectangle for cheap preview
     /// restoration. |target| and |snapshot| are premultiplied.
     static QRect spotHealInPlace(QImage& target, const QImage& snapshot,
                                  const QPoint& targetPoint, const QPoint& sourcePoint,
-                                 int radius, qreal strength = 0.85);
+                                 int radius, qreal strength = 0.85, qreal hardness = 1.0);
     static MockupWarpResult mockupWarp(const QImage& source, const QPolygonF& destinationPoints,
                                        bool freeShape = false);
 };

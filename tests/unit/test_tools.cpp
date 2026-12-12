@@ -66,8 +66,6 @@ private slots:
 
         tool.setKeepInside(false);
         QCOMPARE(tool.keepInside(), false);
-        tool.setAutoCrop(false);
-        QCOMPARE(tool.autoCrop(), false);
     }
 
     void testRasterTools()

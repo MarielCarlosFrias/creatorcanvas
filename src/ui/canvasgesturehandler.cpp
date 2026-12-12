@@ -147,7 +147,7 @@ void CanvasGestureHandler::startMove(const Layer& layer, const QPointF& docPos, 
     }
 }
 
-AffineTransform CanvasGestureHandler::updateTransform(const QPointF& docNow) const
+AffineTransform CanvasGestureHandler::updateTransform(const QPointF& docNow, bool proportional) const
 {
     AffineTransform t = m_gestureStart;
 
@@ -176,11 +176,19 @@ AffineTransform CanvasGestureHandler::updateTransform(const QPointF& docNow) con
         const double py = m_localPress.y() - m_fixedLocal.y();
 
         if (m_activeHandle == 5 || m_activeHandle == 7) {
-            if (qAbs(px) > 1e-6)
-                t.scaleX = m_gestureStart.scaleX * (dx / px);
+            if (qAbs(px) > 1e-6) {
+                const double ratio = dx / px;
+                t.scaleX = m_gestureStart.scaleX * ratio;
+                if (proportional)
+                    t.scaleY = m_gestureStart.scaleY * ratio;
+            }
         } else if (m_activeHandle == 4 || m_activeHandle == 6) {
-            if (qAbs(py) > 1e-6)
-                t.scaleY = m_gestureStart.scaleY * (dy / py);
+            if (qAbs(py) > 1e-6) {
+                const double ratio = dy / py;
+                t.scaleY = m_gestureStart.scaleY * ratio;
+                if (proportional)
+                    t.scaleX = m_gestureStart.scaleX * ratio;
+            }
         } else {
             double ratio = 1.0;
             if (qAbs(px) >= qAbs(py) && qAbs(px) > 1e-6)

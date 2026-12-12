@@ -217,7 +217,7 @@ namespace {
 // variação proporcional do tamanho dos bounds a partir da transformação inicial.
 void applyScale(Layer* layer, const Document& doc, const AffineTransform& initialTransform,
                 AffineTransform& t, const QPointF& delta,
-                int activeHandle, const QPointF& anchorDocPos)
+                int activeHandle, const QPointF& anchorDocPos, bool proportional = false)
 {
     if (!layer) return;
     const QRectF cb = layer->contentBounds();
@@ -269,8 +269,18 @@ void applyScale(Layer* layer, const Document& doc, const AffineTransform& initia
     if (r.width() <= 0 || r.height() <= 0)
         return;
 
-    const double factorX = r.width() / docBounds.width();
-    const double factorY = r.height() / docBounds.height();
+    double factorX = r.width() / docBounds.width();
+    double factorY = r.height() / docBounds.height();
+    if (proportional) {
+        // Shift: escala uniforme. Arestas usam o factor do próprio eixo;
+        // cantos usam o eixo dominante do arrasto.
+        double f = factorX;
+        if (activeHandle == 1 || activeHandle == 5)
+            f = factorY;
+        else if (activeHandle != 3 && activeHandle != 7)
+            f = qAbs(delta.x()) >= qAbs(delta.y()) ? factorX : factorY;
+        factorX = factorY = f;
+    }
 
     // Expressa o ponto de ancoragem em coordenadas locais da camada (a partir da
     // transformação inicial), para poder reposicionar mantendo-o fixo após a escala.
@@ -291,7 +301,7 @@ void applyScale(Layer* layer, const Document& doc, const AffineTransform& initia
 // vetor centro->pontoInicial e o vetor centro->pontoAtual, orbitando em torno de centerDocPos.
 void applyRotate(Layer* layer, const Document& doc, const AffineTransform& initialTransform,
                  AffineTransform& t, const QPointF& docPos,
-                 const QPointF& dragStartDocPos, const QPointF& centerDocPos)
+                 const QPointF& dragStartDocPos, const QPointF& centerDocPos, bool snap15 = false)
 {
     const double initialAngle = std::atan2(dragStartDocPos.y() - centerDocPos.y(),
                                            dragStartDocPos.x() - centerDocPos.x());
@@ -303,6 +313,8 @@ void applyRotate(Layer* layer, const Document& doc, const AffineTransform& initi
     while (deltaDeg > 180.0) deltaDeg -= 360.0;
     while (deltaDeg < -180.0) deltaDeg += 360.0;
 
+    if (snap15)
+        deltaDeg = std::round(deltaDeg / 15.0) * 15.0;
     t.rotationDeg = initialTransform.rotationDeg + deltaDeg;
 
     if (layer) {
@@ -321,7 +333,7 @@ void applyRotate(Layer* layer, const Document& doc, const AffineTransform& initi
 
 void SelectTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
-    Q_UNUSED(event);
+    const bool shiftHeld = event && event->modifiers().testFlag(Qt::ShiftModifier);
     if (!ctx.document || m_gesture == Gesture::None)
         return;
 
@@ -382,10 +394,10 @@ void SelectTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Tool
                     }
                 }
             }
-            applyScale(layer, *ctx.document, initialT, t, delta, m_activeHandle, anchor);
+            applyScale(layer, *ctx.document, initialT, t, delta, m_activeHandle, anchor, shiftHeld);
             ctx.document->setLayerTransform(id, t);
         } else if (m_gesture == Gesture::Rotate) {
-            applyRotate(layer, *ctx.document, initialT, t, docPos, m_dragStartDocPos, selectionCenter);
+            applyRotate(layer, *ctx.document, initialT, t, docPos, m_dragStartDocPos, selectionCenter, shiftHeld);
             ctx.document->setLayerTransform(id, t);
         }
     }

@@ -22,6 +22,9 @@
 #include "tools/HealingTool.h"
 #include "tools/PenTool.h"
 #include "tools/VectorNodeTool.h"
+#include "tools/CropTool.h"
+#include "tools/ViewTools.h"
+#include "tools/RasterTools.h"
 #include "rendering/CanvasRenderer.h"
 
 #include <QPainter>
@@ -301,6 +304,192 @@ private slots:
         const int farRed = qRed(out.pixel(52, 15));
         QVERIFY2(nearRed < 80, qPrintable(QStringLiteral("near=%1").arg(nearRed)));
         QVERIFY2(farRed > nearRed + 60, qPrintable(QStringLiteral("near=%1 far=%2").arg(nearRed).arg(farRed)));
+    }
+
+    void cloneAlignedContinuesAcrossStrokes()
+    {
+        // Aligned: the second stroke keeps the source offset from the first
+        // (source resumes where it stopped), instead of restarting at the
+        // original source point.
+        Document doc(80, 40);
+        QImage bitmap(80, 40, QImage::Format_ARGB32);
+        for (int y = 0; y < 40; ++y)
+            for (int x = 0; x < 80; ++x)
+                bitmap.setPixel(x, y, qRgb(x * 3, 0, 0));
+        auto layer = makeImageLayer(doc, 80, 40, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        CloneStampTool tool;
+        tool.setRadius(6);
+        tool.setHardness(1.0);
+        tool.setOpacity(1.0);
+        tool.setAligned(true);
+
+        auto altPress = makeMouse(QEvent::MouseButtonPress, QPointF(10, 20), Qt::AltModifier);
+        auto press1 = makeMouse(QEvent::MouseButtonPress, QPointF(40, 20));
+        auto move1 = makeMouse(QEvent::MouseMove, QPointF(50, 20));
+        auto rel1 = makeMouse(QEvent::MouseButtonRelease, QPointF(50, 20));
+        auto press2 = makeMouse(QEvent::MouseButtonPress, QPointF(60, 20));
+        auto rel2 = makeMouse(QEvent::MouseButtonRelease, QPointF(60, 20));
+        tool.mousePress(&altPress, QPointF(10, 20), ctx); // source = (10,20)
+        tool.mousePress(&press1, QPointF(40, 20), ctx);
+        tool.mouseMove(&move1, QPointF(50, 20), ctx);
+        tool.mouseRelease(&rel1, QPointF(50, 20), ctx);
+        tool.mousePress(&press2, QPointF(60, 20), ctx);
+        tool.mouseRelease(&rel2, QPointF(60, 20), ctx);
+
+        const auto* result = static_cast<const ImageLayer*>(doc.findLayer(layerId));
+        const QImage out = doc.assets().decodedImage(result->assetId);
+        // Aligned: source at second press = 60-30=30 -> red ~= 90.
+        // (Restarting at the original source would give red ~= 30.)
+        QVERIFY2(qRed(out.pixel(60, 20)) > 65,
+                 qPrintable(QStringLiteral("red=%1").arg(qRed(out.pixel(60, 20)))));
+    }
+
+    void cropDragCreatesNewRect()
+    {
+        Document doc(100, 80);
+        QImage bitmap(100, 80, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        auto layer = makeImageLayer(doc, 100, 80, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        CropTool tool;
+        tool.activate(ctx);
+        tool.setCropRect(QRectF(30, 30, 40, 40));
+        // Press outside the current crop rect but inside the image: new drag.
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(10, 10));
+        auto move = makeMouse(QEvent::MouseMove, QPointF(45, 55));
+        auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(45, 55));
+        tool.mousePress(&press, QPointF(10, 10), ctx);
+        tool.mouseMove(&move, QPointF(45, 55), ctx);
+        tool.mouseRelease(&release, QPointF(45, 55), ctx);
+        QCOMPARE(tool.cropRect(), QRectF(10, 10, 35, 45));
+    }
+
+    void marqueeEscapeCancelsDragNotSelection()
+    {
+        Document doc(40, 30);
+        QImage bitmap(40, 30, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        auto layer = makeImageLayer(doc, 40, 30, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        MarqueeTool tool;
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(5, 5));
+        auto move = makeMouse(QEvent::MouseMove, QPointF(25, 20));
+        auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(25, 20));
+        tool.mousePress(&press, QPointF(5, 5), ctx);
+        tool.mouseMove(&move, QPointF(25, 20), ctx);
+        tool.mouseRelease(&release, QPointF(25, 20), ctx);
+        QVERIFY(!doc.pixelSelection().isNull());
+
+        // Second drag aborted with Esc: existing selection must survive.
+        auto press2 = makeMouse(QEvent::MouseButtonPress, QPointF(2, 2));
+        auto move2 = makeMouse(QEvent::MouseMove, QPointF(15, 15));
+        auto release2 = makeMouse(QEvent::MouseButtonRelease, QPointF(15, 15));
+        tool.mousePress(&press2, QPointF(2, 2), ctx);
+        tool.mouseMove(&move2, QPointF(15, 15), ctx);
+        QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        tool.keyPress(&esc, ctx);
+        tool.mouseRelease(&release2, QPointF(15, 15), ctx);
+
+        const QImage sel = doc.pixelSelection();
+        QVERIFY(!sel.isNull());
+        QVERIFY(sel.constScanLine(10)[10] > 200); // original selection intact
+    }
+
+    void spotHealHardnessShapesEdge()
+    {
+        QImage base(64, 32, QImage::Format_ARGB32_Premultiplied);
+        base.fill(QColor(60, 60, 60));
+        // Isolated red pixels at the centre and near the rim: the heal's
+        // average-offset compensation stays ~0, so the falloff weight is
+        // directly observable at the rim pixel.
+        base.setPixelColor(16, 16, QColor(240, 20, 20));
+        base.setPixelColor(25, 16, QColor(240, 20, 20));
+        const QImage hard = ImageProcessing::spotHeal(
+            base, QPoint(16, 16), QPoint(48, 16), 10, 1.0, 1.0);
+        const QImage soft = ImageProcessing::spotHeal(
+            base, QPoint(16, 16), QPoint(48, 16), 10, 1.0, 0.0);
+        // Near the rim (9px of 10): hard heals strongly, soft barely.
+        const int hardEdge = qRed(hard.pixel(25, 16));
+        const int softEdge = qRed(soft.pixel(25, 16));
+        QVERIFY2(hardEdge < softEdge - 40,
+                 qPrintable(QStringLiteral("hard=%1 soft=%2").arg(hardEdge).arg(softEdge)));
+        QVERIFY(qRed(hard.pixel(16, 16)) < 80); // centre healed either way
+    }
+
+    void zoomAltDragScalesZoomOut()
+    {
+        ToolContext ctx;
+        qreal factor = 0.0;
+        bool called = false;
+        ctx.zoomAtWidget = [&](const QPointF&, qreal f) { factor = f; called = true; };
+        ctx.requestUpdate = [] {};
+
+        ZoomTool tool;
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(100, 100));
+        auto move = makeMouse(QEvent::MouseMove, QPointF(220, 100));
+        auto releaseAlt = makeMouse(QEvent::MouseButtonRelease, QPointF(220, 100), Qt::AltModifier);
+        tool.mousePress(&press, QPointF(100, 100), ctx);
+        tool.mouseMove(&move, QPointF(220, 100), ctx);
+        tool.mouseRelease(&releaseAlt, QPointF(220, 100), ctx);
+        QVERIFY(called);
+        // Drag of 120px -> factor^-1 = clamp(120/60)=2 -> zoom factor 0.5
+        QVERIFY(factor > 0.4 && factor < 0.6);
+    }
+
+    void frameShiftDragCreatesOverExisting()
+    {
+        Document doc(100, 80);
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.requestUpdate = [] {};
+        int fillCalls = 0;
+        ctx.requestFrameFill = [&fillCalls](const LayerId&) { ++fillCalls; };
+
+        FrameTool tool;
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(10, 10));
+        auto move = makeMouse(QEvent::MouseMove, QPointF(50, 40));
+        auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(50, 40));
+        tool.mousePress(&press, QPointF(10, 10), ctx);
+        tool.mouseMove(&move, QPointF(50, 40), ctx);
+        tool.mouseRelease(&release, QPointF(50, 40), ctx);
+
+        // Shift+drag starting INSIDE the frame creates a second frame
+        // instead of opening the fill dialog.
+        auto pressShift = makeMouse(QEvent::MouseButtonPress, QPointF(20, 20), Qt::ShiftModifier);
+        auto move2 = makeMouse(QEvent::MouseMove, QPointF(80, 70));
+        auto release2 = makeMouse(QEvent::MouseButtonRelease, QPointF(80, 70));
+        tool.mousePress(&pressShift, QPointF(20, 20), ctx);
+        tool.mouseMove(&move2, QPointF(80, 70), ctx);
+        tool.mouseRelease(&release2, QPointF(80, 70), ctx);
+
+        int frames = 0;
+        for (const auto& child : doc.rootGroup()->children)
+            if (child->type() == LayerType::Frame)
+                ++frames;
+        QCOMPARE(frames, 2);
+        QCOMPARE(fillCalls, 0);
     }
 
     void tabletPressureScalesStrokeOpacity()

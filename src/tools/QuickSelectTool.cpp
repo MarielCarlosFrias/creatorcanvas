@@ -253,6 +253,8 @@ void QuickSelectTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, co
     if (!m_painting || !ctx.document)
         return;
     m_painting = false;
+    if (m_feather > 0 && !m_accum.isNull())
+        m_accum = SelectionEngine::feather(m_accum, static_cast<float>(m_feather));
     if (!m_accum.isNull() && m_accum != m_base) {
         executeSetPixelSelection(*ctx.document, ctx.history, m_accum,
                                  QStringLiteral("selection.quickSelect"),

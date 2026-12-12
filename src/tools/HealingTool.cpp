@@ -171,7 +171,7 @@ void HealingTool::mousePress(QMouseEvent* event, const QPointF& docPos, const To
 
                 m_lastHealRect = ImageProcessing::spotHealInPlace(
                     m_workingImage, m_strokeSnapshot, dstLocal, m_srcPointLocal,
-                    m_radius, m_strength);
+                    m_radius, m_strength, m_hardness);
 
                 if (ctx.setLayerPreview)
                     ctx.setLayerPreview(img->id(), m_workingImage);
@@ -218,7 +218,7 @@ void HealingTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Too
                 }
                 m_lastHealRect = ImageProcessing::spotHealInPlace(
                     m_workingImage, m_strokeSnapshot, dstLocal, m_srcPointLocal,
-                    m_radius, m_strength);
+                    m_radius, m_strength, m_hardness);
             }
 
             if (ctx.setLayerPreview)

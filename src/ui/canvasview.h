@@ -152,7 +152,6 @@ public:
 
     // Configurações da Tesoura (Scissors Cut)
     void setScissorsKeepInside(bool keepInside);
-    void setScissorsAutoCrop(bool autoCrop);
     void applyScissorsCut();
     void cancelScissorsCut();
 
@@ -173,6 +172,11 @@ public:
     /// Opções da caneta (traço do caminho Bézier).
     void setPenStrokeColor(const QColor& color);
     void setWandCombineMode(int mode);
+    void setHealingHardness(qreal hardness);
+    void setCloneAligned(bool aligned);
+    void setWandFeather(int feather);
+    void setQuickSelectFeather(int feather);
+    void setFloodOpacity(qreal opacity);
     void setQuickSelectTolerance(int tol);
     void setQuickSelectBrushSize(int size);
     void setQuickSelectCombineMode(int mode);

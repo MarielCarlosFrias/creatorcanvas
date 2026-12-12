@@ -225,6 +225,12 @@ void MarqueeTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const 
 void MarqueeTool::keyPress(QKeyEvent* event, const ToolContext& ctx)
 {
     if (event->key() == Qt::Key_Escape) {
+        if (m_dragging) {
+            // Esc a meio do arrasto cancela SÓ o arrasto (não apaga a seleção).
+            cancel(ctx);
+            event->accept();
+            return;
+        }
         // Esc limpa a seleção ativa (padrão Photoshop) com histórico Undo
         if (ctx.document && !ctx.document->pixelSelection().isNull()) {
             executeSetPixelSelection(*ctx.document, ctx.history, QImage(),

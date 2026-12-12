@@ -367,6 +367,27 @@ void ToolOptionsBar::setCurrentTool(CanvasTool tool)
     updateStackWidthLimits();
 }
 
+void ToolOptionsBar::updateLassoHint()
+{
+    if (!m_lassoHintLabel)
+        return;
+    const bool polygonal = m_lassoPolygonalCheck && m_lassoPolygonalCheck->isChecked();
+    const bool magnetic = m_lassoMagneticCheck && m_lassoMagneticCheck->isChecked();
+    const char* key = polygonal && magnetic ? "hints.tool.lassoPolygonalMagnetic"
+                        : polygonal          ? "hints.tool.lassoPolygonal"
+                        : magnetic           ? "hints.tool.lassoMagnetic"
+                                             : "hints.tool.lasso";
+    const char* fallback = polygonal && magnetic
+        ? "Magnetic polygonal lasso - click point by point and the line follows the edge to the next point; Enter or double-click closes, Esc cancels. Shift adds, Alt subtracts."
+        : polygonal
+            ? "Polygonal lasso - click point by point; Enter, double-click or clicking near the first point closes. Esc cancels. Shift adds, Alt subtracts."
+            : magnetic
+                ? "Magnetic lasso - drag and the outline snaps to edges; adjust the radius above. Release to close. Shift adds, Alt subtracts."
+                : "Lasso - drag freehand; with Magnetic on it follows edges while dragging. Shift adds, Alt subtracts.";
+    m_lassoHintLabel->setText(m_i18n ? m_i18n->t("editor", QLatin1String(key))
+                                     : QString::fromUtf8(fallback));
+}
+
 void ToolOptionsBar::syncLassoControls()
 {
     // Reflete o estado actual do laço (pode ter sido mudado pelos toggles do
@@ -390,6 +411,7 @@ void ToolOptionsBar::syncLassoControls()
         syncCheck(m_lassoMagneticCheck, m_canvas->lassoMagnetic());
         syncSlider(m_lassoFeatherSlider, m_lassoFeatherValueLabel, m_canvas->lassoFeather());
         syncSlider(m_lassoRadiusSlider, m_lassoRadiusValueLabel, m_canvas->lassoMagneticRadius());
+        updateLassoHint();
     }
 }
 
@@ -581,12 +603,6 @@ void ToolOptionsBar::buildUi()
         }
     });
 
-    m_scissorsAutoCropCheck = new QCheckBox(this);
-    m_scissorsAutoCropCheck->setChecked(true);
-    connect(m_scissorsAutoCropCheck, &QCheckBox::toggled, this, [this](bool checked) {
-        if (m_canvas) m_canvas->setScissorsAutoCrop(checked);
-    });
-
     m_scissorsApplyBtn = new QPushButton(this);
     m_scissorsApplyBtn->setObjectName(QStringLiteral("PrimaryButton"));
     m_scissorsApplyBtn->setIcon(ThemeIcons::actionCheck(Qt::white));
@@ -607,7 +623,6 @@ void ToolOptionsBar::buildUi()
 
     scissorsLayout->addWidget(m_scissorsModeLabel);
     scissorsLayout->addWidget(m_scissorsModeCombo);
-    scissorsLayout->addWidget(m_scissorsAutoCropCheck);
     scissorsLayout->addWidget(m_scissorsApplyBtn);
     scissorsLayout->addWidget(m_scissorsCancelBtn);
     scissorsLayout->addWidget(m_scissorsHintLabel);
@@ -665,6 +680,20 @@ void ToolOptionsBar::buildUi()
     wandLayout->addWidget(m_wandContiguousCheck);
     wandLayout->addWidget(m_wandModeLabel);
     wandLayout->addWidget(m_wandModeCombo);
+    m_wandFeatherLabel = new QLabel(this);
+    m_wandFeatherSlider = new QSlider(Qt::Horizontal, this);
+    m_wandFeatherSlider->setRange(0, 100);
+    m_wandFeatherSlider->setValue(0);
+    m_wandFeatherSlider->setFixedWidth(90);
+    m_wandFeatherValueLabel = new QLabel(QStringLiteral("0 px"), this);
+    m_wandFeatherValueLabel->setFixedWidth(44);
+    connect(m_wandFeatherSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_wandFeatherValueLabel->setText(QString::number(val) + QStringLiteral(" px"));
+        if (m_canvas) m_canvas->setWandFeather(val);
+    });
+    wandLayout->addWidget(m_wandFeatherLabel);
+    wandLayout->addWidget(m_wandFeatherSlider);
+    wandLayout->addWidget(m_wandFeatherValueLabel);
     wandLayout->addWidget(m_wandHintLabel);
     wandLayout->addStretch();
     m_stack->addWidget(wandPage);
@@ -729,6 +758,11 @@ void ToolOptionsBar::buildUi()
     cloneLayout->addWidget(m_cloneOpacityLabel);
     cloneLayout->addWidget(m_cloneOpacitySlider);
     cloneLayout->addWidget(m_cloneOpacityValueLabel);
+    m_cloneAlignedCheck = new QCheckBox(this);
+    connect(m_cloneAlignedCheck, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_canvas) m_canvas->setCloneAligned(on);
+    });
+    cloneLayout->addWidget(m_cloneAlignedCheck);
     cloneLayout->addWidget(m_cloneHintLabel);
     cloneLayout->addStretch();
     m_stack->addWidget(clonePage);
@@ -974,6 +1008,9 @@ void ToolOptionsBar::buildUi()
     m_paintTargetLabel->setObjectName(QStringLiteral("HintLabel"));
     m_paintTargetLabel->setVisible(false);
     paintLayout->addWidget(m_paintTargetLabel);
+    m_paintHintLabel = new QLabel(this);
+    m_paintHintLabel->setObjectName(QStringLiteral("HintLabel"));
+    paintLayout->addWidget(m_paintHintLabel);
     paintLayout->addStretch();
     m_stack->addWidget(paintPage);
 
@@ -1014,6 +1051,23 @@ void ToolOptionsBar::buildUi()
     floodLayout->addWidget(m_floodTolLabel);
     floodLayout->addWidget(m_floodTolSlider);
     floodLayout->addWidget(m_floodTolValueLabel);
+    m_floodOpacityLabel = new QLabel(this);
+    m_floodOpacitySlider = new QSlider(Qt::Horizontal, this);
+    m_floodOpacitySlider->setRange(10, 100);
+    m_floodOpacitySlider->setValue(100);
+    m_floodOpacitySlider->setFixedWidth(90);
+    m_floodOpacityValueLabel = new QLabel(QStringLiteral("100%"), this);
+    m_floodOpacityValueLabel->setFixedWidth(40);
+    connect(m_floodOpacitySlider, &QSlider::valueChanged, this, [this](int val) {
+        m_floodOpacityValueLabel->setText(QString::number(val) + QStringLiteral("%"));
+        if (m_canvas) m_canvas->setFloodOpacity(val / 100.0);
+    });
+    floodLayout->addWidget(m_floodOpacityLabel);
+    floodLayout->addWidget(m_floodOpacitySlider);
+    floodLayout->addWidget(m_floodOpacityValueLabel);
+    m_floodHintLabel = new QLabel(this);
+    m_floodHintLabel->setObjectName(QStringLiteral("HintLabel"));
+    floodLayout->addWidget(m_floodHintLabel);
     floodLayout->addStretch();
     m_stack->addWidget(floodPage);
 
@@ -1135,6 +1189,9 @@ void ToolOptionsBar::buildUi()
         emit marqueeNumericRequested();
     });
     marqueeLayout->addWidget(m_marqueeNumericBtn);
+    m_marqueeHintLabel = new QLabel(this);
+    m_marqueeHintLabel->setObjectName(QStringLiteral("HintLabel"));
+    marqueeLayout->addWidget(m_marqueeHintLabel);
     marqueeLayout->addStretch();
     m_stack->addWidget(marqueePage);
 
@@ -1215,6 +1272,9 @@ void ToolOptionsBar::buildUi()
     gradientLayout->addWidget(m_gradientOpacityLabel);
     gradientLayout->addWidget(m_gradientOpacitySlider);
     gradientLayout->addWidget(m_gradientOpacityValueLabel);
+    m_gradientHintLabel = new QLabel(this);
+    m_gradientHintLabel->setObjectName(QStringLiteral("HintLabel"));
+    gradientLayout->addWidget(m_gradientHintLabel);
     gradientLayout->addStretch();
     m_stack->addWidget(gradientPage);
 
@@ -1272,6 +1332,9 @@ void ToolOptionsBar::buildUi()
     retouchLayout->addWidget(m_retouchStrengthLabel);
     retouchLayout->addWidget(m_retouchStrengthSlider);
     retouchLayout->addWidget(m_retouchStrengthValueLabel);
+    m_retouchHintLabel = new QLabel(this);
+    m_retouchHintLabel->setObjectName(QStringLiteral("HintLabel"));
+    retouchLayout->addWidget(m_retouchHintLabel);
     retouchLayout->addStretch();
     m_stack->addWidget(retouchPage);
 
@@ -1293,6 +1356,9 @@ void ToolOptionsBar::buildUi()
                 if (m_healingStrengthSlider) m_healingStrengthSlider->setEnabled(spot);
                 if (m_healingStrengthLabel) m_healingStrengthLabel->setEnabled(spot);
                 if (m_healingStrengthValueLabel) m_healingStrengthValueLabel->setEnabled(spot);
+                if (m_healingHardnessSlider) m_healingHardnessSlider->setEnabled(spot);
+                if (m_healingHardnessLabel) m_healingHardnessLabel->setEnabled(spot);
+                if (m_healingHardnessValueLabel) m_healingHardnessValueLabel->setEnabled(spot);
             });
 
     m_healingRadiusLabel = new QLabel(QStringLiteral("Radius"), this);
@@ -1329,6 +1395,23 @@ void ToolOptionsBar::buildUi()
     healingLayout->addWidget(m_healingStrengthLabel);
     healingLayout->addWidget(m_healingStrengthSlider);
     healingLayout->addWidget(m_healingStrengthValueLabel);
+    m_healingHardnessLabel = new QLabel(this);
+    m_healingHardnessSlider = new QSlider(Qt::Horizontal, this);
+    m_healingHardnessSlider->setRange(0, 100);
+    m_healingHardnessSlider->setValue(70);
+    m_healingHardnessSlider->setMinimumWidth(90);
+    m_healingHardnessValueLabel = new QLabel(QStringLiteral("70%"), this);
+    m_healingHardnessValueLabel->setMinimumWidth(40);
+    connect(m_healingHardnessSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_healingHardnessValueLabel->setText(QString::number(val) + QStringLiteral("%"));
+        if (m_canvas) m_canvas->setHealingHardness(val / 100.0);
+    });
+    healingLayout->addWidget(m_healingHardnessLabel);
+    healingLayout->addWidget(m_healingHardnessSlider);
+    healingLayout->addWidget(m_healingHardnessValueLabel);
+    m_healingHintLabel = new QLabel(this);
+    m_healingHintLabel->setObjectName(QStringLiteral("HintLabel"));
+    healingLayout->addWidget(m_healingHintLabel);
     healingLayout->addStretch();
     QWidget* penPage = new QWidget(this);
     QHBoxLayout* penLayout = new QHBoxLayout(penPage);
@@ -1389,6 +1472,9 @@ void ToolOptionsBar::buildUi()
         if (m_canvas) m_canvas->cancelPenPath();
     });
     penLayout->addWidget(m_penCancelBtn);
+    m_penHintLabel = new QLabel(this);
+    m_penHintLabel->setObjectName(QStringLiteral("HintLabel"));
+    penLayout->addWidget(m_penHintLabel);
     penLayout->addStretch(1);
 
     m_stack->addWidget(healingPage);
@@ -1416,12 +1502,14 @@ void ToolOptionsBar::buildUi()
     m_lassoPolygonalCheck = new QCheckBox(QStringLiteral("Polygonal"), this);
     connect(m_lassoPolygonalCheck, &QCheckBox::toggled, this, [this](bool on) {
         if (m_canvas) m_canvas->setLassoPolygonal(on);
+        updateLassoHint();
     });
     lassoLayout->addWidget(m_lassoPolygonalCheck);
 
     m_lassoMagneticCheck = new QCheckBox(QStringLiteral("Magnetic"), this);
     connect(m_lassoMagneticCheck, &QCheckBox::toggled, this, [this](bool on) {
         if (m_canvas) m_canvas->setLassoMagnetic(on);
+        updateLassoHint();
     });
     lassoLayout->addWidget(m_lassoMagneticCheck);
 
@@ -1456,6 +1544,9 @@ void ToolOptionsBar::buildUi()
     });
     lassoLayout->addWidget(m_lassoRadiusSlider);
     lassoLayout->addWidget(m_lassoRadiusValueLabel);
+    m_lassoHintLabel = new QLabel(this);
+    m_lassoHintLabel->setObjectName(QStringLiteral("HintLabel"));
+    lassoLayout->addWidget(m_lassoHintLabel);
     lassoLayout->addStretch();
     m_stack->addWidget(lassoPage);
 
@@ -1530,6 +1621,20 @@ void ToolOptionsBar::buildUi()
     quickSelectLayout->addWidget(m_quickSelectSizeLabel);
     quickSelectLayout->addWidget(m_quickSelectSizeSlider);
     quickSelectLayout->addWidget(m_quickSelectSizeValueLabel);
+    m_quickSelectFeatherLabel = new QLabel(this);
+    m_quickSelectFeatherSlider = new QSlider(Qt::Horizontal, this);
+    m_quickSelectFeatherSlider->setRange(0, 100);
+    m_quickSelectFeatherSlider->setValue(0);
+    m_quickSelectFeatherSlider->setMinimumWidth(90);
+    m_quickSelectFeatherValueLabel = new QLabel(QStringLiteral("0 px"), this);
+    m_quickSelectFeatherValueLabel->setMinimumWidth(44);
+    connect(m_quickSelectFeatherSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_quickSelectFeatherValueLabel->setText(QString::number(val) + QStringLiteral(" px"));
+        if (m_canvas) m_canvas->setQuickSelectFeather(val);
+    });
+    quickSelectLayout->addWidget(m_quickSelectFeatherLabel);
+    quickSelectLayout->addWidget(m_quickSelectFeatherSlider);
+    quickSelectLayout->addWidget(m_quickSelectFeatherValueLabel);
     quickSelectLayout->addStretch();
     m_stack->addWidget(quickSelectPage);
 
@@ -1767,8 +1872,6 @@ void ToolOptionsBar::retranslateUi()
         m_scissorsModeCombo->setItemText(0, m_i18n->t("editor", "tools.scissors.keepInside"));
         m_scissorsModeCombo->setItemText(1, m_i18n->t("editor", "tools.scissors.eraseInside"));
     }
-    if (m_scissorsAutoCropCheck)
-        m_scissorsAutoCropCheck->setText(m_i18n->t("editor", "tools.scissors.autoCrop"));
     if (m_scissorsApplyBtn)
         m_scissorsApplyBtn->setText(m_i18n->t("editor", "tools.scissors.apply") + QStringLiteral(" (Enter)"));
     if (m_scissorsCancelBtn)
@@ -1813,11 +1916,21 @@ void ToolOptionsBar::retranslateUi()
         m_cloneHardnessLabel->setText(m_i18n->t("editor", "tools.clone.hardness") + QStringLiteral(":"));
     if (m_cloneOpacityLabel)
         m_cloneOpacityLabel->setText(m_i18n->t("editor", "tools.clone.opacity") + QStringLiteral(":"));
+    if (m_cloneAlignedCheck)
+        m_cloneAlignedCheck->setText(m_i18n->t("editor", "tools.clone.aligned"));
+    if (m_wandFeatherLabel)
+        m_wandFeatherLabel->setText(m_i18n->t("editor", "tools.marquee.feather") + QStringLiteral(":"));
+    if (m_quickSelectFeatherLabel)
+        m_quickSelectFeatherLabel->setText(m_i18n->t("editor", "tools.marquee.feather") + QStringLiteral(":"));
     if (m_cloneHintLabel)
         m_cloneHintLabel->setText(m_i18n->t("editor", "tools.clone.hint"));
 
     if (m_paintBrushLabel)
         m_paintBrushLabel->setText(m_i18n->t("editor", "tools.paint.brush"));
+    if (m_paintHintLabel)
+        m_paintHintLabel->setText(m_i18n->t("editor", "hints.tool.paint"));
+    if (m_floodHintLabel)
+        m_floodHintLabel->setText(m_i18n->t("editor", "hints.tool.flood"));
     if (m_paintBrushCombo && m_paintBrushCombo->count() >= 10) {
         m_paintBrushCombo->setItemText(0, m_i18n->t("editor", "tools.paint.brush"));
         m_paintBrushCombo->setItemText(1, m_i18n->t("editor", "tools.paint.pencil"));
@@ -1888,6 +2001,10 @@ void ToolOptionsBar::retranslateUi()
     tipSlider(m_cloneHardnessSlider, m_i18n->t("editor", "tools.clone.hardness"));
     tipSlider(m_cloneOpacitySlider, m_i18n->t("editor", "tools.clone.opacity"));
     tipSlider(m_marqueeFeatherSlider, m_i18n->t("editor", "tools.marquee.feather"));
+    tipSlider(m_wandFeatherSlider, m_i18n->t("editor", "tools.marquee.feather"));
+    tipSlider(m_quickSelectFeatherSlider, m_i18n->t("editor", "tools.marquee.feather"));
+    tipSlider(m_floodOpacitySlider, m_i18n->t("editor", "tools.flood.opacity"));
+    tipSlider(m_healingHardnessSlider, m_i18n->t("editor", "tools.healing.hardness"));
     tipSlider(m_lassoFeatherSlider, m_i18n->t("editor", "tools.marquee.feather"));
     tipSlider(m_lassoRadiusSlider, m_i18n->t("editor", "selection.lasso.magneticRadiusTitle"));
     tipSlider(m_retouchSizeSlider, m_i18n->t("editor", "tools.retouch.size"));
@@ -1896,6 +2013,8 @@ void ToolOptionsBar::retranslateUi()
     tipSlider(m_healingStrengthSlider, m_i18n->t("editor", "tools.healing.strength"));
     if (m_floodTolLabel)
         m_floodTolLabel->setText(m_i18n->t("editor", "tools.flood.tolerance"));
+    if (m_floodOpacityLabel)
+        m_floodOpacityLabel->setText(m_i18n->t("editor", "tools.flood.opacity"));
 
     if (m_marqueeShapeLabel)
         m_marqueeShapeLabel->setText(m_i18n->t("editor", "tools.marquee.shape") + QStringLiteral(":"));
@@ -1921,6 +2040,8 @@ void ToolOptionsBar::retranslateUi()
         m_marqueeClearBtn->setText(m_i18n->t("editor", "tools.marquee.clearFixed"));
     if (m_marqueeNumericBtn)
         m_marqueeNumericBtn->setText(m_i18n->t("editor", "tools.marquee.numeric"));
+    if (m_marqueeHintLabel)
+        m_marqueeHintLabel->setText(m_i18n->t("editor", "hints.tool.marquee"));
 
     if (m_lassoPolygonalCheck)
         m_lassoPolygonalCheck->setText(m_i18n->t("common", "selection.lassoPolygonal"));
@@ -1930,6 +2051,7 @@ void ToolOptionsBar::retranslateUi()
         m_lassoFeatherLabel->setText(m_i18n->t("editor", "tools.marquee.feather") + QStringLiteral(":"));
     if (m_lassoRadiusLabel)
         m_lassoRadiusLabel->setText(m_i18n->t("editor", "selection.lasso.magneticRadiusTitle") + QStringLiteral(":"));
+    updateLassoHint();
     if (m_lassoModeLabel)
         m_lassoModeLabel->setText(m_i18n->t("editor", "tools.selectionMode") + QStringLiteral(":"));
     if (m_lassoModeCombo && m_lassoModeCombo->count() >= 4) {
@@ -1954,6 +2076,8 @@ void ToolOptionsBar::retranslateUi()
         m_gradientEndColorBtn->setToolTip(m_i18n->t("editor", "tools.gradient.end"));
     if (m_gradientOpacityLabel)
         m_gradientOpacityLabel->setText(m_i18n->t("editor", "tools.gradient.opacity") + QStringLiteral(":"));
+    if (m_gradientHintLabel)
+        m_gradientHintLabel->setText(m_i18n->t("editor", "hints.tool.gradient"));
 
     if (m_retouchModeLabel)
         m_retouchModeLabel->setText(m_i18n->t("editor", "tools.retouch.mode") + QStringLiteral(":"));
@@ -1969,6 +2093,8 @@ void ToolOptionsBar::retranslateUi()
         m_retouchSizeLabel->setText(m_i18n->t("editor", "tools.retouch.size") + QStringLiteral(":"));
     if (m_retouchStrengthLabel)
         m_retouchStrengthLabel->setText(m_i18n->t("editor", "tools.retouch.strength") + QStringLiteral(":"));
+    if (m_retouchHintLabel)
+        m_retouchHintLabel->setText(m_i18n->t("editor", "hints.tool.retouch"));
 
     if (m_healingModeLabel)
         m_healingModeLabel->setText(m_i18n->t("editor", "tools.healing.mode") + QStringLiteral(":"));
@@ -1980,6 +2106,10 @@ void ToolOptionsBar::retranslateUi()
         m_healingRadiusLabel->setText(m_i18n->t("editor", "tools.healing.radius") + QStringLiteral(":"));
     if (m_healingStrengthLabel)
         m_healingStrengthLabel->setText(m_i18n->t("editor", "tools.healing.strength") + QStringLiteral(":"));
+    if (m_healingHardnessLabel)
+        m_healingHardnessLabel->setText(m_i18n->t("editor", "tools.healing.hardness") + QStringLiteral(":"));
+    if (m_healingHintLabel)
+        m_healingHintLabel->setText(m_i18n->t("editor", "hints.tool.healing"));
 
     if (m_eyedropperHintLabel)
         m_eyedropperHintLabel->setText(m_i18n->t("editor", "tools.eyedropper.hint"));
@@ -2000,6 +2130,8 @@ void ToolOptionsBar::retranslateUi()
         m_penCancelBtn->setToolTip(m_i18n->t("editor", "tools.pen.cancelPath"));
     if (m_vectorNodesHintLabel)
         m_vectorNodesHintLabel->setText(m_i18n->t("editor", "hints.tool.vectorNodes"));
+    if (m_penHintLabel)
+        m_penHintLabel->setText(m_i18n->t("editor", "hints.tool.pen"));
     if (m_vectorToggleBtn)
         m_vectorToggleBtn->setText(m_i18n->t("editor", "tools.vectorNodes.toggleClosed"));
     if (m_vectorDeleteBtn)

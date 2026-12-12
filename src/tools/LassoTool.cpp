@@ -322,8 +322,13 @@ void LassoTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
     // Polygonal: click adds vertex; click near first closes.
     // Testa a posição REAL do clique, não a depois-de-snapped: no modo
     // magnético o snap pode afastar p do primeiro vértice e o fecho falhava.
+    // Fecha também a ≤12 px de dispositivo (a 25% de zoom os 8 px de
+    // documento eram um alvo de 2 px no ecrã).
+    const bool nearFirstDevice = !m_points.isEmpty()
+        && QLineF(ctx.docToDevice.map(m_points.first()),
+                  ctx.docToDevice.map(docPos)).length() <= 12.0;
     if (!m_points.isEmpty()
-        && (m_points.first() - docPos).manhattanLength() < kCloseRadiusPx) {
+        && ((m_points.first() - docPos).manhattanLength() < kCloseRadiusPx || nearFirstDevice)) {
         commit(event ? event->modifiers() : Qt::NoModifier, ctx);
         event->accept();
         return;
@@ -430,6 +435,16 @@ void LassoTool::keyPress(QKeyEvent* event, const ToolContext& ctx)
     }
     if (m_polygonal && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
         commit(event->modifiers(), ctx);
+        event->accept();
+        return;
+    }
+    if ((event->key() == Qt::Key_Backspace || event->key() == Qt::Key_Delete)
+        && !m_points.isEmpty()) {
+        // Desfaz o último vértice (como Tesoura/Caneta), sem fechar.
+        m_points.removeLast();
+        m_previewValid = false;
+        m_previewPath.clear();
+        if (ctx.requestUpdate) ctx.requestUpdate();
         event->accept();
     }
 }

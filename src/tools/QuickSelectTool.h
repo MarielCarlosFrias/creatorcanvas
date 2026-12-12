@@ -35,6 +35,8 @@ public:
     void setBrushSize(int size) { m_brushSize = qBound(2, size, 300); }
     int brushSize() const { return m_brushSize; }
     void setCombineMode(int mode) { m_combineMode = qBound(0, mode, 3); }
+    void setFeather(int feather) { m_feather = qBound(0, feather, 100); }
+    int feather() const { return m_feather; }
     int combineMode() const { return m_combineMode; }
 
 private:
@@ -46,6 +48,7 @@ private:
     int m_tolerance = 32;
     int m_brushSize = 24;
     int m_combineMode = 0; // 0 add, 1 subtract, 2 intersect, 3 new
+    int m_feather = 0;
 
     bool m_painting = false;
     bool m_hoverValid = false;

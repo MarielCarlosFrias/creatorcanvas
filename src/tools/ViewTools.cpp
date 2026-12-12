@@ -3,6 +3,9 @@
 #include <QMouseEvent>
 #include <QPainter>
 
+#include <algorithm>
+#include <cmath>
+
 #include "localization/i18nservice.h"
 
 namespace cc {
@@ -100,7 +103,14 @@ void ZoomTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const Too
         if (ctx.zoomToDocRect)
             ctx.zoomToDocRect(ctx.deviceToDoc.mapRect(dragRect.normalized()));
     } else if (ctx.zoomAtWidget) {
-        ctx.zoomAtWidget(QPointF(m_startWidgetPos), zoomOut ? 1.0 / 1.5 : 1.5);
+        if (zoomOut) {
+            // Alt+arrasto: quanto maior o rect, mais afasta (1.2x a 4x).
+            const double diag = std::hypot(dragRect.width(), dragRect.height());
+            const double factor = std::clamp(diag / 60.0, 1.2, 4.0);
+            ctx.zoomAtWidget(QPointF(m_startWidgetPos), 1.0 / factor);
+        } else {
+            ctx.zoomAtWidget(QPointF(m_startWidgetPos), 1.5);
+        }
     }
     if (ctx.requestUpdate)
         ctx.requestUpdate();

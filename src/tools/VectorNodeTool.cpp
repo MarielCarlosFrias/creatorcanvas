@@ -12,6 +12,7 @@
 #include <QPainter>
 
 #include <algorithm>
+#include <cmath>
 
 namespace cc {
 
@@ -280,20 +281,46 @@ void VectorNodeTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const 
     auto nodes = m_layer->nodes;
     VectorNode& n = nodes[static_cast<size_t>(m_dragIndex)];
 
+    const bool shiftHeld = event && event->modifiers().testFlag(Qt::ShiftModifier);
     switch (m_drag) {
-    case Drag::Node:
-        n.position = localPos;
+    case Drag::Node: {
+        QPointF target = localPos;
+        if (shiftHeld && m_dragIndex >= 0
+            && m_dragIndex < static_cast<int>(m_startNodes.size())) {
+            // Shift: trava no eixo dominante a partir da posição inicial do nó.
+            const QPointF origin = m_startNodes[static_cast<size_t>(m_dragIndex)].position;
+            const QPointF d = target - origin;
+            target = qAbs(d.x()) >= qAbs(d.y()) ? QPointF(origin.x() + d.x(), origin.y())
+                                                 : QPointF(origin.x(), origin.y() + d.y());
+        }
+        n.position = target;
         break;
+    }
     case Drag::HandleIn:
-        n.handleIn = localPos - n.position;
-        if (n.smooth)
-            n.handleOut = -n.handleIn;
+    case Drag::HandleOut: {
+        QPointF handlePos = localPos;
+        if (shiftHeld) {
+            // Shift: snap do ângulo da alça a múltiplos de 45°.
+            const QPointF d = handlePos - n.position;
+            const double len = std::hypot(d.x(), d.y());
+            if (len > 1e-6) {
+                double ang = std::atan2(d.y(), d.x());
+                constexpr double step = 3.14159265358979323846 / 4.0;
+                ang = std::round(ang / step) * step;
+                handlePos = n.position + QPointF(std::cos(ang) * len, std::sin(ang) * len);
+            }
+        }
+        if (m_drag == Drag::HandleIn) {
+            n.handleIn = handlePos - n.position;
+            if (n.smooth)
+                n.handleOut = -n.handleIn;
+        } else {
+            n.handleOut = handlePos - n.position;
+            if (n.smooth)
+                n.handleIn = -n.handleOut;
+        }
         break;
-    case Drag::HandleOut:
-        n.handleOut = localPos - n.position;
-        if (n.smooth)
-            n.handleIn = -n.handleOut;
-        break;
+    }
     case Drag::None:
         return;
     }

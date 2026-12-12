@@ -22,6 +22,7 @@ public:
     void mouseRelease(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
     void drawOverlay(QPainter* painter, const ToolContext& ctx) override;
     void mouseLeave(const ToolContext& ctx) override;
+    void keyPress(QKeyEvent* event, const ToolContext& ctx) override;
     void cancel(const ToolContext& ctx) override;
 
 private:

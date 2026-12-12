@@ -117,6 +117,27 @@ void CropTool::mousePress(QMouseEvent* event, const QPointF& docPos, const ToolC
         }
     }
 
+    // Arrasto novo: pressionar dentro da imagem selecionada (mas fora das
+    // alças) começa um rect de corte novo a partir desse ponto, em vez de
+    // só selecionar — como no Photoshop.
+    if (!ctx.selectedLayerId.isNull()) {
+        if (Layer* layer = ctx.document->findLayer(ctx.selectedLayerId);
+            layer && layer->type() == LayerType::Image) {
+            const QTransform matrix = layer->transform.matrix(layer->contentBounds());
+            const QPointF local = matrix.inverted().map(docPos);
+            if (layer->contentBounds().contains(local)) {
+                m_activeCropHandle = 9;
+                m_cropDragStartLocal = local;
+                m_cropStartRect = QRectF(local, QSizeF(1, 1));
+                m_cropRect = m_cropStartRect;
+                event->accept();
+                if (ctx.requestUpdate)
+                    ctx.requestUpdate();
+                return;
+            }
+        }
+    }
+
     // Try hit-testing an image layer under the cursor
     if (ctx.selectLayer) {
         // Document search for hit
@@ -156,6 +177,36 @@ void CropTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolCo
     const double maxW = img->naturalWidth;
     const double maxH = img->naturalHeight;
 
+    if (m_activeCropHandle == 9) {
+        // Rect novo ancorado no ponto de pressão: Shift = quadrado;
+        // proporção fixa (se houver) é respeitada pelo eixo dominante.
+        double x1 = std::clamp(m_cropDragStartLocal.x(), 0.0, maxW);
+        double y1 = std::clamp(m_cropDragStartLocal.y(), 0.0, maxH);
+        double x2 = std::clamp(localNow.x(), 0.0, maxW);
+        double y2 = std::clamp(localNow.y(), 0.0, maxH);
+        const double ratio = m_aspectRatio > 0.0 ? m_aspectRatio
+            : (event && event->modifiers().testFlag(Qt::ShiftModifier)) ? 1.0 : 0.0;
+        if (ratio > 0.0) {
+            const double dx = x2 - x1;
+            const double dy = y2 - y1;
+            double ax = std::abs(dx);
+            double ay = std::abs(dy);
+            if (ax / ratio > ay) ay = ax / ratio; else ax = ay * ratio;
+            x2 = x1 + (dx >= 0 ? ax : -ax);
+            y2 = y1 + (dy >= 0 ? ay : -ay);
+            x2 = std::clamp(x2, 0.0, maxW);
+            y2 = std::clamp(y2, 0.0, maxH);
+        }
+        r = QRectF(QPointF(x1, y1), QPointF(x2, y2)).normalized();
+        if (r.width() < 10.0) r.setWidth(10.0);
+        if (r.height() < 10.0) r.setHeight(10.0);
+        m_cropRect = r;
+        if (ctx.requestUpdate)
+            ctx.requestUpdate();
+        event->accept();
+        return;
+    }
+
     if (m_activeCropHandle == 8) {
         r.translate(dx, dy);
         if (r.left() < 0) r.moveLeft(0);
@@ -187,12 +238,17 @@ void CropTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolCo
         const double minBottom = top + 10.0;
         bottom = std::clamp(bottom, minBottom, std::max(minBottom, maxH));
 
-        if (m_aspectRatio > 0.0) {
+        const double effRatio = m_aspectRatio > 0.0 ? m_aspectRatio
+            : (event && event->modifiers().testFlag(Qt::ShiftModifier)
+               && m_activeCropHandle <= 3 && m_cropStartRect.height() > 0.0)
+                ? m_cropStartRect.width() / m_cropStartRect.height()
+                : 0.0;
+        if (effRatio > 0.0) {
             const double curW = right - left;
             const double curH = bottom - top;
             if (m_activeCropHandle == 4 || m_activeCropHandle == 6) {
                 // Vertical drag (T/B): adjust width centered, clamp to [0, maxW], then re-clamp height
-                double targetW = std::min(maxW, curH * m_aspectRatio);
+                double targetW = std::min(maxW, curH * effRatio);
                 const double centerX = (left + right) * 0.5;
                 left = centerX - targetW * 0.5;
                 right = centerX + targetW * 0.5;
@@ -204,14 +260,14 @@ void CropTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolCo
                     left = std::max(0.0, left - (right - maxW));
                     right = maxW;
                 }
-                const double actualH = (right - left) / m_aspectRatio;
+                const double actualH = (right - left) / effRatio;
                 if (m_activeCropHandle == 4)
                     top = bottom - actualH;
                 else
                     bottom = top + actualH;
             } else if (m_activeCropHandle == 5 || m_activeCropHandle == 7) {
                 // Horizontal drag (R/L): adjust height centered, clamp to [0, maxH], then re-clamp width
-                double targetH = std::min(maxH, curW / m_aspectRatio);
+                double targetH = std::min(maxH, curW / effRatio);
                 const double centerY = (top + bottom) * 0.5;
                 top = centerY - targetH * 0.5;
                 bottom = centerY + targetH * 0.5;
@@ -223,18 +279,18 @@ void CropTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolCo
                     top = std::max(0.0, top - (bottom - maxH));
                     bottom = maxH;
                 }
-                const double actualW = (bottom - top) * m_aspectRatio;
+                const double actualW = (bottom - top) * effRatio;
                 if (m_activeCropHandle == 5)
                     right = left + actualW;
                 else
                     left = right - actualW;
             } else if (m_activeCropHandle == 0 || m_activeCropHandle == 1) {
                 // Top corner handles (TL/TR): bottom edge is anchored
-                double targetH = curW / m_aspectRatio;
+                double targetH = curW / effRatio;
                 if (bottom - targetH < 0.0) {
                     targetH = bottom;
                     top = 0.0;
-                    const double actualW = targetH * m_aspectRatio;
+                    const double actualW = targetH * effRatio;
                     if (m_activeCropHandle == 0)
                         left = right - actualW;
                     else
@@ -244,11 +300,11 @@ void CropTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolCo
                 }
             } else {
                 // Bottom corner handles (BR/BL): top edge is anchored
-                double targetH = curW / m_aspectRatio;
+                double targetH = curW / effRatio;
                 if (top + targetH > maxH) {
                     targetH = maxH - top;
                     bottom = maxH;
-                    const double actualW = targetH * m_aspectRatio;
+                    const double actualW = targetH * effRatio;
                     if (m_activeCropHandle == 2)
                         right = left + actualW;
                     else

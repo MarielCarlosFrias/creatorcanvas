@@ -26,15 +26,12 @@ public:
 
     void setKeepInside(bool keepInside) { m_keepInside = keepInside; }
     bool keepInside() const { return m_keepInside; }
-    void setAutoCrop(bool autoCrop) { m_autoCrop = autoCrop; }
-    bool autoCrop() const { return m_autoCrop; }
     void applyCut(const ToolContext& ctx);
 
     const QPolygonF& polygon() const { return m_polygon; }
 
 private:
     bool m_keepInside = true;
-    bool m_autoCrop = true;
     bool m_isDrawing = false;
     QPolygonF m_polygon;
     QPointF m_currentHover;

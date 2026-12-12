@@ -147,6 +147,9 @@ void MagicWandTool::mousePress(QMouseEvent* event, const QPointF& docPos, const 
                         static_cast<float>(m_tolerance), m_contiguous,
                         /*antiAlias=*/true)
                         .convertToFormat(QImage::Format_Alpha8);
+                    if (m_feather > 0 && !incomingLayer.isNull())
+                        incomingLayer = SelectionEngine::feather(
+                            incomingLayer, static_cast<float>(m_feather));
                 } catch (const std::bad_alloc&) {
                     incomingLayer = QImage();
                 } catch (...) {
@@ -290,6 +293,7 @@ void CloneStampTool::mousePress(QMouseEvent* event, const QPointF& docPos, const
             m_currentSrcLocal = m_srcPointLocal;
             m_srcLayerId = layer->id();
             m_hasSource = true;
+            m_hasCloneOffset = false;
 
             if (ctx.requestStatusMessage) {
                 const QString msg = ctx.i18n ? ctx.i18n->t("editor", "canvas.status.cloneOriginSet").arg(m_srcPointLocal.x()).arg(m_srcPointLocal.y())
@@ -336,10 +340,13 @@ void CloneStampTool::mousePress(QMouseEvent* event, const QPointF& docPos, const
                 m_srcSnapshot = m_workingImage.copy();
                 m_isCloning = true;
                 const QPoint dstLocal = documentToLayerPoint(*ctx.document, *layer, docPos).toPoint();
-                m_cloneOffset = dstLocal - m_srcPointLocal;
-                m_currentSrcLocal = m_srcPointLocal;
+                if (!(m_aligned && m_hasCloneOffset)) {
+                    m_cloneOffset = dstLocal - m_srcPointLocal;
+                    m_hasCloneOffset = true;
+                }
+                m_currentSrcLocal = dstLocal - m_cloneOffset;
 
-                m_workingImage = ImageProcessing::cloneStamp(m_workingImage, m_srcSnapshot, m_srcPointLocal, dstLocal, m_radius, m_opacity, m_hardness);
+                m_workingImage = ImageProcessing::cloneStamp(m_workingImage, m_srcSnapshot, m_currentSrcLocal, dstLocal, m_radius, m_opacity, m_hardness);
                 // A5: prévia via overlay — nenhum asset temporário por move
                 if (ctx.setLayerPreview)
                     ctx.setLayerPreview(img->id(), m_workingImage);
@@ -636,9 +643,27 @@ void FloodFillTool::mousePress(QMouseEvent* event, const QPointF& docPos, const 
         if (!oldImg.isNull()) {
             const QPoint imgPos = documentToLayerPoint(*ctx.document, *imgLayer, docPos).toPoint();
             if (imgPos.x() >= 0 && imgPos.x() < oldImg.width() && imgPos.y() >= 0 && imgPos.y() < oldImg.height()) {
-                const QImage filledImg = constrainToPixelSelection(
-                    ctx, *imgLayer, oldImg,
-                    ImageProcessing::floodFill(oldImg, imgPos, m_color, m_tolerance));
+                QImage filledRaw = ImageProcessing::floodFill(oldImg, imgPos, m_color, m_tolerance);
+                if (m_opacity < 0.999 && !filledRaw.isNull() && filledRaw.size() == oldImg.size()) {
+                    // Opacidade do balde: mistura o preenchimento com o original.
+                    QImage blended = oldImg.convertToFormat(QImage::Format_ARGB32);
+                    const QImage filled32 = filledRaw.convertToFormat(QImage::Format_ARGB32);
+                    const double a = m_opacity;
+                    for (int y = 0; y < blended.height(); ++y) {
+                        QRgb* dRow = reinterpret_cast<QRgb*>(blended.scanLine(y));
+                        const QRgb* fRow = reinterpret_cast<const QRgb*>(filled32.constScanLine(y));
+                        for (int x = 0; x < blended.width(); ++x) {
+                            const QRgb f = fRow[x];
+                            const QRgb d = dRow[x];
+                            dRow[x] = qRgba(qRound(qRed(d) + (qRed(f) - qRed(d)) * a),
+                                            qRound(qGreen(d) + (qGreen(f) - qGreen(d)) * a),
+                                            qRound(qBlue(d) + (qBlue(f) - qBlue(d)) * a),
+                                            qRound(qAlpha(d) + (qAlpha(f) - qAlpha(d)) * a));
+                        }
+                    }
+                    filledRaw = blended;
+                }
+                const QImage filledImg = constrainToPixelSelection(ctx, *imgLayer, oldImg, filledRaw);
                 if (filledImg.isNull()) {
                     event->accept();
                     return;

@@ -115,7 +115,6 @@ private:
 
     QLabel* m_scissorsModeLabel = nullptr;
     QComboBox* m_scissorsModeCombo = nullptr;
-    QCheckBox* m_scissorsAutoCropCheck = nullptr;
     QPushButton* m_scissorsApplyBtn = nullptr;
     QPushButton* m_scissorsCancelBtn = nullptr;
     QLabel* m_scissorsHintLabel = nullptr;
@@ -293,6 +292,28 @@ private:
     QLabel* m_healingStrengthLabel = nullptr;
     QSlider* m_healingStrengthSlider = nullptr;
     QLabel* m_healingStrengthValueLabel = nullptr;
+    QCheckBox* m_cloneAlignedCheck = nullptr;
+    QLabel* m_wandFeatherLabel = nullptr;
+    QSlider* m_wandFeatherSlider = nullptr;
+    QLabel* m_wandFeatherValueLabel = nullptr;
+    QLabel* m_quickSelectFeatherLabel = nullptr;
+    QSlider* m_quickSelectFeatherSlider = nullptr;
+    QLabel* m_quickSelectFeatherValueLabel = nullptr;
+    QLabel* m_floodOpacityLabel = nullptr;
+    QSlider* m_floodOpacitySlider = nullptr;
+    QLabel* m_floodOpacityValueLabel = nullptr;
+    QLabel* m_healingHardnessLabel = nullptr;
+    QSlider* m_healingHardnessSlider = nullptr;
+    QLabel* m_healingHardnessValueLabel = nullptr;
+    QLabel* m_marqueeHintLabel = nullptr;
+    QLabel* m_lassoHintLabel = nullptr;
+    QLabel* m_paintHintLabel = nullptr;
+    QLabel* m_floodHintLabel = nullptr;
+    QLabel* m_gradientHintLabel = nullptr;
+    QLabel* m_retouchHintLabel = nullptr;
+    QLabel* m_healingHintLabel = nullptr;
+    QLabel* m_penHintLabel = nullptr;
+    void updateLassoHint();
 };
 
 } // namespace cc

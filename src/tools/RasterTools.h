@@ -30,11 +30,14 @@ public:
     /// alternativa sem teclado ao Shift/Alt (Alt pode estar ocupado pelo SO).
     void setCombineMode(int mode) { m_combineMode = qBound(0, mode, 3); }
     int combineMode() const { return m_combineMode; }
+    void setFeather(int feather) { m_feather = qBound(0, feather, 100); }
+    int feather() const { return m_feather; }
 
 private:
     int m_tolerance = 25;
     bool m_contiguous = true;
     int m_combineMode = 0;
+    int m_feather = 0;
     // Prévia de hover (tintada), com cache por (asset,pos,tolerância) e throttle.
     QImage m_previewSource;
     QImage m_previewTint;
@@ -69,6 +72,8 @@ public:
     void setHardness(qreal hardness) { m_hardness = hardness; }
     qreal hardness() const { return m_hardness; }
     void setOpacity(qreal opacity) { m_opacity = opacity; }
+    void setAligned(bool aligned) { m_aligned = aligned; }
+    bool aligned() const { return m_aligned; }
     qreal opacity() const { return m_opacity; }
 
 private:
@@ -77,6 +82,10 @@ private:
     qreal m_opacity = 1.0;
 
     bool m_hasSource = false;
+    bool m_aligned = false;
+    // Alinhado: mantém o offset do traço anterior entre traços (a fonte
+    // continua de onde parou). Sem isto cada traço reinicia na fonte original.
+    bool m_hasCloneOffset = false;
     QPoint m_srcPointLocal;
     QPoint m_currentSrcLocal;
     QPoint m_cloneOffset;
@@ -128,9 +137,12 @@ public:
     QColor color() const { return m_color; }
     void setTolerance(int tol) { m_tolerance = tol; }
     int tolerance() const { return m_tolerance; }
+    void setOpacity(qreal opacity) { m_opacity = qBound(0.0, opacity, 1.0); }
+    qreal opacity() const { return m_opacity; }
 
 private:
     QColor m_color = QColor(47, 111, 237);
+    qreal m_opacity = 1.0;
     int m_tolerance = 20;
     // Prévia de hover via setLayerPreview (como o Gradiente), com cache+throttle.
     QImage m_previewSource;

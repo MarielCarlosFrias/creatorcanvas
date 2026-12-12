@@ -1,5 +1,6 @@
 #include "FrameTool.h"
 
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 
@@ -28,7 +29,7 @@ FrameLayer* FrameTool::frameAt(const ToolContext& ctx, const QPointF& docPos)
     const std::function<void(GroupLayer*)> visit = [&](GroupLayer* group) {
         for (auto it = group->children.rbegin(); it != group->children.rend() && !found; ++it) {
             Layer* candidate = it->get();
-            if (!candidate || !candidate->visible)
+            if (!candidate || !candidate->visible || candidate->locked)
                 continue;
             if (candidate->type() == LayerType::Group) {
                 visit(static_cast<GroupLayer*>(candidate));
@@ -50,14 +51,18 @@ void FrameTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
     if (!ctx.document || !event || event->button() != Qt::LeftButton)
         return;
 
-    if (FrameLayer* frame = frameAt(ctx, docPos)) {
-        if (ctx.selectLayer)
-            ctx.selectLayer(frame->id());
-        // Clique dentro do quadro: MainWindow abre o diálogo e preenche.
-        if (ctx.requestFrameFill)
-            ctx.requestFrameFill(frame->id());
-        event->accept();
-        return;
+    // Shift+arrasto cria um quadro novo mesmo por cima de um existente;
+    // sem Shift, clicar dentro de um quadro preenche-o com imagem.
+    const bool createNew = event->modifiers().testFlag(Qt::ShiftModifier);
+    if (!createNew) {
+        if (FrameLayer* frame = frameAt(ctx, docPos)) {
+            if (ctx.selectLayer)
+                ctx.selectLayer(frame->id());
+            if (ctx.requestFrameFill)
+                ctx.requestFrameFill(frame->id());
+            event->accept();
+            return;
+        }
     }
 
     m_dragging = true;
@@ -86,7 +91,9 @@ void FrameTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const To
     m_dragging = false;
     m_currentDoc = docPos;
     const QRectF docRect = QRectF(m_startDoc, m_currentDoc).normalized();
-    if (docRect.width() < 4.0 || docRect.height() < 4.0) {
+    const QRectF devRect = ctx.docToDevice.mapRect(docRect);
+    if (docRect.width() < 4.0 || docRect.height() < 4.0
+        || devRect.width() < 8.0 || devRect.height() < 8.0) {
         if (ctx.requestUpdate)
             ctx.requestUpdate();
         return;
@@ -119,6 +126,14 @@ void FrameTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
     painter->setBrush(QColor(255, 255, 255, 25));
     painter->drawRect(devRect);
     painter->restore();
+}
+
+void FrameTool::keyPress(QKeyEvent* event, const ToolContext& ctx)
+{
+    if (event && event->key() == Qt::Key_Escape && m_dragging) {
+        cancel(ctx);
+        event->accept();
+    }
 }
 
 void FrameTool::mouseLeave(const ToolContext& ctx)

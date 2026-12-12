@@ -2246,7 +2246,7 @@ QImage ImageProcessing::retouchStroke(const QImage& target, const QPointF& prevP
 QRect ImageProcessing::spotHealInPlace(QImage& target, const QImage& snapshot,
                                           const QPoint& targetPoint,
                                           const QPoint& sourcePoint, int radius,
-                                          qreal strength)
+                                          qreal strength, qreal hardness)
 {
     if (target.isNull() || radius <= 0)
         return {};
@@ -2294,7 +2294,13 @@ QRect ImageProcessing::spotHealInPlace(QImage& target, const QImage& snapshot,
             if (dist2 >= rad2)
                 continue;
             const qreal d = std::sqrt(dist2);
-            const qreal wgt = falloff(d, iradius) * blend;
+            // Dureza: 1 = peso cheio até à borda (corte nítido);
+            // 0 = queda suave linear desde o centro (transição larga).
+            const qreal hn = std::clamp(hardness, 0.0, 1.0);
+            const qreal denom = std::max(0.05, 1.0 - 0.85 * hn);
+            const qreal ft = std::clamp((iradius - d) / (iradius * denom), 0.0, 1.0);
+            const qreal shaped = ft * ft * (3.0 - 2.0 * ft);
+            const qreal wgt = shaped * blend;
             if (wgt <= 0.001)
                 continue;
             const int sx = std::clamp(x + (sourcePoint.x() - targetPoint.x()), 0, w - 1);
@@ -2316,14 +2322,14 @@ QRect ImageProcessing::spotHealInPlace(QImage& target, const QImage& snapshot,
 
 QImage ImageProcessing::spotHeal(const QImage& target, const QPoint& targetPoint,
                                   const QPoint& sourcePoint, int radius,
-                                  qreal strength)
+                                  qreal strength, qreal hardness)
 {
     if (target.isNull() || radius <= 0)
         return target;
     QImage result = target.format() == QImage::Format_ARGB32_Premultiplied
         ? target : target.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     const QImage snapshot = result;
-    spotHealInPlace(result, snapshot, targetPoint, sourcePoint, radius, strength);
+    spotHealInPlace(result, snapshot, targetPoint, sourcePoint, radius, strength, hardness);
     return result.convertToFormat(target.format());
 }
 
