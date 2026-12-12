@@ -120,6 +120,7 @@ private:
     QLabel* m_styleLabel = nullptr;
     QLabel* m_colorLabel = nullptr;
     QLabel* m_alignLabel = nullptr;
+    QCheckBox* m_verticalCheck = nullptr;
     QLabel* m_letterSpacingLabel = nullptr;
     QLabel* m_lineHeightLabel = nullptr;
 

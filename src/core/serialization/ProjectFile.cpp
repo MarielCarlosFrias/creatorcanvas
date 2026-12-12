@@ -638,6 +638,9 @@ QJsonObject writeLayer(const Layer& layer)
         if (image.adjustmentLayerId)
             o.insert(QStringLiteral("adjustmentLayerId"),
                      image.adjustmentLayerId->toString(QUuid::WithoutBraces));
+        if (image.smartSourceAssetId)
+            o.insert(QStringLiteral("smartSourceAssetId"),
+                     image.smartSourceAssetId->toString(QUuid::WithoutBraces));
         if (!image.alphaMask.isNull()) {
             o.insert(QStringLiteral("alphaMask"),
                      QStringLiteral("masks/%1.png")
@@ -680,6 +683,16 @@ QJsonObject writeLayer(const Layer& layer)
         o.insert(QStringLiteral("effects"), effects);
         break;
     }
+    case LayerType::Frame: {
+        o.insert(QStringLiteral("type"), QStringLiteral("frame"));
+        const auto& frame = static_cast<const FrameLayer&>(layer);
+        o.insert(QStringLiteral("frameW"), frame.frameRect.width());
+        o.insert(QStringLiteral("frameH"), frame.frameRect.height());
+        if (!frame.imageAssetId.isNull())
+            o.insert(QStringLiteral("imageAssetId"),
+                     frame.imageAssetId.toString(QUuid::WithoutBraces));
+        break;
+    }
     case LayerType::Text: {
         o.insert(QStringLiteral("type"), QStringLiteral("text"));
         const auto& text = static_cast<const TextLayer&>(layer);
@@ -691,6 +704,7 @@ QJsonObject writeLayer(const Layer& layer)
         o.insert(QStringLiteral("underline"), text.underline);
         o.insert(QStringLiteral("color"), colorToString(text.color));
         o.insert(QStringLiteral("letterSpacingPx"), text.letterSpacingPx);
+        o.insert(QStringLiteral("vertical"), text.vertical);
         o.insert(QStringLiteral("lineHeightMult"), text.lineHeightMult);
         o.insert(QStringLiteral("align"), textAlignToString(text.align));
         o.insert(QStringLiteral("boxW"), text.box.width());
@@ -1707,6 +1721,21 @@ private:
             return readGroup(o, id, error, out);
         if (type == QLatin1String("image"))
             return readImage(o, id, error, out);
+        if (type == QLatin1String("frame")) {
+            auto frame = std::make_unique<FrameLayer>();
+            const double fw = clampEffect(o.value(QStringLiteral("frameW")).toDouble(0.0), 0.0, 1000000.0);
+            const double fh = clampEffect(o.value(QStringLiteral("frameH")).toDouble(0.0), 0.0, 1000000.0);
+            frame->frameRect = QRectF(0, 0, fw, fh);
+            const QString assetStr = o.value(QStringLiteral("imageAssetId")).toString();
+            if (!assetStr.isEmpty()) {
+                const QUuid parsed = QUuid::fromString(assetStr);
+                if (!parsed.isNull())
+                    frame->imageAssetId = parsed;
+            }
+            finishLayer(*frame, o, id);
+            *out = std::move(frame);
+            return true;
+        }
         if (type == QLatin1String("text"))
             return readText(o, id, out);
         if (type == QLatin1String("shape"))
@@ -1795,6 +1824,12 @@ private:
             if (!parsed.isNull())
                 image->adjustmentLayerId = parsed;
         }
+        const QString smartSourceId = o.value(QStringLiteral("smartSourceAssetId")).toString();
+        if (!smartSourceId.isEmpty()) {
+            const QUuid parsed = QUuid::fromString(smartSourceId);
+            if (!parsed.isNull())
+                image->smartSourceAssetId = parsed;
+        }
 
         const QString maskFile = o.value(QStringLiteral("alphaMask")).toString();
         if (!maskFile.isEmpty()) {
@@ -1861,6 +1896,7 @@ private:
             colorFromString(o.value(QStringLiteral("color")).toString());
         text->letterSpacingPx =
             clampEffect(o.value(QStringLiteral("letterSpacingPx")).toDouble(0.0), -10000.0, 10000.0);
+        text->vertical = o.value(QStringLiteral("vertical")).toBool(false);
         text->lineHeightMult =
             clampEffect(o.value(QStringLiteral("lineHeightMult")).toDouble(1.0), 0.1, 100.0);
         text->align =
@@ -2259,6 +2295,7 @@ bool validateProjectJsonNumbers(const QJsonValue& value, QString* error,
         QStringLiteral("letterSpacingPx"), QStringLiteral("lineHeightMult"),
         QStringLiteral("boxW"), QStringLiteral("boxH"), QStringLiteral("pathOffsetPct"),
         QStringLiteral("strokeWidth"), QStringLiteral("cornerRadius"),
+        QStringLiteral("frameW"), QStringLiteral("frameH"),
         QStringLiteral("starInnerRatio"), QStringLiteral("strokeDashRatio"),
         QStringLiteral("patternOffsetX"), QStringLiteral("patternOffsetY"),
         QStringLiteral("angle"), QStringLiteral("centerX"), QStringLiteral("centerY"),

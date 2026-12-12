@@ -28,7 +28,7 @@ using LayerId = QUuid;
 
 inline LayerId newLayerId() { return QUuid::createUuid(); }
 
-enum class LayerType { Group, Image, Text, Shape, Background, Adjustment, Fill, Vector };
+enum class LayerType { Group, Image, Text, Shape, Background, Adjustment, Fill, Vector, Frame };
 enum class BlendMode {
     Normal,
     Multiply,
@@ -200,6 +200,9 @@ public:
     /// renderer aplica os parâmetros do AdjustmentLayer referenciado sobre
     /// esta imagem em tempo real, sem modificar o asset subjacente.
     std::optional<LayerId> adjustmentLayerId;
+    /// Smart Object: asset original preservado quando definido. Edições
+    /// destrutivas trocam `assetId` mas não este campo; "Reset" repõe-no.
+    std::optional<LayerId> smartSourceAssetId;
     /// Espaço de cor desta camada de imagem. Quando diferente do espaço do
     /// documento, o renderer aplica conversão automática durante a renderização.
     ColorSpace colorSpace = ColorSpace::sRGB;
@@ -240,6 +243,9 @@ public:
     bool underline = false;
     QColor color = QColor(17, 17, 17);
     double letterSpacingPx = 0.0;
+    /// Texto vertical (CJK-style): caracteres empilhados cima→baixo,
+    /// colunas da direita para a esquerda.
+    bool vertical = false;
     double lineHeightMult = 1.0;
     QSizeF box; // wrap box; empty = auto-size from font metrics
     TextAlignment align = TextAlignment::Center;
@@ -331,6 +337,19 @@ public:
     std::vector<std::pair<QString, double>> parameters;
     bool useLegacy = false;
     bool preserveLuminosity = true;
+};
+
+/// Frame (Photoshop Frame tool): retângulo placeholder que mostra uma
+/// imagem recortada (cover) quando tem asset; vazio desenha xadrez + cruz.
+class FrameLayer final : public Layer
+{
+public:
+    FrameLayer();
+    std::unique_ptr<Layer> deepCopy() const override;
+    QRectF contentBounds() const override;
+
+    QRectF frameRect; // espaço local, origem (0,0)
+    LayerId imageAssetId; // nulo = vazio (placeholder)
 };
 
 // Getter conveniente para ImageLayer::adjustmentLayerId

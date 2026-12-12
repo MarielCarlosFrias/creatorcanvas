@@ -68,6 +68,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     imageMenu->addAction(m_actions->imageSizeAction);
     imageMenu->addAction(m_actions->canvasSizeAction);
     imageMenu->addAction(m_actions->trimCanvasAction);
+    imageMenu->addAction(m_actions->contentAwareScaleAction);
     rotateCanvasMenu = imageMenu->addMenu(QString());
     rotateCanvasMenu->addAction(m_actions->rotateCanvasCwAction);
     rotateCanvasMenu->addAction(m_actions->rotateCanvasCcwAction);
@@ -102,6 +103,8 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     distortMenu->addAction(m_actions->distortTwirlAction);
     distortMenu->addAction(m_actions->distortPinchAction);
     distortMenu->addAction(m_actions->distortRippleAction);
+    filterMenu->addSeparator();
+    filterMenu->addAction(m_actions->toolLiquifyAction);
 
     // --- Seleção ---
     selectMenu = m_menuBar->addMenu(QStringLiteral("Select"));
@@ -221,6 +224,9 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     mergeMenu->addAction(m_actions->mergeVisibleAction);
     mergeMenu->addSeparator();
     mergeMenu->addAction(m_actions->flattenAction);
+    smartObjectMenu = layerMenu->addMenu(QString());
+    smartObjectMenu->addAction(m_actions->smartConvertAction);
+    smartObjectMenu->addAction(m_actions->smartResetAction);
     layerMenu->addAction(m_actions->rasterizeLayerAction);
     layerMenu->addSeparator();
 
@@ -296,6 +302,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     selectionToolsMenu->addAction(m_actions->toolScissorsAction);
     selectionToolsMenu->addAction(m_actions->toolWandAction);
     selectionToolsMenu->addAction(m_actions->toolQuickSelectAction);
+    selectionToolsMenu->addAction(m_actions->toolTypeMaskAction);
     selectionToolsMenu->addAction(m_actions->toolCropAction);
 
     retouchToolsMenu = toolsMenu->addMenu(QString());
@@ -306,6 +313,8 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     retouchToolsMenu->addAction(m_actions->toolRetouchAction);
     retouchToolsMenu->addAction(m_actions->toolHealingAction);
     retouchToolsMenu->addAction(m_actions->toolEyedropperAction);
+    retouchToolsMenu->addAction(m_actions->toolHistoryBrushAction);
+    retouchToolsMenu->addAction(m_actions->toolLiquifyAction);
     retouchToolsMenu->addSeparator();
     brushTypeMenu = retouchToolsMenu->addMenu(QString());
     for (QAction* act : m_actions->paintBrushActions)
@@ -319,6 +328,7 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     createToolsMenu->addAction(m_actions->toolPenAction);
     createToolsMenu->addAction(m_actions->toolVectorNodesAction);
     createToolsMenu->addAction(m_actions->addRectAction);
+    createToolsMenu->addAction(m_actions->toolFrameAction);
 
     macrosMenu = toolsMenu->addMenu(QString());
     macrosMenu->addAction(m_actions->macroStartAction);
@@ -412,6 +422,8 @@ void MenuBuilder::retranslate(I18nService* i18n)
         layerMaskMenu->setTitle(i18n->t("common", "menu.layer.maskSub"));
     if (mergeMenu)
         mergeMenu->setTitle(i18n->t("common", "menu.layer.mergeSub"));
+    if (smartObjectMenu)
+        smartObjectMenu->setTitle(i18n->t("common", "menu.layer.smartSub"));
     if (versionsMenu)
         versionsMenu->setTitle(i18n->t("common", "menu.layer.versions"));
     if (viewMenu)

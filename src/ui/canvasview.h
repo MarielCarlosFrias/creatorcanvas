@@ -132,6 +132,7 @@ public:
     bool lassoMagnetic() const;
     int lassoMagneticRadius() const;
     void setGradientRadial(bool radial);
+    void setGradientMode(int mode);
     void setGradientStartColor(const QColor& color);
     void setGradientEndColor(const QColor& color);
     void setGradientOpacity(qreal opacity);
@@ -175,7 +176,18 @@ public:
     void setQuickSelectTolerance(int tol);
     void setQuickSelectBrushSize(int size);
     void setQuickSelectCombineMode(int mode);
+    void setHistorySnapshots(const QVector<LayerId>& assetIds);
+    void setHistorySnapshotIndex(int index);
+    void setLiquifyMode(int mode);
+    void setLiquifyBrushSize(int size);
+    void setLiquifyStrength(qreal strength);
+    void setHistoryBrushSize(int size);
+    void setHistoryBrushOpacity(qreal opacity);
     void setSampleSize(int size);
+    const QVector<QPointF>& colorSamplers() const { return m_colorSamplers; }
+    void setColorSamplers(const QVector<QPointF>& points);
+    bool brushTipCursor() const { return m_brushTipCursor; }
+    void setBrushTipCursor(bool enabled);
     int sampleSize() const { return m_sampleSize; }
     void zoomAtWidget(const QPointF& widgetPos, qreal factor);
     void panByWidget(const QPointF& delta);
@@ -192,6 +204,8 @@ public:
     double marqueeFixedHeight() const;
     void setPaintSpacing(qreal spacing);
     void setPaintHardness(qreal hardness);
+    void setPaintReplacementMode(int mode);
+    void setPaintMixWetness(qreal wetness);
     void setPaintTexture(const QImage& texture);
     void setPaintTextureScale(qreal scale);
     void setPaintRotation(qreal degrees);
@@ -272,6 +286,12 @@ signals:
     void mockupAreaSelected(const QPolygonF& corners);
     void mockupPlacementCancelled();
     void colorPicked(const QColor& color);
+    /// TypeMaskTool clicou: MainWindow pede o texto e cria a seleção.
+    void typeMaskRequested(const QPointF& docPos);
+    /// FrameTool clicou dentro de um quadro: preencher com imagem escolhida.
+    void frameFillRequested(const LayerId& frameId);
+    void colorSamplersChanged();
+    void brushTipCursorChanged(bool enabled);
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -387,6 +407,8 @@ private:
     std::unique_ptr<ScissorsTool> m_scissorsTool;
     std::unique_ptr<PaintTool> m_paintTool;
     std::unique_ptr<MagicWandTool> m_wandTool;
+    std::unique_ptr<class TypeMaskTool> m_typeMaskTool;
+    std::unique_ptr<class FrameTool> m_frameTool;
     std::unique_ptr<CloneStampTool> m_cloneTool;
     std::unique_ptr<FloodFillTool> m_floodTool;
     std::unique_ptr<MarqueeTool> m_marqueeTool;
@@ -395,7 +417,11 @@ private:
     std::unique_ptr<class QuickSelectTool> m_quickSelectTool;
     std::unique_ptr<class HandTool> m_handTool;
     std::unique_ptr<class ZoomTool> m_zoomTool;
+    std::unique_ptr<class HistoryBrushTool> m_historyBrushTool;
+    std::unique_ptr<class LiquifyTool> m_liquifyTool;
     int m_sampleSize = 1;
+    QVector<QPointF> m_colorSamplers; // pontos de documento (máx. 4 pins)
+    bool m_brushTipCursor = false;
     std::unique_ptr<RetouchTool> m_retouchTool;
     std::unique_ptr<HealingTool> m_healingTool;
     std::unique_ptr<PenTool> m_penTool;

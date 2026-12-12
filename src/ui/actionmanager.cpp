@@ -360,6 +360,10 @@ void ActionManager::createActions(I18nService* i18n)
     duplicateLayerAction->setIcon(ThemeIcons::actionDuplicate());
     rasterizeLayerAction = new QAction(this);
     rasterizeLayerAction->setIcon(ThemeIcons::layerTypeImage());
+    smartConvertAction = new QAction(this);
+    smartConvertAction->setIcon(ThemeIcons::layerTypeImage());
+    smartResetAction = new QAction(this);
+    smartResetAction->setIcon(ThemeIcons::actionUndo());
     textBehindSubjectAction = new QAction(this);
 
     flipHAction = new QAction(this);
@@ -382,6 +386,8 @@ void ActionManager::createActions(I18nService* i18n)
     trimCanvasAction = new QAction(this);
     trimCanvasAction->setObjectName(QStringLiteral("ActionTrimCanvas"));
     trimCanvasAction->setIcon(ThemeIcons::actionTrim());
+    contentAwareScaleAction = new QAction(this);
+    contentAwareScaleAction->setIcon(ThemeIcons::actionTrim());
     rotateCanvasCwAction = new QAction(this);
     rotateCanvasCcwAction = new QAction(this);
     rotateCanvas180Action = new QAction(this);
@@ -530,6 +536,10 @@ void ActionManager::createActions(I18nService* i18n)
     toolQuickSelectAction = makeTool(ThemeIcons::toolQuickSelect(), QKeySequence());
     toolHandAction = makeTool(ThemeIcons::toolHand(), QKeySequence(QStringLiteral("H")));
     toolZoomAction = makeTool(ThemeIcons::toolZoom(), QKeySequence(QStringLiteral("Z")));
+    toolHistoryBrushAction = makeTool(ThemeIcons::toolHistoryBrush(), QKeySequence());
+    toolLiquifyAction = makeTool(ThemeIcons::toolLiquify(), QKeySequence());
+    toolTypeMaskAction = makeTool(ThemeIcons::toolTypeMask(), QKeySequence());
+    toolFrameAction = makeTool(ThemeIcons::toolFrame(), QKeySequence());
 
     // Sub-modos (tipos de pincel / modos de retoque) como ações pesquisáveis:
     // antes só existiam nos combos da barra de opções, invisíveis à paleta.
@@ -547,7 +557,7 @@ void ActionManager::createActions(I18nService* i18n)
             list.first()->setChecked(true);
         return list;
     };
-    paintBrushActions = makeVariantGroup(7); // +Scatter (enum 6) +Texture (enum 5) no fim
+    paintBrushActions = makeVariantGroup(10); // +Scatter/Texture/ColorReplacement/PatternStamp/MixerBrush
     for (QAction* act : paintBrushActions)
         act->setIcon(ThemeIcons::toolPaint());
     retouchModeActions = makeVariantGroup(6);
@@ -923,6 +933,8 @@ void ActionManager::retranslate(I18nService* i18n)
     flattenAction->setText(i18n->t("common", "action.flatten"));
     duplicateLayerAction->setText(i18n->t("common", "action.duplicateLayer"));
     rasterizeLayerAction->setText(i18n->t("common", "action.rasterizeLayer"));
+    smartConvertAction->setText(i18n->t("common", "menu.layer.smartConvert"));
+    smartResetAction->setText(i18n->t("common", "menu.layer.smartReset"));
     textBehindSubjectAction->setText(i18n->t("common", "action.textBehindSubject"));
 
     flipHAction->setText(i18n->t("common", "menu.layer.flipH"));
@@ -931,6 +943,7 @@ void ActionManager::retranslate(I18nService* i18n)
     imageSizeAction->setText(i18n->t("common", "menu.image.imageSize"));
     canvasSizeAction->setText(i18n->t("common", "menu.image.canvasSize"));
     trimCanvasAction->setText(i18n->t("common", "menu.image.trimCanvas"));
+    contentAwareScaleAction->setText(i18n->t("common", "menu.image.contentAwareScale"));
     rotateCanvasCwAction->setText(i18n->t("common", "menu.image.rotateCw"));
     rotateCanvasCcwAction->setText(i18n->t("common", "menu.image.rotateCcw"));
     rotateCanvas180Action->setText(i18n->t("common", "menu.image.rotate180"));
@@ -1022,6 +1035,26 @@ void ActionManager::retranslate(I18nService* i18n)
     setToolHint(toolVectorNodesAction, "tools.vectorNodes", QStringLiteral("A"));
     setToolHint(toolHandAction, "tools.hand", QStringLiteral("H"));
     setToolHint(toolZoomAction, "tools.zoom", QStringLiteral("Z"));
+    if (toolHistoryBrushAction) {
+        const QString hbName = i18n->t("editor", "tools.historyBrush");
+        toolHistoryBrushAction->setText(hbName);
+        toolHistoryBrushAction->setToolTip(hbName);
+    }
+    if (toolFrameAction) {
+        const QString frName = i18n->t("editor", "tools.frame");
+        toolFrameAction->setText(frName);
+        toolFrameAction->setToolTip(frName);
+    }
+    if (toolTypeMaskAction) {
+        const QString tmName = i18n->t("editor", "tools.typeMask");
+        toolTypeMaskAction->setText(tmName);
+        toolTypeMaskAction->setToolTip(tmName);
+    }
+    if (toolLiquifyAction) {
+        const QString lqName = i18n->t("editor", "tools.liquify");
+        toolLiquifyAction->setText(lqName);
+        toolLiquifyAction->setToolTip(lqName);
+    }
     if (toolQuickSelectAction) {
         const QString qsName = i18n->t("editor", "tools.quickSelect");
         toolQuickSelectAction->setText(qsName);
@@ -1031,9 +1064,10 @@ void ActionManager::retranslate(I18nService* i18n)
     static const char* const kBrushKeys[] = {
         "tools.paint.brush", "tools.paint.pencil", "tools.paint.highlighter",
         "tools.paint.airbrush", "tools.paint.eraser", "tools.paint.scatter",
-        "tools.paint.texture",
+        "tools.paint.texture", "tools.paint.colorReplacement",
+        "tools.paint.patternStamp", "tools.paint.mixerBrush",
     };
-    for (int i = 0; i < paintBrushActions.size() && i < 7; ++i) {
+    for (int i = 0; i < paintBrushActions.size() && i < 10; ++i) {
         const QString name = i18n->t("editor", QLatin1String(kBrushKeys[i]));
         paintBrushActions.at(i)->setText(name);
         paintBrushActions.at(i)->setToolTip(name);
@@ -1252,10 +1286,12 @@ void ActionManager::registerShortcutActions()
     add("layer.mergeDown", mergeDownAction); add("layer.mergeVisible", mergeVisibleAction);
     add("layer.flatten", flattenAction); add("layer.duplicate", duplicateLayerAction);
     add("layer.rasterize", rasterizeLayerAction); add("layer.textBehind", textBehindSubjectAction);
+    add("layer.smartConvert", smartConvertAction); add("layer.smartReset", smartResetAction);
     add("transform.flipH", flipHAction); add("transform.flipV", flipVAction); add("transform.rotateLeft", rotateLeftAction);
     add("transform.rotateRight", rotateRightAction);
     add("image.imageSize", imageSizeAction); add("image.canvasSize", canvasSizeAction);
     add("image.trimCanvas", trimCanvasAction);
+    add("image.contentAwareScale", contentAwareScaleAction);
     add("image.rotateCanvasCw", rotateCanvasCwAction);
     add("image.rotateCanvasCcw", rotateCanvasCcwAction); add("image.rotateCanvas180", rotateCanvas180Action);
     add("layer.delete", deleteAction); add("layer.lock", lockLayerAction);
@@ -1290,12 +1326,16 @@ void ActionManager::registerShortcutActions()
     add("tool.eyedropper", toolEyedropperAction); add("tool.pen", toolPenAction);
     add("tool.vectorNodes", toolVectorNodesAction); add("tool.retouch", toolRetouchAction); add("tool.healing", toolHealingAction);
     add("tool.quickSelect", toolQuickSelectAction); add("tool.hand", toolHandAction); add("tool.zoom", toolZoomAction);
+    add("tool.historyBrush", toolHistoryBrushAction); add("tool.liquify", toolLiquifyAction);
+    add("tool.typeMask", toolTypeMaskAction);
+    add("tool.frame", toolFrameAction);
     static const char* const kBrushIds[] = {
         "tool.paint.brush", "tool.paint.pencil", "tool.paint.highlighter",
         "tool.paint.airbrush", "tool.paint.eraser", "tool.paint.scatter",
-        "tool.paint.texture",
+        "tool.paint.texture", "tool.paint.colorReplacement",
+        "tool.paint.patternStamp", "tool.paint.mixerBrush",
     };
-    for (int i = 0; i < paintBrushActions.size() && i < 7; ++i)
+    for (int i = 0; i < paintBrushActions.size() && i < 10; ++i)
         add(kBrushIds[i], paintBrushActions.at(i));
     static const char* const kRetouchIds[] = {
         "tool.retouch.blur", "tool.retouch.sharpen", "tool.retouch.smudge",

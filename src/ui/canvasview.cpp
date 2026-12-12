@@ -25,6 +25,8 @@
 #include "tools/VectorNodeTool.h"
 #include "tools/QuickSelectTool.h"
 #include "tools/ViewTools.h"
+#include "tools/EffectBrushTools.h"
+#include "tools/FrameTool.h"
 #include "designtokens.h"
 #include <QTimer>
 #include <QThread>
@@ -108,6 +110,8 @@ CanvasView::CanvasView(QWidget* parent)
     m_scissorsTool = std::make_unique<ScissorsTool>();
     m_paintTool = std::make_unique<PaintTool>();
     m_wandTool = std::make_unique<MagicWandTool>();
+    m_typeMaskTool = std::make_unique<TypeMaskTool>();
+    m_frameTool = std::make_unique<FrameTool>();
     m_cloneTool = std::make_unique<CloneStampTool>();
     m_floodTool = std::make_unique<FloodFillTool>();
     m_marqueeTool = std::make_unique<MarqueeTool>();
@@ -120,6 +124,8 @@ CanvasView::CanvasView(QWidget* parent)
     m_quickSelectTool = std::make_unique<QuickSelectTool>();
     m_handTool = std::make_unique<HandTool>();
     m_zoomTool = std::make_unique<ZoomTool>();
+    m_historyBrushTool = std::make_unique<HistoryBrushTool>();
+    m_liquifyTool = std::make_unique<LiquifyTool>();
     m_activeTool = m_selectTool.get();
 
     // Animação das "marching ants": só corre enquanto há seleção ativa.
@@ -157,6 +163,7 @@ ToolContext CanvasView::makeToolContext() const
     ctx.gridSpacing = m_gridSpacing;
     ctx.paintIntoMask = m_paintIntoMask;
     ctx.eventPressure = m_tabletPressure;
+    ctx.brushTipCursor = m_brushTipCursor;
     ctx.paintIntoChannel = m_paintChannel;
     ctx.safeZoneMode = m_safeZoneMode;
     ctx.selectedLayerId = m_selectedId;
@@ -170,6 +177,12 @@ ToolContext CanvasView::makeToolContext() const
     };
     ctx.switchTool = [this](CanvasTool t) {
         const_cast<CanvasView*>(this)->setTool(t);
+    };
+    ctx.requestFrameFill = [this](const LayerId& frameId) {
+        emit const_cast<CanvasView*>(this)->frameFillRequested(frameId);
+    };
+    ctx.requestTypeMask = [this](const QPointF& docPos) {
+        emit const_cast<CanvasView*>(this)->typeMaskRequested(docPos);
     };
     ctx.panByWidget = [this](const QPointF& delta) {
         const_cast<CanvasView*>(this)->panByWidget(delta);
@@ -746,7 +759,8 @@ void CanvasView::updateCursor(const QPointF& widgetPos)
         || m_tool == CanvasTool::Gradient || m_tool == CanvasTool::Retouch
         || m_tool == CanvasTool::Healing || m_tool == CanvasTool::Vector
         || m_tool == CanvasTool::VectorNodes || m_tool == CanvasTool::QuickSelection
-        || m_tool == CanvasTool::Zoom) {
+        || m_tool == CanvasTool::Zoom || m_tool == CanvasTool::HistoryBrush
+        || m_tool == CanvasTool::Liquify || m_tool == CanvasTool::Frame) {
         setCursor(Qt::CrossCursor);
         return;
     }
@@ -1080,6 +1094,37 @@ void CanvasView::paintEvent(QPaintEvent*)
         }
     }
 
+    // Pins do amostrador de cor (número + cor amostrada + HEX).
+    for (int i = 0; i < m_colorSamplers.size(); ++i) {
+        const QPointF dev = docToDevice().map(m_colorSamplers[i]);
+        const QColor sampled = sampleColorAt(m_colorSamplers[i]);
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setPen(QPen(QColor(255, 255, 255, 230), 1.5));
+        painter.setBrush(sampled.isValid() ? sampled : QColor(120, 120, 120));
+        painter.drawEllipse(dev, 8, 8);
+        const int lum = sampled.isValid()
+            ? (sampled.red() * 299 + sampled.green() * 587 + sampled.blue() * 114) / 1000 : 128;
+        painter.setPen(lum > 140 ? QColor(20, 20, 20) : QColor(245, 245, 245));
+        QFont pinFont = painter.font();
+        pinFont.setPointSize(8);
+        pinFont.setBold(true);
+        painter.setFont(pinFont);
+        painter.drawText(QRectF(dev.x() - 8, dev.y() - 8, 16, 16), Qt::AlignCenter,
+                         QString::number(i + 1));
+        if (sampled.isValid()) {
+            const QString hex = QStringLiteral("#%1").arg(sampled.name().mid(1).toUpper());
+            const QRectF textRect(dev.x() + 11, dev.y() + 2,
+                                  painter.fontMetrics().horizontalAdvance(hex) + 8, 15);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor(0, 0, 0, 170));
+            painter.drawRoundedRect(textRect, 3, 3);
+            painter.setPen(QColor(245, 245, 245));
+            painter.drawText(textRect, Qt::AlignCenter, hex);
+        }
+        painter.restore();
+    }
+
     if (m_tool == CanvasTool::Select) {
         if (!m_selectedId.isNull()) {
             Layer* layer = m_document->findLayer(m_selectedId);
@@ -1088,6 +1133,43 @@ void CanvasView::paintEvent(QPaintEvent*)
                 const auto locks = m_document->effectiveLocks(m_selectedId);
                 const bool isLocked = (locks.position || locks.all);
                 CanvasOverlayRenderer::drawSelection(&painter, set, isLocked);
+
+                // Leitura numérica ao vivo durante escala/rotação.
+                const CanvasGestureType gesture = m_gestureHandler.gestureType();
+                if (gesture == CanvasGestureType::Scale || gesture == CanvasGestureType::Rotate) {
+                    QString label;
+                    if (gesture == CanvasGestureType::Scale) {
+                        const QRectF dr = layerToDocumentMatrix(*m_document, *layer)
+                                              .mapRect(layer->contentBounds());
+                        label = QStringLiteral("%1 × %2").arg(qRound(dr.width())).arg(qRound(dr.height()));
+                    } else {
+                        label = QStringLiteral("%1°").arg(qRound(layer->transform.rotationDeg));
+                    }
+                    QRectF bbox;
+                    bool first = true;
+                    for (int i = 0; i < 8; ++i) {
+                        if (first) { bbox = QRectF(set.points[i], QSizeF(0, 0)); first = false; }
+                        else bbox = bbox.united(QRectF(set.points[i], QSizeF(0, 0)));
+                    }
+                    if (!bbox.isEmpty()) {
+                        QFont readFont = painter.font();
+                        readFont.setPointSize(10);
+                        readFont.setBold(true);
+                        painter.save();
+                        painter.setFont(readFont);
+                        const QRectF textRect(0, 0,
+                                              painter.fontMetrics().horizontalAdvance(label) + 12, 20);
+                        const QPointF anchor(bbox.center().x() - textRect.width() / 2.0,
+                                             bbox.top() - textRect.height() - 6);
+                        const QRectF bg(anchor, textRect.size());
+                        painter.setPen(Qt::NoPen);
+                        painter.setBrush(QColor(0, 0, 0, 185));
+                        painter.drawRoundedRect(bg, 4, 4);
+                        painter.setPen(QColor(245, 245, 245));
+                        painter.drawText(bg, Qt::AlignCenter, label);
+                        painter.restore();
+                    }
+                }
             }
         }
 
@@ -1280,6 +1362,40 @@ void CanvasView::mousePressEvent(QMouseEvent* event)
             || m_tool == CanvasTool::CloneStamp || m_tool == CanvasTool::Healing
             || m_tool == CanvasTool::Marquee || m_tool == CanvasTool::Lasso
             || m_tool == CanvasTool::MagicWand || m_tool == CanvasTool::QuickSelection);
+    if (m_tool == CanvasTool::Eyedropper && event->button() == Qt::LeftButton
+        && event->modifiers().testFlag(Qt::ShiftModifier)) {
+        // Amostrador de cor: Shift+clique adiciona/move pin (máx. 4).
+        const QPoint widgetPos = event->pos();
+        int nearest = -1;
+        double nearestDist = 12.0; // px de dispositivo
+        for (int i = 0; i < m_colorSamplers.size(); ++i) {
+            const double d = QLineF(docToDevice().map(m_colorSamplers[i]), widgetPos).length();
+            if (d < nearestDist) { nearestDist = d; nearest = i; }
+        }
+        if (nearest >= 0)
+            m_colorSamplers[nearest] = docPos;
+        else if (m_colorSamplers.size() < 4)
+            m_colorSamplers.append(docPos);
+        else if (!m_colorSamplers.isEmpty())
+            m_colorSamplers[0] = docPos; // cheio: recicla o mais antigo
+        emit colorSamplersChanged();
+        update();
+        event->accept();
+        return;
+    }
+    if (m_tool == CanvasTool::Eyedropper && event->button() == Qt::RightButton) {
+        const QPoint widgetPos = event->pos();
+        for (int i = 0; i < m_colorSamplers.size(); ++i) {
+            if (QLineF(docToDevice().map(m_colorSamplers[i]), widgetPos).length() <= 12.0) {
+                m_colorSamplers.removeAt(i);
+                emit colorSamplersChanged();
+                update();
+                break;
+            }
+        }
+        event->accept();
+        return;
+    }
     if (m_tool == CanvasTool::Eyedropper
         || ((event->modifiers() & Qt::AltModifier) && event->button() == Qt::LeftButton
             && !toolOwnsAlt)) {
@@ -1725,6 +1841,13 @@ void CanvasView::keyPressEvent(QKeyEvent* event)
         event->accept();
         return;
     }
+    // Caps Lock alterna o cursor com a forma real da ponta (Paint).
+    if (event->key() == Qt::Key_CapsLock && m_tool == CanvasTool::Paint) {
+        setBrushTipCursor(!m_brushTipCursor);
+        event->accept();
+        return;
+    }
+
     // [ ] ajustam o tamanho/raio da ferramenta de pincel activa (a dica do
     // Pincel promete isto; vale também para Carimbo/Retoque/Reparo).
     if ((event->key() == Qt::Key_BracketLeft || event->key() == Qt::Key_BracketRight)
@@ -2018,6 +2141,12 @@ void CanvasView::setTool(CanvasTool tool)
     case CanvasTool::Scissors:
         m_activeTool = m_scissorsTool.get();
         break;
+    case CanvasTool::TypeMask:
+        m_activeTool = m_typeMaskTool.get();
+        break;
+    case CanvasTool::Frame:
+        m_activeTool = m_frameTool.get();
+        break;
     case CanvasTool::MagicWand:
         m_activeTool = m_wandTool.get();
         break;
@@ -2063,6 +2192,12 @@ void CanvasView::setTool(CanvasTool tool)
         break;
     case CanvasTool::Zoom:
         m_activeTool = m_zoomTool.get();
+        break;
+    case CanvasTool::HistoryBrush:
+        m_activeTool = m_historyBrushTool.get();
+        break;
+    case CanvasTool::Liquify:
+        m_activeTool = m_liquifyTool.get();
         break;
     }
 
@@ -2364,6 +2499,24 @@ void CanvasView::setSampleSize(int size)
     m_sampleSize = (size == 3 || size == 5 || size == 11 || size == 31) ? size : 1;
 }
 
+void CanvasView::setColorSamplers(const QVector<QPointF>& points)
+{
+    m_colorSamplers = points;
+    while (m_colorSamplers.size() > 4)
+        m_colorSamplers.removeLast();
+    emit colorSamplersChanged();
+    update();
+}
+
+void CanvasView::setBrushTipCursor(bool enabled)
+{
+    if (m_brushTipCursor == enabled)
+        return;
+    m_brushTipCursor = enabled;
+    emit brushTipCursorChanged(enabled);
+    update();
+}
+
 void CanvasView::zoomAtWidget(const QPointF& widgetPos, qreal factor)
 {
     m_transform->zoomAt(widgetPos, factor);
@@ -2385,6 +2538,48 @@ void CanvasView::zoomToDocRect(const QRectF& rect)
     m_transform->zoomTo(z);
     m_transform->centerOn(rect.center());
     update();
+}
+
+void CanvasView::setHistorySnapshots(const QVector<LayerId>& assetIds)
+{
+    if (m_historyBrushTool)
+        m_historyBrushTool->setSnapshots(assetIds);
+}
+
+void CanvasView::setHistorySnapshotIndex(int index)
+{
+    if (m_historyBrushTool)
+        m_historyBrushTool->setSnapshotIndex(index);
+}
+
+void CanvasView::setHistoryBrushSize(int size)
+{
+    if (m_historyBrushTool)
+        m_historyBrushTool->setBrushSize(size);
+}
+
+void CanvasView::setHistoryBrushOpacity(qreal opacity)
+{
+    if (m_historyBrushTool)
+        m_historyBrushTool->setOpacity(opacity);
+}
+
+void CanvasView::setLiquifyMode(int mode)
+{
+    if (m_liquifyTool)
+        m_liquifyTool->setMode(mode);
+}
+
+void CanvasView::setLiquifyBrushSize(int size)
+{
+    if (m_liquifyTool)
+        m_liquifyTool->setBrushSize(size);
+}
+
+void CanvasView::setLiquifyStrength(qreal strength)
+{
+    if (m_liquifyTool)
+        m_liquifyTool->setStrength(strength);
 }
 
 void CanvasView::setWandCombineMode(int mode)
@@ -2466,6 +2661,18 @@ void CanvasView::setPaintHardness(qreal hardness)
 {
     if (m_paintTool)
         m_paintTool->setHardness(hardness);
+}
+
+void CanvasView::setPaintReplacementMode(int mode)
+{
+    if (m_paintTool)
+        m_paintTool->setReplacementMode(mode);
+}
+
+void CanvasView::setPaintMixWetness(qreal wetness)
+{
+    if (m_paintTool)
+        m_paintTool->setMixWetness(wetness);
 }
 
 void CanvasView::setPaintTexture(const QImage& texture)
@@ -2634,6 +2841,11 @@ int CanvasView::lassoMagneticRadius() const
 void CanvasView::setGradientRadial(bool radial)
 {
     if (m_gradientTool) m_gradientTool->setRadial(radial);
+}
+
+void CanvasView::setGradientMode(int mode)
+{
+    if (m_gradientTool) m_gradientTool->setMode(mode);
 }
 
 void CanvasView::setGradientStartColor(const QColor& color)

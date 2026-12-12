@@ -358,8 +358,17 @@ QSet<LayerId> Document::referencedAssetIds(bool includeTransient) const
             return;
         if (!includeTransient && layer->transient)
             return; // prévia de mockup: não persiste
-        if (layer->type() == LayerType::Image)
-            ids.insert(static_cast<const ImageLayer*>(layer)->assetId);
+        if (layer->type() == LayerType::Image) {
+            const auto* imgL = static_cast<const ImageLayer*>(layer);
+            ids.insert(imgL->assetId);
+            if (imgL->smartSourceAssetId && !imgL->smartSourceAssetId->isNull())
+                ids.insert(*imgL->smartSourceAssetId);
+        }
+        if (layer->type() == LayerType::Frame) {
+            const auto* fr = static_cast<const FrameLayer*>(layer);
+            if (!fr->imageAssetId.isNull())
+                ids.insert(fr->imageAssetId);
+        }
         if (layer->type() == LayerType::Text) {
             const auto& tex = static_cast<const TextLayer*>(layer)->effects.texture;
             if (!tex.assetId.isNull())
@@ -737,6 +746,39 @@ bool Document::setLayerVectorMask(const LayerId& id, QImage mask)
     return true;
 }
 
+bool Document::setLayerFrameAsset(const LayerId& id, LayerId assetId)
+{
+    Layer* layer = findLayer(id);
+    if (!layer || layer->type() != LayerType::Frame)
+        return false;
+    if (effectiveLocks(id).all)
+        return false;
+    auto* frame = static_cast<FrameLayer*>(layer);
+    if (frame->imageAssetId == assetId)
+        return true;
+    frame->imageAssetId = assetId;
+    bumpRevision();
+    emit layerPropertyChanged(id);
+    return true;
+}
+
+bool Document::setLayerSmartSource(const LayerId& imageLayerId,
+                                   std::optional<LayerId> sourceAssetId)
+{
+    Layer* layer = findLayer(imageLayerId);
+    if (!layer || layer->type() != LayerType::Image)
+        return false;
+    if (effectiveLocks(imageLayerId).all)
+        return false;
+    auto* image = static_cast<ImageLayer*>(layer);
+    if (image->smartSourceAssetId == sourceAssetId)
+        return true;
+    image->smartSourceAssetId = sourceAssetId;
+    bumpRevision();
+    emit layerPropertyChanged(imageLayerId);
+    return true;
+}
+
 bool Document::setLayerAdjustmentLayerId(const LayerId& imageLayerId,
                                          const std::optional<LayerId>& adjustmentLayerId)
 {
@@ -964,6 +1006,23 @@ bool Document::setLayerTextSize(const LayerId& id, double sizePt)
     if (qFuzzyCompare(text->sizePt, sizePt))
         return true;
     text->sizePt = sizePt;
+    bumpRevision();
+    emit layerPropertyChanged(id);
+    return true;
+}
+
+bool Document::setLayerTextVertical(const LayerId& id, bool vertical)
+{
+    Layer* layer = findLayer(id);
+    if (!layer || layer->type() != LayerType::Text)
+        return false;
+    const auto locks = effectiveLocks(id);
+    if (locks.pixels || locks.all)
+        return false;
+    auto* text = static_cast<TextLayer*>(layer);
+    if (text->vertical == vertical)
+        return true;
+    text->vertical = vertical;
     bumpRevision();
     emit layerPropertyChanged(id);
     return true;

@@ -121,6 +121,8 @@ public:
     QAction* flattenAction = nullptr;
     QAction* duplicateLayerAction = nullptr;
     QAction* rasterizeLayerAction = nullptr;
+    QAction* smartConvertAction = nullptr;
+    QAction* smartResetAction = nullptr;
 
     QAction* textBehindSubjectAction = nullptr;
     QAction* flipHAction = nullptr;
@@ -132,6 +134,7 @@ public:
     QAction* imageSizeAction = nullptr;
     QAction* canvasSizeAction = nullptr;
     QAction* trimCanvasAction = nullptr;
+    QAction* contentAwareScaleAction = nullptr;
     QAction* rotateCanvasCwAction = nullptr;
     QAction* rotateCanvasCcwAction = nullptr;
     QAction* rotateCanvas180Action = nullptr;
@@ -186,6 +189,10 @@ public:
     QAction* toolQuickSelectAction = nullptr;
     QAction* toolHandAction = nullptr;
     QAction* toolZoomAction = nullptr;
+    QAction* toolHistoryBrushAction = nullptr;
+    QAction* toolLiquifyAction = nullptr;
+    QAction* toolTypeMaskAction = nullptr;
+    QAction* toolFrameAction = nullptr;
     QAction* toolRetouchAction = nullptr;
     QAction* toolHealingAction = nullptr;
 

@@ -1029,6 +1029,32 @@ void MainWindow::connectDocumentSignals()
                 updateCanvasEmptyHint();
                 updateOnboarding();
             });
+    // Snapshots do Pincel de Histórico: pertencem ao documento (assets dele).
+    m_historySnapshots.clear();
+    if (m_canvas && m_settings) {
+        const QStringList saved = m_settings->customValue(
+            QStringLiteral("colorSamplers"), QStringList()).toStringList();
+        QVector<QPointF> points;
+        for (const QString& entry : saved) {
+            const QStringList xy = entry.split(QLatin1Char(','));
+            if (xy.size() == 2) {
+                bool okX = false, okY = false;
+                const double px = xy.at(0).toDouble(&okX);
+                const double py = xy.at(1).toDouble(&okY);
+                if (okX && okY)
+                    points.append(QPointF(px, py));
+            }
+        }
+        m_canvas->setColorSamplers(points);
+    }
+    if (m_canvas)
+        m_canvas->setHistorySnapshots(m_historySnapshots);
+    if (m_history) {
+        disconnect(m_history.get(), &CommandStack::stateChanged, this, nullptr);
+        connect(m_history.get(), &CommandStack::stateChanged, this, [this]() {
+            recordHistorySnapshot();
+        });
+    }
     connect(m_document, &Document::layerPropertyChanged,
             m_canvas, qOverload<>(&QWidget::update), Qt::UniqueConnection);
     connect(m_document, &Document::layerPropertyChanged,
@@ -1208,6 +1234,20 @@ void MainWindow::buildCentralWidget()
                         m_imageDock->raise();
                 }
                 const bool imageSelected = selected && selected->type() == LayerType::Image;
+                if (m_smartConvertAction || m_smartResetAction) {
+                    const bool isSmart = imageSelected
+                        && static_cast<const ImageLayer*>(selected)->smartSourceAssetId.has_value();
+                    if (m_smartConvertAction)
+                        m_smartConvertAction->setEnabled(imageSelected && !isSmart);
+                    if (m_smartResetAction) {
+                        bool canReset = false;
+                        if (isSmart) {
+                            const LayerId src = *static_cast<const ImageLayer*>(selected)->smartSourceAssetId;
+                            canReset = m_document->assets().find(src) != nullptr;
+                        }
+                        m_smartResetAction->setEnabled(canReset);
+                    }
+                }
                 if (m_toolOptionsBarWidget) {
                     m_toolOptionsBarWidget->setSelectAiEnabled(imageSelected);
                     refreshContextualActions();
@@ -1381,6 +1421,18 @@ void MainWindow::buildCentralWidget()
                     case CanvasTool::Zoom:
                         if (m_toolZoomAction) m_toolZoomAction->setChecked(true);
                         break;
+                    case CanvasTool::HistoryBrush:
+                        if (m_toolHistoryBrushAction) m_toolHistoryBrushAction->setChecked(true);
+                        break;
+                    case CanvasTool::Liquify:
+                        if (m_toolLiquifyAction) m_toolLiquifyAction->setChecked(true);
+                        break;
+                    case CanvasTool::TypeMask:
+                        if (m_toolTypeMaskAction) m_toolTypeMaskAction->setChecked(true);
+                        break;
+                    case CanvasTool::Frame:
+                        if (m_toolFrameAction) m_toolFrameAction->setChecked(true);
+                        break;
                     case CanvasTool::Gradient:
                         if (m_toolGradientAction) m_toolGradientAction->setChecked(true);
                         break;
@@ -1403,6 +1455,13 @@ void MainWindow::buildCentralWidget()
                 showToolHint(tool);
             });
 
+    connect(m_canvas, &CanvasView::colorSamplersChanged, this, [this]() {
+        if (!m_settings || !m_canvas) return;
+        QStringList parts;
+        for (const QPointF& p : m_canvas->colorSamplers())
+            parts.append(QStringLiteral("%1,%2").arg(p.x(), 0, 'f', 1).arg(p.y(), 0, 'f', 1));
+        m_settings->setCustomValue(QStringLiteral("colorSamplers"), parts);
+    });
     connect(m_canvas, &CanvasView::colorPicked, this, [this](const QColor& color) {
         if (!color.isValid())
             return;
@@ -1849,6 +1908,7 @@ void MainWindow::buildActions()
     m_pasteIntoAction = m_actions->pasteIntoAction;
     m_canvasSizeAction = m_actions->canvasSizeAction;
     m_trimCanvasAction = m_actions->trimCanvasAction;
+    m_contentAwareScaleAction = m_actions->contentAwareScaleAction;
     m_rotateCanvasCwAction = m_actions->rotateCanvasCwAction;
     m_rotateCanvasCcwAction = m_actions->rotateCanvasCcwAction;
     m_rotateCanvas180Action = m_actions->rotateCanvas180Action;
@@ -1861,6 +1921,8 @@ void MainWindow::buildActions()
     m_duplicateLayerAction = m_actions->duplicateLayerAction;
     m_mergeDownAction = m_actions->mergeDownAction;
     m_rasterizeLayerAction = m_actions->rasterizeLayerAction;
+    m_smartConvertAction = m_actions->smartConvertAction;
+    m_smartResetAction = m_actions->smartResetAction;
     m_selectionOpsAction = m_actions->selectionOpsAction;
     m_colorRangeAction = m_actions->colorRangeAction;
     m_selectSubjectAction = m_actions->selectSubjectAction;
@@ -1881,6 +1943,10 @@ void MainWindow::buildActions()
     m_toolQuickSelectAction = m_actions->toolQuickSelectAction;
     m_toolHandAction = m_actions->toolHandAction;
     m_toolZoomAction = m_actions->toolZoomAction;
+    m_toolHistoryBrushAction = m_actions->toolHistoryBrushAction;
+    m_toolLiquifyAction = m_actions->toolLiquifyAction;
+    m_toolTypeMaskAction = m_actions->toolTypeMaskAction;
+    m_toolFrameAction = m_actions->toolFrameAction;
     m_toolGradientAction = m_actions->toolGradientAction;
     m_toolRetouchAction = m_actions->toolRetouchAction;
     m_toolHealingAction = m_actions->toolHealingAction;
@@ -2162,6 +2228,49 @@ void MainWindow::connectActionSignals()
     connect(m_flattenAction, &QAction::triggered, this, &MainWindow::flattenDocument);
     connect(m_duplicateLayerAction, &QAction::triggered, this, &MainWindow::duplicateSelectedLayer);
     connect(m_rasterizeLayerAction, &QAction::triggered, this, &MainWindow::rasterizeSelectedLayer);
+    connect(m_smartConvertAction, &QAction::triggered, this, [this]() {
+        if (!m_document || m_selectedId.isNull())
+            return;
+        Layer* layer = m_document->findLayer(m_selectedId);
+        if (!layer || layer->type() != LayerType::Image)
+            return;
+        auto* img = static_cast<ImageLayer*>(layer);
+        if (img->smartSourceAssetId || img->assetId.isNull())
+            return;
+        const std::optional<LayerId> oldSource = img->smartSourceAssetId;
+        const std::optional<LayerId> source = img->assetId;
+        if (m_history) {
+            m_history->execute(std::make_unique<LayerPropertyCommand<std::optional<LayerId>>>(
+                *m_document, m_selectedId, QStringLiteral("layer.smartConvert"),
+                &Document::setLayerSmartSource, oldSource, source));
+        } else {
+            m_document->setLayerSmartSource(m_selectedId, source);
+        }
+    });
+    connect(m_smartResetAction, &QAction::triggered, this, [this]() {
+        if (!m_document || m_selectedId.isNull())
+            return;
+        Layer* layer = m_document->findLayer(m_selectedId);
+        if (!layer || layer->type() != LayerType::Image)
+            return;
+        auto* img = static_cast<ImageLayer*>(layer);
+        if (!img->smartSourceAssetId || img->smartSourceAssetId->isNull())
+            return;
+        const QImage sourceImg = m_document->assets().decodedImage(*img->smartSourceAssetId);
+        if (sourceImg.isNull())
+            return;
+        if (m_history) {
+            m_history->execute(std::make_unique<ModifyImageLayerCommand>(
+                *m_document, m_selectedId,
+                img->assetId, img->naturalWidth, img->naturalHeight, img->transform,
+                *img->smartSourceAssetId, sourceImg.width(), sourceImg.height(), img->transform,
+                QStringLiteral("layer.smartReset")));
+        } else {
+            m_document->setImageLayerAsset(m_selectedId, *img->smartSourceAssetId,
+                                           sourceImg.width(), sourceImg.height());
+        }
+        if (m_canvas) m_canvas->update();
+    });
     connect(m_textBehindSubjectAction, &QAction::triggered, this, &MainWindow::textBehindSubject);
     connect(m_flipHAction, &QAction::triggered, this, [this] { flipLayer(true); });
     connect(m_flipVAction, &QAction::triggered, this, [this] { flipLayer(false); });
@@ -2853,6 +2962,48 @@ void MainWindow::connectActionSignals()
             this, &MainWindow::openImageSizeDialog);
     connect(m_canvasSizeAction, &QAction::triggered, this, &MainWindow::openCanvasSizeDialog);
     connect(m_trimCanvasAction, &QAction::triggered, this, &MainWindow::trimCanvasToContent);
+    connect(m_contentAwareScaleAction, &QAction::triggered, this, [this]() {
+        if (!m_document || m_selectedId.isNull())
+            return;
+        Layer* layer = m_document->findLayer(m_selectedId);
+        if (!layer || layer->type() != LayerType::Image)
+            return;
+        auto* img = static_cast<ImageLayer*>(layer);
+        const QImage source = m_document->assets().decodedImage(img->assetId);
+        if (source.isNull())
+            return;
+        bool ok = false;
+        const int newW = QInputDialog::getInt(
+            this,
+            m_i18n ? m_i18n->t("common", "menu.image.contentAwareScale") : QStringLiteral("Content-Aware Scale"),
+            m_i18n ? m_i18n->t("editor", "selection.marquee.widthPx") : QStringLiteral("Width (px):"),
+            source.width(), 1, 100000, 1, &ok);
+        if (!ok)
+            return;
+        const int newH = QInputDialog::getInt(
+            this,
+            m_i18n ? m_i18n->t("common", "menu.image.contentAwareScale") : QStringLiteral("Content-Aware Scale"),
+            m_i18n ? m_i18n->t("editor", "selection.marquee.heightPx") : QStringLiteral("Height (px):"),
+            source.height(), 1, 100000, 1, &ok);
+        if (!ok || (newW == source.width() && newH == source.height()))
+            return;
+        const QImage scaled = ImageProcessing::contentAwareScale(source, newW, newH);
+        if (scaled.isNull())
+            return;
+        const LayerId newAssetId = m_document->assets().addImage(scaled);
+        if (newAssetId.isNull())
+            return;
+        if (m_history) {
+            m_history->execute(std::make_unique<ModifyImageLayerCommand>(
+                *m_document, m_selectedId,
+                img->assetId, img->naturalWidth, img->naturalHeight, img->transform,
+                newAssetId, scaled.width(), scaled.height(), img->transform,
+                QStringLiteral("image.contentAwareScale")));
+        } else {
+            m_document->setImageLayerAsset(m_selectedId, newAssetId, scaled.width(), scaled.height());
+        }
+        if (m_canvas) m_canvas->update();
+    });
     connect(m_rotateCanvasCwAction, &QAction::triggered, this, [this] { rotateCanvas(90.0); });
     connect(m_rotateCanvasCcwAction, &QAction::triggered, this, [this] { rotateCanvas(-90.0); });
     connect(m_rotateCanvas180Action, &QAction::triggered, this, [this] { rotateCanvas(180.0); });
@@ -2988,6 +3139,81 @@ void MainWindow::connectActionSignals()
         connect(m_toolHandAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Hand); });
     if (m_toolZoomAction)
         connect(m_toolZoomAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Zoom); });
+    if (m_toolHistoryBrushAction)
+        connect(m_toolHistoryBrushAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::HistoryBrush); });
+    if (m_toolLiquifyAction)
+        connect(m_toolLiquifyAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Liquify); });
+    if (m_toolTypeMaskAction)
+        connect(m_toolTypeMaskAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::TypeMask); });
+    if (m_toolFrameAction)
+        connect(m_toolFrameAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Frame); });
+    connect(m_canvas, &CanvasView::frameFillRequested, this, [this](const LayerId& frameId) {
+        if (!m_document)
+            return;
+        Layer* layer = m_document->findLayer(frameId);
+        if (!layer || layer->type() != LayerType::Frame)
+            return;
+        const QString path = QFileDialog::getOpenFileName(
+            this, QString(), QString(),
+            QStringLiteral("Images (*.png *.jpg *.jpeg *.webp *.bmp);;All Files (*)"));
+        if (path.isEmpty())
+            return;
+        const QImage img(path);
+        if (img.isNull())
+            return;
+        const LayerId newAsset = m_document->assets().addImage(img);
+        if (newAsset.isNull())
+            return;
+        const LayerId oldAsset = static_cast<FrameLayer*>(layer)->imageAssetId;
+        if (m_history) {
+            m_history->execute(std::make_unique<LayerPropertyCommand<LayerId>>(
+                *m_document, frameId, QStringLiteral("frame.setImage"),
+                &Document::setLayerFrameAsset, oldAsset, newAsset));
+        } else {
+            m_document->setLayerFrameAsset(frameId, newAsset);
+        }
+        if (m_canvas) m_canvas->update();
+    });
+    connect(m_canvas, &CanvasView::typeMaskRequested, this, [this](const QPointF& docPos) {
+        if (!m_document)
+            return;
+        bool ok = false;
+        const QString text = QInputDialog::getText(
+            this,
+            m_i18n ? m_i18n->t("editor", "tools.typeMask") : QStringLiteral("Type Mask"),
+            m_i18n ? m_i18n->t("editor", "tools.typeMask.prompt") : QStringLiteral("Text:"),
+            QLineEdit::Normal, QString(), &ok);
+        if (!ok || text.trimmed().isEmpty())
+            return;
+        const int size = QInputDialog::getInt(
+            this,
+            m_i18n ? m_i18n->t("editor", "tools.typeMask") : QStringLiteral("Type Mask"),
+            m_i18n ? m_i18n->t("editor", "tools.typeMask.sizePrompt") : QStringLiteral("Font size (px):"),
+            72, 6, 600, 1, &ok);
+        if (!ok)
+            return;
+        QImage mask(m_document->width(), m_document->height(), QImage::Format_Alpha8);
+        mask.fill(0);
+        {
+            QPainter painter(&mask);
+            QFont font(QStringLiteral("Sans Serif"));
+            font.setBold(true);
+            font.setPixelSize(size);
+            painter.setFont(font);
+            painter.setPen(Qt::white);
+            const QFontMetrics metrics(font);
+            const int tw = metrics.horizontalAdvance(text);
+            const int th = metrics.height();
+            const int x = qBound(0, qRound(docPos.x()) - tw / 2, std::max(0, mask.width() - tw));
+            const int y = qBound(metrics.ascent(), qRound(docPos.y()), mask.height());
+            painter.drawText(x, y, text);
+            Q_UNUSED(th);
+        }
+        executeSetPixelSelection(*m_document, m_history.get(), mask,
+                                 QStringLiteral("selection.typeMask"),
+                                 SelectionSpace::Document);
+        if (m_canvas) m_canvas->update();
+    });
     connect(m_toolGradientAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Gradient); });
     connect(m_toolRetouchAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Retouch); });
     connect(m_toolHealingAction, &QAction::triggered, this, [this] { if (m_canvas) m_canvas->setTool(CanvasTool::Healing); });
@@ -3147,7 +3373,7 @@ void MainWindow::buildToolBars()
         // rail (só por menu/atalho) e o botão desincronizava ao ativá-lo.
         auto* slot2 = addSlot({m_toolMarqueeAction, m_toolLassoAction,
                                m_toolScissorsAction, m_toolWandAction,
-                               m_toolQuickSelectAction});
+                               m_toolQuickSelectAction, m_toolTypeMaskAction});
 
         // Slot 3: Corte / Crop (C)
         addSlot({m_toolCropAction});
@@ -3158,7 +3384,8 @@ void MainWindow::buildToolBars()
         auto* slot4 = addSlot({m_toolPaintAction, m_toolGradientAction, m_toolFloodAction});
 
         // Slot 5: Retoque & Restauração (J, S, U)
-        auto* slot5 = addSlot({m_toolHealingAction, m_toolCloneAction, m_toolRetouchAction});
+        auto* slot5 = addSlot({m_toolHealingAction, m_toolCloneAction, m_toolRetouchAction,
+                               m_toolHistoryBrushAction, m_toolLiquifyAction});
 
         bar->addSeparator();
 
@@ -3257,9 +3484,9 @@ void MainWindow::buildToolBars()
     m_toolOptionsBarWidget->setSettings(m_settings);
     // Sub-modos como ações (menu/paleta): aplicar + sincronizar o combo.
     // Ordem das ações difere do enum (Scatter=6 vem depois de Eraser=4).
-    static const int kBrushEnumForAction[] = {0, 1, 2, 3, 4, 6, 5};
+    static const int kBrushEnumForAction[] = {0, 1, 2, 3, 4, 6, 5, 8, 9, 10};
     for (int i = 0; i < m_actions->paintBrushActions.size(); ++i) {
-        const int brushEnum = kBrushEnumForAction[qMin(i, 6)];
+        const int brushEnum = kBrushEnumForAction[qMin(i, 9)];
         connect(m_actions->paintBrushActions.at(i), &QAction::triggered, this,
                 [this, brushEnum]() {
                     if (m_canvas) m_canvas->setPaintBrush(brushEnum);
@@ -3275,8 +3502,8 @@ void MainWindow::buildToolBars()
     }
     connect(m_toolOptionsBarWidget, &ToolOptionsBar::paintBrushTypeChosen, this,
             [this](int brushEnum) {
-                static const int kActionForBrushEnum[] = {0, 1, 2, 3, 4, 6, 5};
-                if (brushEnum >= 0 && brushEnum < 7) {
+                static const int kActionForBrushEnum[] = {0, 1, 2, 3, 4, 6, 5, 7, 8, 9};
+                if (brushEnum >= 0 && brushEnum < 10) {
                     const int idx = kActionForBrushEnum[brushEnum];
                     if (idx >= 0 && idx < m_actions->paintBrushActions.size())
                         m_actions->paintBrushActions.at(idx)->setChecked(true);
@@ -3424,8 +3651,27 @@ void MainWindow::applyToolOptionsCompact(bool compact)
         m_toolOptionsBarWidget->applyCompact(compact);
 }
 
+void MainWindow::recordHistorySnapshot()
+{
+    if (!m_document || m_selectedId.isNull() || !m_canvas)
+        return;
+    const Layer* sel = m_document->findLayer(m_selectedId);
+    if (!sel || sel->type() != LayerType::Image)
+        return;
+    const LayerId assetId = static_cast<const ImageLayer*>(sel)->assetId;
+    if (assetId.isNull() || (!m_historySnapshots.isEmpty() && m_historySnapshots.back() == assetId))
+        return;
+    m_historySnapshots.append(assetId);
+    while (m_historySnapshots.size() > 24)
+        m_historySnapshots.removeFirst();
+    m_canvas->setHistorySnapshots(m_historySnapshots);
+    if (m_toolOptionsBarWidget)
+        m_toolOptionsBarWidget->syncHistorySnapshots(m_historySnapshots.size());
+}
+
 void MainWindow::refreshContextualActions()
 {
+    recordHistorySnapshot();
     if (!m_toolOptionsBarWidget)
         return;
     ToolOptionsBar::ContextState state;
@@ -4986,6 +5232,10 @@ void MainWindow::showToolHint(CanvasTool tool)
     case CanvasTool::QuickSelection: key = "tool.quickSelect"; break;
     case CanvasTool::Hand:         key = "tool.hand";       break;
     case CanvasTool::Zoom:         key = "tool.zoom";       break;
+    case CanvasTool::HistoryBrush: key = "tool.historyBrush"; break;
+    case CanvasTool::Liquify:      key = "tool.liquify";    break;
+    case CanvasTool::TypeMask:     key = "tool.typeMask";   break;
+    case CanvasTool::Frame:        key = "tool.frame";      break;
     case CanvasTool::Crop:         key = "tool.crop";       break;
     case CanvasTool::Scissors:     key = "tool.scissors";   break;
     case CanvasTool::MagicWand:    key = "tool.wand";       break;

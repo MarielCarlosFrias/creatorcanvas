@@ -86,6 +86,7 @@ std::unique_ptr<Layer> ImageLayer::deepCopy() const
     copy->vectorMask = vectorMask.copy();
     copy->effects = effects;
     copy->adjustmentLayerId = adjustmentLayerId;
+    copy->smartSourceAssetId = smartSourceAssetId;
     copy->colorSpace = colorSpace;
     return copy;
 }
@@ -110,6 +111,7 @@ std::unique_ptr<Layer> TextLayer::deepCopy() const
     copy->underline = underline;
     copy->color = color;
     copy->letterSpacingPx = letterSpacingPx;
+    copy->vertical = vertical;
     copy->lineHeightMult = lineHeightMult;
     copy->box = box;
     copy->align = align;
@@ -138,13 +140,26 @@ QRectF TextLayer::contentBounds() const
         }
         const QFontMetrics metrics(font);
         const QStringList lines = content.split(QLatin1Char('\n'));
-        double maxWidth = 0.0;
-        for (const QString& line : lines) {
-            maxWidth = qMax(maxWidth, double(metrics.horizontalAdvance(line)));
-        }
         const double lineSpacing = metrics.lineSpacing() * (lineHeightMult > 0.0 ? lineHeightMult : 1.0);
-        const double totalHeight = qMax(double(metrics.height()), double(lines.size()) * lineSpacing);
-        base = QRectF(0, 0, maxWidth > 0 ? maxWidth : 20.0, totalHeight > 0 ? totalHeight : 20.0);
+        if (vertical) {
+            double cellW = 0.0;
+            double longest = 0.0;
+            for (const QString& col : lines) {
+                longest = qMax(longest, double(col.size()));
+                for (const QChar ch : col)
+                    cellW = qMax(cellW, double(metrics.horizontalAdvance(QString(ch))));
+            }
+            const double w = qMax(20.0, cellW * lines.size());
+            const double h = qMax(20.0, longest * lineSpacing);
+            base = QRectF(0, 0, w, h);
+        } else {
+            double maxWidth = 0.0;
+            for (const QString& line : lines) {
+                maxWidth = qMax(maxWidth, double(metrics.horizontalAdvance(line)));
+            }
+            const double totalHeight = qMax(double(metrics.height()), double(lines.size()) * lineSpacing);
+            base = QRectF(0, 0, maxWidth > 0 ? maxWidth : 20.0, totalHeight > 0 ? totalHeight : 20.0);
+        }
     }
 
     if (effects.badge.enabled && box.isEmpty()) {
@@ -235,6 +250,23 @@ QRectF AdjustmentLayer::contentBounds() const
     return QRectF(); // ajuste procedural não tem geometria própria
 }
 
+FrameLayer::FrameLayer()
+    : Layer(LayerType::Frame) {}
+
+std::unique_ptr<Layer> FrameLayer::deepCopy() const
+{
+    auto copy = std::make_unique<FrameLayer>();
+    copy->copyCommonFrom(*this);
+    copy->frameRect = frameRect;
+    copy->imageAssetId = imageAssetId;
+    return copy;
+}
+
+QRectF FrameLayer::contentBounds() const
+{
+    return frameRect;
+}
+
 std::unique_ptr<Layer> makeLayer(LayerType type)
 {
     switch (type) {
@@ -246,6 +278,7 @@ std::unique_ptr<Layer> makeLayer(LayerType type)
     case LayerType::Adjustment: return std::make_unique<AdjustmentLayer>();
     case LayerType::Fill:       return std::make_unique<FillLayer>();
     case LayerType::Vector:     return std::make_unique<VectorLayer>();
+    case LayerType::Frame:      return std::make_unique<FrameLayer>();
     }
     return nullptr;
 }

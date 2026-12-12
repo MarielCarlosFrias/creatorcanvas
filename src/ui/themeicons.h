@@ -39,6 +39,10 @@ public:
     static QIcon toolQuickSelect(const QColor& color = QColor());
     static QIcon toolHand(const QColor& color = QColor());
     static QIcon toolZoom(const QColor& color = QColor());
+    static QIcon toolHistoryBrush(const QColor& color = QColor());
+    static QIcon toolTypeMask(const QColor& color = QColor());
+    static QIcon toolFrame(const QColor& color = QColor());
+    static QIcon toolLiquify(const QColor& color = QColor());
 
     // --- Layer Controls ---
     static QIcon layerVisibility(bool visible);

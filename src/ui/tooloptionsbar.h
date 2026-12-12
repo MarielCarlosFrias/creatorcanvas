@@ -46,6 +46,8 @@ public:
     /// Reflects marquee fixed geometry (set via menu dialogs) into page 8.
     void syncMarqueeControls();
     void syncCropControls();
+    /// Snapshot list size changed (history brush): refresh state slider.
+    void syncHistorySnapshots(int count);
     /// Paint target badge: 0 normal, 1 color channel, 2 mask.
     void setPaintTargetMode(int mode);
 
@@ -192,6 +194,14 @@ private:
     QSlider* m_paintJitterSlider = nullptr;
     QLabel* m_paintJitterValueLabel = nullptr;
     QLabel* m_paintTargetLabel = nullptr;
+    QLabel* m_paintReplacementLabel = nullptr;
+    QComboBox* m_paintReplacementCombo = nullptr;
+    QPushButton* m_paintPatternBtn = nullptr;
+    QLabel* m_paintWetnessLabel = nullptr;
+    QSlider* m_paintWetnessSlider = nullptr;
+    QLabel* m_paintWetnessValueLabel = nullptr;
+    QCheckBox* m_paintTipCursorCheck = nullptr;
+    void updatePaintConditionalControls(int brushEnum);
     QLabel* m_paintHardnessLabel = nullptr;
     QSlider* m_paintHardnessSlider = nullptr;
     QLabel* m_paintHardnessValueLabel = nullptr;
@@ -223,6 +233,23 @@ private:
     QLabel* m_viewHintLabel = nullptr;
     bool m_viewIsZoom = false;
     QLabel* m_eyedropperSampleLabel = nullptr;
+    QLabel* m_historyStateLabel = nullptr;
+    QSlider* m_historyStateSlider = nullptr;
+    QLabel* m_historyStateValueLabel = nullptr;
+    QLabel* m_historySizeLabel = nullptr;
+    QSlider* m_historySizeSlider = nullptr;
+    QLabel* m_historySizeValueLabel = nullptr;
+    QLabel* m_historyOpacityLabel = nullptr;
+    QSlider* m_historyOpacitySlider = nullptr;
+    QLabel* m_historyOpacityValueLabel = nullptr;
+    QLabel* m_liquifyModeLabel = nullptr;
+    QComboBox* m_liquifyModeCombo = nullptr;
+    QLabel* m_liquifySizeLabel = nullptr;
+    QSlider* m_liquifySizeSlider = nullptr;
+    QLabel* m_liquifySizeValueLabel = nullptr;
+    QLabel* m_liquifyStrengthLabel = nullptr;
+    QSlider* m_liquifyStrengthSlider = nullptr;
+    QLabel* m_liquifyStrengthValueLabel = nullptr;
     QComboBox* m_eyedropperSampleCombo = nullptr;
     QPushButton* m_vectorToggleBtn = nullptr;
     QPushButton* m_vectorDeleteBtn = nullptr;

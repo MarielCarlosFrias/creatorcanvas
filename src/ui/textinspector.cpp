@@ -187,6 +187,10 @@ void TextInspector::refresh()
     m_color->setText(hex);
     m_color->setStyleSheet(QStringLiteral("background: %1;").arg(hex));
     m_align->setCurrentIndex(static_cast<int>(layer->align));
+    if (m_verticalCheck) {
+        const QSignalBlocker blocker(m_verticalCheck);
+        m_verticalCheck->setChecked(layer->vertical);
+    }
     m_letterSpacing->setValue(layer->letterSpacingPx);
     m_lineHeight->setValue(layer->lineHeightMult > 0.0 ? layer->lineHeightMult : 1.0);
 
@@ -445,6 +449,21 @@ void TextInspector::buildUi()
     m_align = new QComboBox(this);
     m_alignLabel = new QLabel(this);
     typoForm->addRow(m_alignLabel, m_align);
+
+    m_verticalCheck = new QCheckBox(this);
+    typoForm->addRow(QString(), m_verticalCheck);
+    connect(m_verticalCheck, &QCheckBox::toggled, this, [this](bool on) {
+        TextLayer* layer = nullptr;
+        if (m_loading || !editingLayer(&layer)) return;
+        if (layer->vertical == on) return;
+        if (m_history && m_document) {
+            m_history->execute(std::make_unique<LayerPropertyCommand<bool>>(
+                *m_document, m_id, QStringLiteral("text.vertical"),
+                &Document::setLayerTextVertical, layer->vertical, on));
+        } else if (m_document) {
+            m_document->setLayerTextVertical(m_id, on);
+        }
+    });
 
     m_letterSpacing = new QDoubleSpinBox(this);
     m_letterSpacing->setRange(-50.0, 200.0);
@@ -1150,6 +1169,8 @@ void TextInspector::retranslateUi()
     m_sizeLabel->setText(m_i18n->t("editor", "text.size"));
     m_styleLabel->setText(m_i18n->t("editor", "text.style"));
     m_alignLabel->setText(m_i18n->t("editor", "text.align"));
+    if (m_verticalCheck)
+        m_verticalCheck->setText(m_i18n->t("editor", "tools.textVertical"));
     m_letterSpacingLabel->setText(m_i18n ? m_i18n->t("editor", "text.letterSpacing") : QStringLiteral("Tracking (Spacing)"));
     m_lineHeightLabel->setText(m_i18n ? m_i18n->t("editor", "text.lineHeight") : QStringLiteral("Leading (Line Height)"));
     m_outlineOn->setText(m_i18n->t("editor", "effects.outline"));

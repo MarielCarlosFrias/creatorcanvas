@@ -1667,6 +1667,77 @@ QIcon ThemeIcons::toolZoom(const QColor& requestedColor)
     });
 }
 
+QIcon ThemeIcons::toolTypeMask(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("toolTypeMask"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        // Rectângulo tracejado com um T dentro (texto como seleção).
+        p.setPen(QPen(color, 1.5 * scale, Qt::DashLine));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(QRectF(3 * scale, 5 * scale, 18 * scale, 14 * scale));
+        p.setPen(QPen(color, 2.0 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(8 * scale, 9 * scale), QPointF(16 * scale, 9 * scale));
+        p.drawLine(QPointF(12 * scale, 9 * scale), QPointF(12 * scale, 16 * scale));
+    });
+}
+
+QIcon ThemeIcons::toolFrame(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("toolFrame"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.6 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawRect(QRectF(4 * scale, 5 * scale, 16 * scale, 14 * scale));
+        p.setPen(QPen(color, 1.3 * scale));
+        p.drawLine(QPointF(4 * scale, 5 * scale), QPointF(20 * scale, 19 * scale));
+        p.drawLine(QPointF(20 * scale, 5 * scale), QPointF(4 * scale, 19 * scale));
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawEllipse(QPointF(8.5 * scale, 9 * scale), 1.4 * scale, 1.4 * scale);
+    });
+}
+
+QIcon ThemeIcons::toolHistoryBrush(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("toolHistoryBrush"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.6 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawArc(QRectF(3 * scale, 3 * scale, 13 * scale, 13 * scale), 40 * 16, 290 * 16);
+        p.drawLine(QPointF(9.5 * scale, 9.5 * scale), QPointF(9.5 * scale, 5 * scale));
+        p.drawLine(QPointF(9.5 * scale, 9.5 * scale), QPointF(13 * scale, 11 * scale));
+        p.drawLine(QPointF(20 * scale, 4 * scale), QPointF(13 * scale, 13 * scale));
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawEllipse(QPointF(12.5 * scale, 15.5 * scale), 1.6 * scale, 1.6 * scale);
+    });
+}
+
+QIcon ThemeIcons::toolLiquify(const QColor& requestedColor)
+{
+    const QColor color = resolveIconColor(requestedColor);
+    return cachedIcon(QStringLiteral("toolLiquify"), color, [color](QPainter& p, int s) {
+        const qreal scale = s / 24.0;
+        p.setPen(QPen(color, 1.4 * scale, Qt::SolidLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        for (int i = 0; i <= 4; ++i) {
+            const qreal gx = (4 + i * 4) * scale;
+            QPainterPath wave;
+            wave.moveTo(gx, 4 * scale);
+            wave.cubicTo(gx + 3 * scale, 8 * scale, gx - 3 * scale, 13 * scale, gx, 20 * scale);
+            p.drawPath(wave);
+            const qreal gy = (4 + i * 4) * scale;
+            QPainterPath waveH;
+            waveH.moveTo(4 * scale, gy);
+            waveH.cubicTo(8 * scale, gy + 3 * scale, 13 * scale, gy - 3 * scale, 20 * scale, gy);
+            p.drawPath(waveH);
+        }
+    });
+}
+
 // ============================================================================
 // Clipboard & Edit
 // ============================================================================

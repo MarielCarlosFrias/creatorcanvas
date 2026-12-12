@@ -46,6 +46,9 @@ int toolOptionsPageIndex(CanvasTool tool)
     case CanvasTool::QuickSelection: return 15;
     case CanvasTool::Hand:
     case CanvasTool::Zoom:       return 16;   // página de navegação
+    case CanvasTool::HistoryBrush: return 17;
+    case CanvasTool::Liquify:    return 18;
+    case CanvasTool::TypeMask:   return 0; // página Select (hint + contexto)
     default:                     return 0;
     }
 }
@@ -89,6 +92,12 @@ void ToolOptionsBar::setCanvas(CanvasView* canvas)
         connect(m_canvas, &CanvasView::healingRadiusChanged, this,
                 [this, syncSlider](int v) { syncSlider(m_healingRadiusSlider, m_healingRadiusValueLabel, v, "px"); });
         // [ ] muda o tamanho do pincel no CanvasView: manter o slider em dia.
+        connect(m_canvas, &CanvasView::brushTipCursorChanged, this, [this](bool on) {
+            if (m_paintTipCursorCheck && m_paintTipCursorCheck->isChecked() != on) {
+                const QSignalBlocker blocker(m_paintTipCursorCheck);
+                m_paintTipCursorCheck->setChecked(on);
+            }
+        });
         connect(m_canvas, &CanvasView::paintSizeChanged, this, [this](int size) {
             if (!m_paintSizeSlider || m_paintSizeSlider->value() == size)
                 return;
@@ -127,9 +136,35 @@ void ToolOptionsBar::syncPaintBrushType(int brushEnum)
         if (m_paintBrushCombo->itemData(i).toInt() == brushEnum) {
             const QSignalBlocker blocker(m_paintBrushCombo);
             m_paintBrushCombo->setCurrentIndex(i);
+            updatePaintConditionalControls(brushEnum);
             return;
         }
     }
+}
+
+void ToolOptionsBar::updatePaintConditionalControls(int brushEnum)
+{
+    // Controlos condicionais por tipo: substituição (8), padrão (9),
+    // misturador (10), textura/escala (5/6/7/9), rotação (7).
+    const bool isReplacement = brushEnum == 8;
+    const bool isMixer = brushEnum == 10;
+    const bool usesTexture = brushEnum == 5 || brushEnum == 6 || brushEnum == 7 || brushEnum == 9;
+    const bool isRotation = brushEnum == 7;
+    if (m_paintReplacementLabel) m_paintReplacementLabel->setEnabled(isReplacement);
+    if (m_paintReplacementCombo) m_paintReplacementCombo->setEnabled(isReplacement);
+    if (m_paintWetnessLabel) m_paintWetnessLabel->setEnabled(isMixer);
+    if (m_paintWetnessSlider) m_paintWetnessSlider->setEnabled(isMixer);
+    if (m_paintWetnessValueLabel) m_paintWetnessValueLabel->setEnabled(isMixer);
+    if (m_paintPatternBtn) m_paintPatternBtn->setEnabled(brushEnum == 9);
+    if (m_paintTextureScaleLabel) m_paintTextureScaleLabel->setEnabled(usesTexture);
+    if (m_paintTextureScaleSlider) m_paintTextureScaleSlider->setEnabled(usesTexture);
+    if (m_paintTextureScaleValueLabel) m_paintTextureScaleValueLabel->setEnabled(usesTexture);
+    if (m_paintRotationLabel) m_paintRotationLabel->setEnabled(isRotation);
+    if (m_paintRotationSlider) m_paintRotationSlider->setEnabled(isRotation);
+    if (m_paintRotationValueLabel) m_paintRotationValueLabel->setEnabled(isRotation);
+    if (m_paintRotationJitterLabel) m_paintRotationJitterLabel->setEnabled(isRotation);
+    if (m_paintRotationJitterSlider) m_paintRotationJitterSlider->setEnabled(isRotation);
+    if (m_paintRotationJitterValueLabel) m_paintRotationJitterValueLabel->setEnabled(isRotation);
 }
 
 void ToolOptionsBar::syncMarqueeControls()
@@ -172,6 +207,25 @@ void ToolOptionsBar::syncCropControls()
     setSpin(m_cropYSpin, r.y());
     setSpin(m_cropWSpin, r.width());
     setSpin(m_cropHSpin, r.height());
+}
+
+void ToolOptionsBar::syncHistorySnapshots(int count)
+{
+    if (!m_historyStateSlider)
+        return;
+    const int idx = std::max(0, count - 1);
+    const QSignalBlocker blocker(m_historyStateSlider);
+    m_historyStateSlider->setRange(0, std::max(0, count - 1));
+    m_historyStateSlider->setValue(idx);
+    m_historyStateSlider->setEnabled(count > 0);
+    if (m_historyStateValueLabel) {
+        m_historyStateValueLabel->setText(
+            m_i18n ? m_i18n->t("editor", "tools.historyBrush.stateOf")
+                         .arg(count > 0 ? idx + 1 : 0).arg(count)
+                   : QStringLiteral("%1 / %2").arg(count > 0 ? idx + 1 : 0).arg(count));
+    }
+    if (m_canvas)
+        m_canvas->setHistorySnapshotIndex(idx);
 }
 
 void ToolOptionsBar::setPaintTargetMode(int mode)
@@ -694,10 +748,14 @@ void ToolOptionsBar::buildUi()
     m_paintBrushCombo->addItem(QStringLiteral("Eraser"), 4);
     m_paintBrushCombo->addItem(QStringLiteral("Scatter"), 6); // BrushType::Scatter
     m_paintBrushCombo->addItem(QStringLiteral("Texture"), 5);  // BrushType::Texture
+    m_paintBrushCombo->addItem(QStringLiteral("Color Replacement"), 8);
+    m_paintBrushCombo->addItem(QStringLiteral("Pattern Stamp"), 9);
+    m_paintBrushCombo->addItem(QStringLiteral("Mixer Brush"), 10);
     connect(m_paintBrushCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
         if (idx < 0) return;
         const int brushEnum = m_paintBrushCombo->itemData(idx).toInt();
         if (m_canvas) m_canvas->setPaintBrush(brushEnum);
+        updatePaintConditionalControls(brushEnum);
         emit paintBrushTypeChosen(brushEnum);
     });
 
@@ -855,6 +913,62 @@ void ToolOptionsBar::buildUi()
     paintLayout->addWidget(m_paintRotationJitterLabel);
     paintLayout->addWidget(m_paintRotationJitterSlider);
     paintLayout->addWidget(m_paintRotationJitterValueLabel);
+
+    m_paintReplacementLabel = new QLabel(this);
+    m_paintReplacementCombo = new QComboBox(this);
+    m_paintReplacementCombo->addItem(QStringLiteral("Color"), 2);
+    m_paintReplacementCombo->addItem(QStringLiteral("Hue"), 0);
+    m_paintReplacementCombo->addItem(QStringLiteral("Saturation"), 1);
+    m_paintReplacementCombo->addItem(QStringLiteral("Luminosity"), 3);
+    connect(m_paintReplacementCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int index) {
+                if (m_canvas && index >= 0)
+                    m_canvas->setPaintReplacementMode(
+                        m_paintReplacementCombo->itemData(index).toInt());
+            });
+    paintLayout->addWidget(m_paintReplacementLabel);
+    paintLayout->addWidget(m_paintReplacementCombo);
+
+    m_paintPatternBtn = new QPushButton(this);
+    connect(m_paintPatternBtn, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(
+            this, QString(), QString(),
+            QStringLiteral("Images (*.png *.jpg *.jpeg *.webp *.bmp);;All Files (*)"));
+        if (path.isEmpty())
+            return;
+        const QImage pattern(path);
+        if (pattern.isNull())
+            return;
+        if (m_canvas) {
+            m_canvas->setPaintTexture(pattern);
+            m_canvas->setPaintBrush(9); // BrushType::PatternStamp
+        }
+        syncPaintBrushType(9);
+        emit paintBrushTypeChosen(9);
+        m_paintPatternBtn->setToolTip(QFileInfo(path).fileName());
+    });
+    paintLayout->addWidget(m_paintPatternBtn);
+
+    m_paintWetnessLabel = new QLabel(this);
+    m_paintWetnessSlider = new QSlider(Qt::Horizontal, this);
+    m_paintWetnessSlider->setRange(0, 100);
+    m_paintWetnessSlider->setValue(25);
+    m_paintWetnessSlider->setFixedWidth(78);
+    m_paintWetnessValueLabel = new QLabel(QStringLiteral("25%"), this);
+    m_paintWetnessValueLabel->setFixedWidth(40);
+    connect(m_paintWetnessSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_paintWetnessValueLabel->setText(QString::number(val) + QStringLiteral("%"));
+        if (m_canvas) m_canvas->setPaintMixWetness(val / 100.0);
+    });
+    paintLayout->addWidget(m_paintWetnessLabel);
+    paintLayout->addWidget(m_paintWetnessSlider);
+    paintLayout->addWidget(m_paintWetnessValueLabel);
+
+    m_paintTipCursorCheck = new QCheckBox(this);
+    connect(m_paintTipCursorCheck, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_canvas) m_canvas->setBrushTipCursor(on);
+    });
+    paintLayout->addWidget(m_paintTipCursorCheck);
 
     m_paintTargetLabel = new QLabel(this);
     m_paintTargetLabel->setObjectName(QStringLiteral("HintLabel"));
@@ -1034,9 +1148,13 @@ void ToolOptionsBar::buildUi()
     m_gradientTypeCombo = new QComboBox(this);
     m_gradientTypeCombo->addItem(QStringLiteral("Linear"), 0);
     m_gradientTypeCombo->addItem(QStringLiteral("Radial"), 1);
+    m_gradientTypeCombo->addItem(QStringLiteral("Angular"), 2);
+    m_gradientTypeCombo->addItem(QStringLiteral("Reflected"), 3);
+    m_gradientTypeCombo->addItem(QStringLiteral("Diamond"), 4);
     connect(m_gradientTypeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, [this](int index) {
-                if (m_canvas) m_canvas->setGradientRadial(index == 1);
+                if (m_canvas && index >= 0)
+                    m_canvas->setGradientMode(m_gradientTypeCombo->itemData(index).toInt());
             });
 
     m_gradientStartColorBtn = new QPushButton(this);
@@ -1426,6 +1544,115 @@ void ToolOptionsBar::buildUi()
     viewLayout->addStretch();
     m_stack->addWidget(viewPage);
 
+    // --- Página 17: Pincel de Histórico (History Brush) ---
+    QWidget* historyPage = new QWidget(this);
+    auto* historyLayout = new QHBoxLayout(historyPage);
+    historyLayout->setContentsMargins(8, 2, 8, 2);
+    historyLayout->setSpacing(8);
+
+    m_historyStateLabel = new QLabel(this);
+    m_historyStateSlider = new QSlider(Qt::Horizontal, this);
+    m_historyStateSlider->setRange(0, 0);
+    m_historyStateSlider->setMinimumWidth(90);
+    m_historyStateValueLabel = new QLabel(QStringLiteral("0 / 0"), this);
+    m_historyStateValueLabel->setMinimumWidth(52);
+    connect(m_historyStateSlider, &QSlider::valueChanged, this, [this](int val) {
+        const int total = m_historyStateSlider->maximum() + 1;
+        m_historyStateValueLabel->setText(
+            m_i18n ? m_i18n->t("editor", "tools.historyBrush.stateOf")
+                         .arg(val + 1).arg(total)
+                   : QStringLiteral("%1 / %2").arg(val + 1).arg(total));
+        if (m_canvas) m_canvas->setHistorySnapshotIndex(val);
+    });
+    historyLayout->addWidget(m_historyStateLabel);
+    historyLayout->addWidget(m_historyStateSlider);
+    historyLayout->addWidget(m_historyStateValueLabel);
+
+    m_historySizeLabel = new QLabel(this);
+    m_historySizeSlider = new QSlider(Qt::Horizontal, this);
+    m_historySizeSlider->setRange(2, 400);
+    m_historySizeSlider->setValue(40);
+    m_historySizeSlider->setMinimumWidth(90);
+    m_historySizeValueLabel = new QLabel(QStringLiteral("40 px"), this);
+    m_historySizeValueLabel->setMinimumWidth(44);
+    connect(m_historySizeSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_historySizeValueLabel->setText(QString::number(val) + QStringLiteral(" px"));
+        if (m_canvas) m_canvas->setHistoryBrushSize(val);
+    });
+    historyLayout->addWidget(m_historySizeLabel);
+    historyLayout->addWidget(m_historySizeSlider);
+    historyLayout->addWidget(m_historySizeValueLabel);
+
+    m_historyOpacityLabel = new QLabel(this);
+    m_historyOpacitySlider = new QSlider(Qt::Horizontal, this);
+    m_historyOpacitySlider->setRange(10, 100);
+    m_historyOpacitySlider->setValue(100);
+    m_historyOpacitySlider->setMinimumWidth(90);
+    m_historyOpacityValueLabel = new QLabel(QStringLiteral("100%"), this);
+    m_historyOpacityValueLabel->setMinimumWidth(40);
+    connect(m_historyOpacitySlider, &QSlider::valueChanged, this, [this](int val) {
+        m_historyOpacityValueLabel->setText(QString::number(val) + QStringLiteral("%"));
+        if (m_canvas) m_canvas->setHistoryBrushOpacity(val / 100.0);
+    });
+    historyLayout->addWidget(m_historyOpacityLabel);
+    historyLayout->addWidget(m_historyOpacitySlider);
+    historyLayout->addWidget(m_historyOpacityValueLabel);
+    historyLayout->addStretch();
+    m_stack->addWidget(historyPage);
+
+    // --- Página 18: Liquify ---
+    QWidget* liquifyPage = new QWidget(this);
+    auto* liquifyLayout = new QHBoxLayout(liquifyPage);
+    liquifyLayout->setContentsMargins(8, 2, 8, 2);
+    liquifyLayout->setSpacing(8);
+
+    m_liquifyModeLabel = new QLabel(this);
+    m_liquifyModeCombo = new QComboBox(this);
+    m_liquifyModeCombo->addItem(QStringLiteral("Forward Warp"), 0);
+    m_liquifyModeCombo->addItem(QStringLiteral("Twirl Clockwise"), 1);
+    m_liquifyModeCombo->addItem(QStringLiteral("Twirl Counter-Clockwise"), 2);
+    m_liquifyModeCombo->addItem(QStringLiteral("Pucker"), 3);
+    m_liquifyModeCombo->addItem(QStringLiteral("Bloat"), 4);
+    connect(m_liquifyModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int index) {
+                if (m_canvas && index >= 0)
+                    m_canvas->setLiquifyMode(m_liquifyModeCombo->itemData(index).toInt());
+            });
+    liquifyLayout->addWidget(m_liquifyModeLabel);
+    liquifyLayout->addWidget(m_liquifyModeCombo);
+
+    m_liquifySizeLabel = new QLabel(this);
+    m_liquifySizeSlider = new QSlider(Qt::Horizontal, this);
+    m_liquifySizeSlider->setRange(4, 600);
+    m_liquifySizeSlider->setValue(100);
+    m_liquifySizeSlider->setMinimumWidth(90);
+    m_liquifySizeValueLabel = new QLabel(QStringLiteral("100 px"), this);
+    m_liquifySizeValueLabel->setMinimumWidth(52);
+    connect(m_liquifySizeSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_liquifySizeValueLabel->setText(QString::number(val) + QStringLiteral(" px"));
+        if (m_canvas) m_canvas->setLiquifyBrushSize(val);
+    });
+    liquifyLayout->addWidget(m_liquifySizeLabel);
+    liquifyLayout->addWidget(m_liquifySizeSlider);
+    liquifyLayout->addWidget(m_liquifySizeValueLabel);
+
+    m_liquifyStrengthLabel = new QLabel(this);
+    m_liquifyStrengthSlider = new QSlider(Qt::Horizontal, this);
+    m_liquifyStrengthSlider->setRange(1, 100);
+    m_liquifyStrengthSlider->setValue(50);
+    m_liquifyStrengthSlider->setMinimumWidth(90);
+    m_liquifyStrengthValueLabel = new QLabel(QStringLiteral("50%"), this);
+    m_liquifyStrengthValueLabel->setMinimumWidth(40);
+    connect(m_liquifyStrengthSlider, &QSlider::valueChanged, this, [this](int val) {
+        m_liquifyStrengthValueLabel->setText(QString::number(val) + QStringLiteral("%"));
+        if (m_canvas) m_canvas->setLiquifyStrength(val / 100.0);
+    });
+    liquifyLayout->addWidget(m_liquifyStrengthLabel);
+    liquifyLayout->addWidget(m_liquifyStrengthSlider);
+    liquifyLayout->addWidget(m_liquifyStrengthValueLabel);
+    liquifyLayout->addStretch();
+    m_stack->addWidget(liquifyPage);
+
     // Scroll Area wrapper
     m_stack->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     m_scrollArea = new QScrollArea(this);
@@ -1442,6 +1669,7 @@ void ToolOptionsBar::buildUi()
     ));
 
     rootLayout->addWidget(m_scrollArea);
+    updatePaintConditionalControls(0);
     updateStackWidthLimits();
 }
 
@@ -1590,7 +1818,7 @@ void ToolOptionsBar::retranslateUi()
 
     if (m_paintBrushLabel)
         m_paintBrushLabel->setText(m_i18n->t("editor", "tools.paint.brush"));
-    if (m_paintBrushCombo && m_paintBrushCombo->count() >= 7) {
+    if (m_paintBrushCombo && m_paintBrushCombo->count() >= 10) {
         m_paintBrushCombo->setItemText(0, m_i18n->t("editor", "tools.paint.brush"));
         m_paintBrushCombo->setItemText(1, m_i18n->t("editor", "tools.paint.pencil"));
         m_paintBrushCombo->setItemText(2, m_i18n->t("editor", "tools.paint.highlighter"));
@@ -1598,6 +1826,9 @@ void ToolOptionsBar::retranslateUi()
         m_paintBrushCombo->setItemText(4, m_i18n->t("editor", "tools.paint.eraser"));
         m_paintBrushCombo->setItemText(5, m_i18n->t("editor", "tools.paint.scatter"));
         m_paintBrushCombo->setItemText(6, m_i18n->t("editor", "tools.paint.texture"));
+        m_paintBrushCombo->setItemText(7, m_i18n->t("editor", "tools.paint.colorReplacement"));
+        m_paintBrushCombo->setItemText(8, m_i18n->t("editor", "tools.paint.patternStamp"));
+        m_paintBrushCombo->setItemText(9, m_i18n->t("editor", "tools.paint.mixerBrush"));
     }
     if (m_paintColorBtn)
         m_paintColorBtn->setToolTip(m_i18n->t("editor", "tools.paint.color"));
@@ -1634,6 +1865,21 @@ void ToolOptionsBar::retranslateUi()
     if (m_paintRotationJitterLabel)
         m_paintRotationJitterLabel->setText(m_i18n->t("editor", "tools.paint.rotationJitter") + QStringLiteral(":"));
     tipSlider(m_paintRotationJitterSlider, m_i18n->t("editor", "tools.paint.rotationJitter"));
+    if (m_paintReplacementLabel)
+        m_paintReplacementLabel->setText(m_i18n->t("editor", "tools.paint.replacementMode") + QStringLiteral(":"));
+    if (m_paintReplacementCombo && m_paintReplacementCombo->count() >= 4) {
+        m_paintReplacementCombo->setItemText(0, m_i18n->t("editor", "tools.paint.replColor"));
+        m_paintReplacementCombo->setItemText(1, m_i18n->t("editor", "tools.paint.replHue"));
+        m_paintReplacementCombo->setItemText(2, m_i18n->t("editor", "tools.paint.replSaturation"));
+        m_paintReplacementCombo->setItemText(3, m_i18n->t("editor", "tools.paint.replLuminosity"));
+    }
+    if (m_paintPatternBtn)
+        m_paintPatternBtn->setText(m_i18n->t("editor", "tools.paint.patternFile"));
+    if (m_paintWetnessLabel)
+        m_paintWetnessLabel->setText(m_i18n->t("editor", "tools.paint.mixWetness") + QStringLiteral(":"));
+    if (m_paintTipCursorCheck)
+        m_paintTipCursorCheck->setText(m_i18n->t("editor", "tools.paint.tipCursor"));
+    tipSlider(m_paintWetnessSlider, m_i18n->t("editor", "tools.paint.mixWetness"));
     setPaintTargetMode(m_paintTargetMode);
     tipSlider(m_paintOpacitySlider, m_i18n->t("editor", "tools.paint.opacity"));
     tipSlider(m_wandTolSlider, m_i18n->t("editor", "tools.wand.tolerance"));
@@ -1698,6 +1944,9 @@ void ToolOptionsBar::retranslateUi()
     if (m_gradientTypeCombo && m_gradientTypeCombo->count() >= 2) {
         m_gradientTypeCombo->setItemText(0, m_i18n->t("editor", "tools.gradient.linear"));
         m_gradientTypeCombo->setItemText(1, m_i18n->t("editor", "tools.gradient.radial"));
+        m_gradientTypeCombo->setItemText(2, m_i18n->t("editor", "tools.gradient.angular"));
+        m_gradientTypeCombo->setItemText(3, m_i18n->t("editor", "tools.gradient.reflected"));
+        m_gradientTypeCombo->setItemText(4, m_i18n->t("editor", "tools.gradient.diamond"));
     }
     if (m_gradientStartColorBtn)
         m_gradientStartColorBtn->setToolTip(m_i18n->t("editor", "tools.gradient.start"));
@@ -1755,6 +2004,28 @@ void ToolOptionsBar::retranslateUi()
         m_vectorToggleBtn->setText(m_i18n->t("editor", "tools.vectorNodes.toggleClosed"));
     if (m_vectorDeleteBtn)
         m_vectorDeleteBtn->setText(m_i18n->t("editor", "tools.vectorNodes.deleteNode"));
+    if (m_historyStateLabel)
+        m_historyStateLabel->setText(m_i18n->t("editor", "tools.historyBrush.state") + QStringLiteral(":"));
+    if (m_historySizeLabel)
+        m_historySizeLabel->setText(m_i18n->t("editor", "tools.paint.size") + QStringLiteral(":"));
+    if (m_historyOpacityLabel)
+        m_historyOpacityLabel->setText(m_i18n->t("editor", "tools.paint.opacity") + QStringLiteral(":"));
+    tipSlider(m_historyStateSlider, m_i18n->t("editor", "tools.historyBrush.state"));
+    if (m_liquifyModeLabel)
+        m_liquifyModeLabel->setText(m_i18n->t("editor", "tools.liquify.mode") + QStringLiteral(":"));
+    if (m_liquifyModeCombo && m_liquifyModeCombo->count() >= 5) {
+        m_liquifyModeCombo->setItemText(0, m_i18n->t("editor", "tools.liquify.forward"));
+        m_liquifyModeCombo->setItemText(1, m_i18n->t("editor", "tools.liquify.twirlCw"));
+        m_liquifyModeCombo->setItemText(2, m_i18n->t("editor", "tools.liquify.twirlCcw"));
+        m_liquifyModeCombo->setItemText(3, m_i18n->t("editor", "tools.liquify.pucker"));
+        m_liquifyModeCombo->setItemText(4, m_i18n->t("editor", "tools.liquify.bloat"));
+    }
+    if (m_liquifySizeLabel)
+        m_liquifySizeLabel->setText(m_i18n->t("editor", "tools.paint.size") + QStringLiteral(":"));
+    if (m_liquifyStrengthLabel)
+        m_liquifyStrengthLabel->setText(m_i18n->t("editor", "tools.retouch.strength") + QStringLiteral(":"));
+    tipSlider(m_liquifySizeSlider, m_i18n->t("editor", "tools.paint.size"));
+    tipSlider(m_liquifyStrengthSlider, m_i18n->t("editor", "tools.retouch.strength"));
     if (m_penWidthLabel)
         m_penWidthLabel->setText(m_i18n->t("editor", "shape.strokeWidth") + QStringLiteral(":"));
     updateStackWidthLimits();

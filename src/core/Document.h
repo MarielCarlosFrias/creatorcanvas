@@ -104,6 +104,9 @@ public:
     bool setVectorLayerNodes(const LayerId& id, std::vector<VectorNode> nodes);
     /// Vincula uma camada de ajuste a uma camada de imagem (ajuste não destrutivo).
     /// Se |adjustmentLayerId| for nulo, remove o vínculo existente.
+    bool setLayerFrameAsset(const LayerId& id, LayerId assetId);
+    bool setLayerSmartSource(const LayerId& imageLayerId,
+                             std::optional<LayerId> sourceAssetId);
     bool setLayerAdjustmentLayerId(const LayerId& imageLayerId,
                                    const std::optional<LayerId>& adjustmentLayerId);
     /// Cria uma nova camada de ajuste vinculada (opcionalmente) a uma camada de imagem.
@@ -135,6 +138,7 @@ public:
     bool setLayerFontFamily(const LayerId& id, QString family);
     bool setLayerTextSize(const LayerId& id, double sizePt);
     bool setLayerTextBold(const LayerId& id, bool bold);
+    bool setLayerTextVertical(const LayerId& id, bool vertical);
     bool setLayerTextItalic(const LayerId& id, bool italic);
     bool setLayerTextUnderline(const LayerId& id, bool underline);
     bool setLayerTextColor(const LayerId& id, QColor color);

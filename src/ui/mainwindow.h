@@ -279,6 +279,7 @@ private:
     void restoreWindowLayout();
     void updateSelectionMenuEnabled();
     void refreshContextualActions();
+    void recordHistorySnapshot();
     void reselectSelection();
     void openTransformSelectionDialog();
     void rotateActiveSelection(double degrees);
@@ -442,6 +443,9 @@ private:
     QAction* m_flattenAction = nullptr;
     QAction* m_duplicateLayerAction = nullptr;
     QAction* m_rasterizeLayerAction = nullptr;
+    QAction* m_smartConvertAction = nullptr;
+    QAction* m_contentAwareScaleAction = nullptr;
+    QAction* m_smartResetAction = nullptr;
     QAction* m_textBehindSubjectAction = nullptr;
     QAction* m_toggleGridAction = nullptr;
     QAction* m_toggleSnapAction = nullptr;
@@ -526,6 +530,11 @@ private:
     QAction* m_toolQuickSelectAction = nullptr;
     QAction* m_toolHandAction = nullptr;
     QAction* m_toolZoomAction = nullptr;
+    QAction* m_toolHistoryBrushAction = nullptr;
+    QAction* m_toolLiquifyAction = nullptr;
+    QAction* m_toolTypeMaskAction = nullptr;
+    QAction* m_toolFrameAction = nullptr;
+    QVector<LayerId> m_historySnapshots;
     QAction* m_toolGradientAction = nullptr;
     QAction* m_toolRetouchAction = nullptr;
     QAction* m_toolHealingAction = nullptr;
