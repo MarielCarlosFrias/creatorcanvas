@@ -122,6 +122,30 @@
       "key": "pack.sobreposicoes.bokeh",
       "category": "overlay",
       "blend": "screen"
+    },
+    {
+      "file": "flare-rosa.png",
+      "key": "pack.sobreposicoes.pink-flare",
+      "category": "overlay",
+      "blend": "screen"
+    },
+    {
+      "file": "particulas-avancadas.jpg",
+      "key": "pack.sobreposicoes.advanced-particles",
+      "category": "overlay",
+      "blend": "screen"
+    },
+    {
+      "file": "galaxia.jpg",
+      "key": "pack.sobreposicoes.galaxy",
+      "category": "overlay",
+      "blend": "screen"
+    },
+    {
+      "file": "faiscas-brancas.jpg",
+      "key": "pack.sobreposicoes.white-sparks",
+      "category": "overlay",
+      "blend": "screen"
     }
   ]
 }

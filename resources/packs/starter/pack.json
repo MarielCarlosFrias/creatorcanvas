@@ -117,6 +117,46 @@
       "file": "endscreen-red.jpg",
       "key": "pack.starter.endscreenRed",
       "category": "template"
+    },
+    {
+      "file": "fundo-grade-neon.jpg",
+      "key": "pack.starter.neonGridBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-vortice.jpg",
+      "key": "pack.starter.vortexBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-hexagono.jpg",
+      "key": "pack.starter.hexTunnelBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-vortice-rosa.jpg",
+      "key": "pack.starter.pinkVortexBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-riscos-azuis.jpg",
+      "key": "pack.starter.blueStreaksBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-nebulosa-verde.jpg",
+      "key": "pack.starter.greenNebulaBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-nebulosa-vermelha.jpg",
+      "key": "pack.starter.redNebulaBg",
+      "category": "background"
+    },
+    {
+      "file": "fundo-grade-azul.jpg",
+      "key": "pack.starter.blueGridBg",
+      "category": "background"
     }
   ]
 }

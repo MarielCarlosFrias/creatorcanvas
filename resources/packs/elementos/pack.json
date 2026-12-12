@@ -97,6 +97,61 @@
       "file": "emoji-pensando.png",
       "key": "pack.elementos.thinking-emoji",
       "category": "sticker"
+    },
+    {
+      "file": "seta-azul.png",
+      "key": "pack.elementos.blue-arrow",
+      "category": "sticker"
+    },
+    {
+      "file": "seta-amarela.png",
+      "key": "pack.elementos.yellow-arrow",
+      "category": "sticker"
+    },
+    {
+      "file": "seta-rosa.png",
+      "key": "pack.elementos.pink-arrow",
+      "category": "sticker"
+    },
+    {
+      "file": "seta-azul-reta.png",
+      "key": "pack.elementos.straight-blue-arrow",
+      "category": "sticker"
+    },
+    {
+      "file": "seta-amarela-curva.png",
+      "key": "pack.elementos.curved-yellow-arrow",
+      "category": "sticker"
+    },
+    {
+      "file": "seta-azul-curva.png",
+      "key": "pack.elementos.curved-blue-arrow",
+      "category": "sticker"
+    },
+    {
+      "file": "seta-verde-curva.png",
+      "key": "pack.elementos.curved-green-arrow",
+      "category": "sticker"
+    },
+    {
+      "file": "seta-diagonal-azul.png",
+      "key": "pack.elementos.diagonal-blue-arrow",
+      "category": "sticker"
+    },
+    {
+      "file": "moldura-fogo.png",
+      "key": "pack.elementos.fire-frame",
+      "category": "sticker"
+    },
+    {
+      "file": "anel-fogo.png",
+      "key": "pack.elementos.fire-ring",
+      "category": "sticker"
+    },
+    {
+      "file": "thumbs-down.png",
+      "key": "pack.elementos.thumbs-down",
+      "category": "sticker"
     }
   ]
 }

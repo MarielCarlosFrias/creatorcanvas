@@ -104,5 +104,29 @@
         <file>packs/elementos/nuvens.png</file>
         <file>packs/elementos/saco-dinamheiro.png</file>
         <file>packs/elementos/thumbs-up.png</file>
+
+        <file>packs/elementos/seta-azul.png</file>
+        <file>packs/elementos/seta-amarela.png</file>
+        <file>packs/elementos/seta-rosa.png</file>
+        <file>packs/elementos/seta-azul-reta.png</file>
+        <file>packs/elementos/seta-amarela-curva.png</file>
+        <file>packs/elementos/seta-azul-curva.png</file>
+        <file>packs/elementos/seta-verde-curva.png</file>
+        <file>packs/elementos/seta-diagonal-azul.png</file>
+        <file>packs/elementos/moldura-fogo.png</file>
+        <file>packs/elementos/anel-fogo.png</file>
+        <file>packs/elementos/thumbs-down.png</file>
+        <file>packs/starter/fundo-grade-neon.jpg</file>
+        <file>packs/starter/fundo-vortice.jpg</file>
+        <file>packs/starter/fundo-hexagono.jpg</file>
+        <file>packs/starter/fundo-vortice-rosa.jpg</file>
+        <file>packs/starter/fundo-riscos-azuis.jpg</file>
+        <file>packs/starter/fundo-nebulosa-verde.jpg</file>
+        <file>packs/starter/fundo-nebulosa-vermelha.jpg</file>
+        <file>packs/starter/fundo-grade-azul.jpg</file>
+        <file>packs/sobreposicoes/flare-rosa.png</file>
+        <file>packs/sobreposicoes/particulas-avancadas.jpg</file>
+        <file>packs/sobreposicoes/galaxia.jpg</file>
+        <file>packs/sobreposicoes/faiscas-brancas.jpg</file>
 </qresource>
 </RCC>
