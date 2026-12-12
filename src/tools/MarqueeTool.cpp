@@ -37,6 +37,8 @@ void MarqueeTool::mousePress(QMouseEvent* event, const QPointF& docPos, const To
         return;
 
     m_dragging = true;
+    m_altAtPress = event->modifiers().testFlag(Qt::AltModifier);
+    m_centerDrag = false;
     m_adding = event->modifiers().testFlag(Qt::ShiftModifier) || m_combineMode == 1 || m_combineMode == 3;
     m_subtracting = event->modifiers().testFlag(Qt::AltModifier) || m_combineMode == 2 || m_combineMode == 3;
     m_startDoc = docPos;
@@ -48,6 +50,11 @@ void MarqueeTool::mousePress(QMouseEvent* event, const QPointF& docPos, const To
 
 QPointF MarqueeTool::constrainedEnd(const QPointF& docPos, Qt::KeyboardModifiers mods) const
 {
+    // Com o modo centrado (Alt a meio do arrasto), o tamanho fixo é
+    // metade para cada lado — currentRect() espelha o resto.
+    if (m_centerDrag && m_fixedWidth > 0.0 && m_fixedHeight > 0.0)
+        return QPointF(m_startDoc.x() + m_fixedWidth / 2.0,
+                       m_startDoc.y() + m_fixedHeight / 2.0);
     // Fonte única do ponto final (prévia do arrasto E commit idênticos):
     // tamanho fixo > proporção fixa > Shift=quadrado > livre.
     if (m_fixedWidth > 0.0 && m_fixedHeight > 0.0)
@@ -74,6 +81,16 @@ QPointF MarqueeTool::constrainedEnd(const QPointF& docPos, Qt::KeyboardModifiers
     return docPos;
 }
 
+QRectF MarqueeTool::currentRect() const
+{
+    if (m_centerDrag) {
+        const QPointF opposite(2.0 * m_startDoc.x() - m_endDoc.x(),
+                               2.0 * m_startDoc.y() - m_endDoc.y());
+        return QRectF(opposite, m_endDoc).normalized();
+    }
+    return QRectF(m_startDoc, m_endDoc).normalized();
+}
+
 void MarqueeTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
     m_hoverDoc = docPos;
@@ -85,7 +102,9 @@ void MarqueeTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Too
         }
         return;
     }
-    m_endDoc = constrainedEnd(docPos, event ? event->modifiers() : Qt::NoModifier);
+    const Qt::KeyboardModifiers mods = event ? event->modifiers() : Qt::NoModifier;
+    m_centerDrag = !m_altAtPress && mods.testFlag(Qt::AltModifier);
+    m_endDoc = constrainedEnd(docPos, mods);
     if (ctx.requestUpdate)
         ctx.requestUpdate();
 }
@@ -102,11 +121,12 @@ void MarqueeTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const 
     if (!m_dragging || !ctx.document)
         return;
 
+    const Qt::KeyboardModifiers relMods = event ? event->modifiers() : Qt::NoModifier;
+    m_centerDrag = !m_altAtPress && relMods.testFlag(Qt::AltModifier);
+    m_endDoc = constrainedEnd(docPos, relMods);
     m_dragging = false;
-    m_endDoc = constrainedEnd(docPos, event ? event->modifiers() : Qt::NoModifier);
 
-    QRectF rect(m_startDoc, m_endDoc);
-    rect = rect.normalized();
+    const QRectF rect = currentRect();
     if (rect.width() < 2.0 || rect.height() < 2.0) {
         if (ctx.requestUpdate)
             ctx.requestUpdate();
@@ -275,8 +295,7 @@ void MarqueeTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, true);
 
-    const QRectF rect = QRectF(m_startDoc, m_endDoc);
-    const QRectF normalized = rect.normalized();
+    const QRectF normalized = currentRect();
     QPolygonF poly = ctx.docToDevice.map(normalized);
     const QRectF deviceRect = poly.boundingRect();
 
@@ -301,6 +320,7 @@ void MarqueeTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
 void MarqueeTool::cancel(const ToolContext& ctx)
 {
     m_dragging = false;
+    m_centerDrag = false;
     m_startDoc = QPointF();
     m_endDoc = QPointF();
     if (ctx.requestUpdate)

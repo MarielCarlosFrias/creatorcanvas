@@ -59,12 +59,15 @@ private:
     bool m_dragging = false;
     bool m_adding = false;
     bool m_subtracting = false;
+    bool m_altAtPress = false; // Alt ao premir = subtrair (não centrar)
+    bool m_centerDrag = false; // Alt premido a meio do arrasto: centrado
     int m_combineMode = 0;
     QPointF m_startDoc;
     QPointF m_endDoc;
     QPointF m_hoverDoc;
     bool m_hoverValid = false;
     QPointF constrainedEnd(const QPointF& docPos, Qt::KeyboardModifiers mods) const;
+    QRectF currentRect() const;
 };
 
 } // namespace cc

@@ -11,6 +11,29 @@ private slots:
     void testComputeHandlesAndHitTest();
     void testComputeHandlesWithParentGroup();
     void testScaleGestureWithParentGroup();
+    void testScaleFromCenterKeepsCenterFixed()
+    {
+        // Alt during scale: bounds centre stays fixed (not the opposite
+        // corner), and dragging the BR handle by its half-diagonal ratio
+        // doubles the scale.
+        cc::CanvasGestureHandler handler;
+        cc::ShapeLayer layer;
+        layer.points = {QPointF(0, 0), QPointF(100, 100)};
+        layer.transform.position = QPointF(100, 100);
+        const QRectF bounds = layer.contentBounds();
+        const QTransform layerToDoc = layer.transform.matrix(bounds);
+        const QPointF br = layerToDoc.map(bounds.bottomRight());
+        const QPointF centerDoc = layerToDoc.map(bounds.center());
+        handler.startScale(layer, 2, br, layerToDoc);
+        const QPointF stretched = centerDoc + (br - centerDoc) * 2.0;
+        const cc::AffineTransform scaled = handler.updateTransform(stretched, false, true);
+        QVERIFY(qAbs(scaled.scaleX - 2.0) < 0.05);
+        QVERIFY(qAbs(scaled.scaleY - 2.0) < 0.05);
+        const QPointF centerAfter = scaled.matrix(bounds).map(bounds.center());
+        QVERIFY2((centerAfter - centerDoc).manhattanLength() < 0.1,
+                 qPrintable(QStringLiteral("center drift=%1").arg((centerAfter - centerDoc).manhattanLength())));
+    }
+
     void testCursorDetermination();
     void testMoveGesture();
     void testRotateGesture();

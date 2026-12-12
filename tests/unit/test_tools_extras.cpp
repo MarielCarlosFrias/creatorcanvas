@@ -728,6 +728,79 @@ private slots:
         QVERIFY(qRed(out.pixel(55, 15)) > 200); // far right untouched
     }
 
+    void marqueeAltMidDragCentersRect()
+    {
+        // Alt pressed MID-drag (not at press, where it means subtract):
+        // the rect grows centred on the start point.
+        Document doc(60, 50);
+        QImage bitmap(60, 50, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        auto layer = makeImageLayer(doc, 60, 50, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        MarqueeTool tool;
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(30, 25));
+        auto moveAlt = makeMouse(QEvent::MouseMove, QPointF(40, 30), Qt::AltModifier);
+        auto releaseAlt = makeMouse(QEvent::MouseButtonRelease, QPointF(40, 30), Qt::AltModifier);
+        tool.mousePress(&press, QPointF(30, 25), ctx);
+        tool.mouseMove(&moveAlt, QPointF(40, 30), ctx);
+        tool.mouseRelease(&releaseAlt, QPointF(40, 30), ctx);
+
+        const QImage sel = doc.pixelSelection();
+        QVERIFY(!sel.isNull());
+        QVERIFY2(sel.constScanLine(22)[22] > 200,
+                 qPrintable(QStringLiteral("sel size=%1x%2 p22=%3 p35=%4 p45=%5")
+                                .arg(sel.width()).arg(sel.height())
+                                .arg(int(sel.constScanLine(22)[22]))
+                                .arg(int(sel.constScanLine(28)[35]))
+                                .arg(int(sel.constScanLine(35)[45]))));
+        QVERIFY(sel.constScanLine(28)[35] > 200);  // ...and (40,30)
+        QVERIFY(sel.constScanLine(35)[45] == 0);   // outside both interpretations
+    }
+
+    void liquifyShiftClickWarpsAlongSegment()
+    {
+        // Dot-press (no warp in Forward mode), then Shift+click across the
+        // edge: stamps along the segment push the edge right.
+        Document doc(60, 30);
+        QImage bitmap(60, 30, QImage::Format_ARGB32);
+        for (int y = 0; y < 30; ++y)
+            for (int x = 0; x < 60; ++x)
+                bitmap.setPixel(x, y, x < 30 ? qRgb(0, 0, 0) : qRgb(255, 255, 255));
+        auto layer = makeImageLayer(doc, 60, 30, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        LiquifyTool tool;
+        tool.setMode(0);
+        tool.setBrushSize(20);
+        tool.setStrength(1.0);
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(28, 15));
+        auto rel = makeMouse(QEvent::MouseButtonRelease, QPointF(28, 15));
+        tool.mousePress(&press, QPointF(28, 15), ctx);
+        tool.mouseRelease(&rel, QPointF(28, 15), ctx);
+        auto pressShift = makeMouse(QEvent::MouseButtonPress, QPointF(48, 15), Qt::ShiftModifier);
+        auto rel2 = makeMouse(QEvent::MouseButtonRelease, QPointF(48, 15));
+        tool.mousePress(&pressShift, QPointF(48, 15), ctx);
+        tool.mouseRelease(&rel2, QPointF(48, 15), ctx);
+
+        const auto* result = static_cast<const ImageLayer*>(doc.findLayer(layerId));
+        const QImage out = doc.assets().decodedImage(result->assetId);
+        QVERIFY2(qRed(out.pixel(35, 15)) < 128,
+                 qPrintable(QStringLiteral("pushed edge red=%1").arg(qRed(out.pixel(35, 15)))));
+    }
+
     void quickSelectionGrowsAlongEdgesAndSubtracts()
     {
         Document doc(60, 30);

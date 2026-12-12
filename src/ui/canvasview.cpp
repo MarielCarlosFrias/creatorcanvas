@@ -1292,6 +1292,14 @@ void CanvasView::wheelEvent(QWheelEvent* event)
         return;
     }
     if (delta == 0) {
+        // Pinça de trackpad (Ctrl+pixelDelta, sem passos de roda): zoom suave.
+        if (ctrl && pixels.y() != 0.0) {
+            m_transform->zoomAt(event->position(),
+                                std::exp(pixels.y() * 0.004));
+            update();
+            event->accept();
+            return;
+        }
         event->ignore();
         return;
     }
@@ -1656,7 +1664,8 @@ void CanvasView::mouseMoveEvent(QMouseEvent* event)
             }
             const QPointF docNow = deviceToDoc().map(QPointF(event->pos()));
             AffineTransform t = m_gestureHandler.updateTransform(
-                docNow, event->modifiers().testFlag(Qt::ShiftModifier));
+                docNow, event->modifiers().testFlag(Qt::ShiftModifier),
+                event->modifiers().testFlag(Qt::AltModifier));
 
             if (m_gestureHandler.gestureType() == CanvasGestureType::Move) {
                 if (m_multiSelection.size() > 1) {

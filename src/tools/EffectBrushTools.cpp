@@ -247,6 +247,7 @@ void LiquifyTool::clearGesture()
 
 void LiquifyTool::cancel(const ToolContext& ctx)
 {
+    m_hasLineAnchor = false;
     if (m_isPainting && ctx.clearLayerPreview)
         ctx.clearLayerPreview();
     clearGesture();
@@ -367,12 +368,30 @@ void LiquifyTool::mousePress(QMouseEvent* event, const QPointF& docPos, const To
         return;
     m_workingImage = pixels.copy().convertToFormat(QImage::Format_ARGB32_Premultiplied);
     m_originalImage = pixels.copy();
-    m_prevLocal = documentToLayerPoint(*ctx.document, *img, docPos);
+    const QPointF localPos = documentToLayerPoint(*ctx.document, *img, docPos);
+    const bool shiftLine = event->modifiers().testFlag(Qt::ShiftModifier)
+        && m_hasLineAnchor && m_lineAnchorLayerId == img->id();
+    const QPointF startLocal = shiftLine ? m_lineAnchorLocal : localPos;
+    m_prevLocal = localPos;
+    m_lineAnchorLocal = localPos;
+    m_lineAnchorLayerId = img->id();
+    m_hasLineAnchor = true;
     m_hoverLocal = m_prevLocal;
     m_hoverValid = true;
     m_isPainting = true;
-    if (m_mode != 0)
+    if (shiftLine) {
+        // Deforma ao longo do segmento âncora->clique (como um arrasto rápido).
+        const double dist = QLineF(startLocal, localPos).length();
+        const double spacing = std::max(2.0, m_size * 0.25);
+        const int stamps = std::max(1, static_cast<int>(std::ceil(dist / spacing)));
+        const QPointF segDir = dist > 0.0 ? (localPos - startLocal) / dist : QPointF(0, 0);
+        for (int i = 1; i <= stamps; ++i) {
+            const double t = static_cast<double>(i) / stamps;
+            warpStamp(startLocal + (localPos - startLocal) * t, segDir);
+        }
+    } else if (m_mode != 0) {
         warpStamp(m_prevLocal, QPointF(0, 0));
+    }
     if (ctx.setLayerPreview)
         ctx.setLayerPreview(m_layerId, m_workingImage);
     if (ctx.requestUpdate)
@@ -401,6 +420,9 @@ void LiquifyTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Too
             warpStamp(m_prevLocal + (local - m_prevLocal) * t, segDir);
         }
         m_prevLocal = local;
+        m_lineAnchorLocal = local;
+        m_lineAnchorLayerId = m_layerId;
+        m_hasLineAnchor = true;
         if (ctx.setLayerPreview)
             ctx.setLayerPreview(m_layerId, m_workingImage);
     }

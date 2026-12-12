@@ -147,7 +147,7 @@ void CanvasGestureHandler::startMove(const Layer& layer, const QPointF& docPos, 
     }
 }
 
-AffineTransform CanvasGestureHandler::updateTransform(const QPointF& docNow, bool proportional) const
+AffineTransform CanvasGestureHandler::updateTransform(const QPointF& docNow, bool proportional, bool fromCenter) const
 {
     AffineTransform t = m_gestureStart;
 
@@ -170,10 +170,12 @@ AffineTransform CanvasGestureHandler::updateTransform(const QPointF& docNow, boo
         const QTransform inv = m_layerToDocument.inverted();
         const QPointF localNow = inv.map(docNow);
         const QPointF center = m_gestureBounds.center();
-        const double dx = localNow.x() - m_fixedLocal.x();
-        const double dy = localNow.y() - m_fixedLocal.y();
-        const double px = m_localPress.x() - m_fixedLocal.x();
-        const double py = m_localPress.y() - m_fixedLocal.y();
+        const QPointF fixedLocal = fromCenter ? center : m_fixedLocal;
+        const QPointF fixedDoc = fromCenter ? m_layerToDocument.map(center) : m_fixedDoc;
+        const double dx = localNow.x() - fixedLocal.x();
+        const double dy = localNow.y() - fixedLocal.y();
+        const double px = m_localPress.x() - fixedLocal.x();
+        const double py = m_localPress.y() - fixedLocal.y();
 
         if (m_activeHandle == 5 || m_activeHandle == 7) {
             if (qAbs(px) > 1e-6) {
@@ -213,8 +215,8 @@ AffineTransform CanvasGestureHandler::updateTransform(const QPointF& docNow, boo
             linear.shear(t.shearX, t.shearY);
         linear.scale(t.scaleX, t.scaleY);
         linear.translate(-center.x(), -center.y());
-        t.position = m_parentToDocument.inverted().map(m_fixedDoc)
-                     - linear.map(m_fixedLocal);
+        t.position = m_parentToDocument.inverted().map(fixedDoc)
+                     - linear.map(fixedLocal);
         return t;
     }
 

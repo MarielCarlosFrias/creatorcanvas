@@ -45,6 +45,7 @@ private slots:
     void testRulerStepsAdaptToZoom();
     void testEyedropperDragSamplesContinuously();
     void testBracketKeysResizeMoreBrushTools();
+    void testCtrlTrackpadWheelPinchZooms();
     void testSharedInstanceCachesSessionPerModelPath();
     void testApplyMatteSubjectHoleSpecksAndCancel();
 };
@@ -703,6 +704,29 @@ void TestAiQuick::testBracketKeysResizeMoreBrushTools()
     const int hist0 = canvas.historyBrushSize();
     QTest::keyPress(&canvas, Qt::Key_BracketLeft);
     QCOMPARE(canvas.historyBrushSize(), hist0 - 2);
+}
+
+void TestAiQuick::testCtrlTrackpadWheelPinchZooms()
+{
+    // Ctrl + pixelDelta (trackpad pinch, no wheel notches) zooms smoothly
+    // instead of being ignored.
+    Document doc(64, 64);
+    LayerId layerId;
+    QVERIFY(doc.addLayer(makeRed64Layer(doc, layerId)));
+
+    CanvasView view;
+    view.setDocument(&doc);
+    view.resize(256, 256);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    const double zoom0 = view.zoom();
+    QWheelEvent ev(QPointF(128, 128), QPointF(128, 128), QPoint(0, 10),
+                   QPoint(0, 0), Qt::NoButton, Qt::ControlModifier,
+                   Qt::ScrollPhase::NoScrollPhase, false);
+    QApplication::sendEvent(&view, &ev);
+    QVERIFY2(view.zoom() > zoom0 * 1.02,
+             qPrintable(QStringLiteral("zoom %1 -> %2").arg(zoom0).arg(view.zoom())));
 }
 
 QTEST_MAIN(TestAiQuick)

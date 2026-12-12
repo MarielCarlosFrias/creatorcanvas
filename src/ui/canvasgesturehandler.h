@@ -53,7 +53,10 @@ public:
     void startMove(const Layer& layer, const QPointF& docPos, const QList<Layer*>& multiLayers = {});
 
     /// Computa a nova transformação da camada com base na posição atual no documento
-    AffineTransform updateTransform(const QPointF& docNow, bool proportional = false) const;
+    /// `fromCenter` (Alt durante a escala): o ponto fixo passa a ser o
+    /// centro dos bounds em vez do canto/lado oposto ao handle.
+    AffineTransform updateTransform(const QPointF& docNow, bool proportional = false,
+                                    bool fromCenter = false) const;
 
     /// Computa o delta de movimento para multi-seleção ou translação
     QPointF computeMoveDelta(const QPointF& docNow) const;

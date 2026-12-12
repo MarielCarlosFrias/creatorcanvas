@@ -217,7 +217,8 @@ namespace {
 // variação proporcional do tamanho dos bounds a partir da transformação inicial.
 void applyScale(Layer* layer, const Document& doc, const AffineTransform& initialTransform,
                 AffineTransform& t, const QPointF& delta,
-                int activeHandle, const QPointF& anchorDocPos, bool proportional = false)
+                int activeHandle, const QPointF& anchorDocPos, bool proportional = false,
+                bool fromCenter = false)
 {
     if (!layer) return;
     const QRectF cb = layer->contentBounds();
@@ -229,8 +230,9 @@ void applyScale(Layer* layer, const Document& doc, const AffineTransform& initia
         return;
 
     QRectF r = docBounds;
-    const double dx = delta.x();
-    const double dy = delta.y();
+    // Escalar a partir do centro: o lado arrastado move o dobro.
+    const double dx = fromCenter ? delta.x() * 2.0 : delta.x();
+    const double dy = fromCenter ? delta.y() * 2.0 : delta.y();
 
     // Cada handle move lados específicos do rect.
     switch (activeHandle) {
@@ -334,6 +336,7 @@ void applyRotate(Layer* layer, const Document& doc, const AffineTransform& initi
 void SelectTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
 {
     const bool shiftHeld = event && event->modifiers().testFlag(Qt::ShiftModifier);
+    const bool altHeld = event && event->modifiers().testFlag(Qt::AltModifier);
     if (!ctx.document || m_gesture == Gesture::None)
         return;
 
@@ -371,7 +374,8 @@ void SelectTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Tool
             // mutar o membro direto (que não notificava nada).
             ctx.document->setLayerTransform(id, t);
         } else if (m_gesture == Gesture::Scale) {
-            // Ponto de ancoragem: oposto ao handle arrastado.
+            // Ponto de ancoragem: oposto ao handle arrastado (ou o centro
+            // da seleção com Alt durante a escala).
             QPointF anchor = selectionCenter;
             if (m_selectedLayers.size() == 1) {
                 const QRectF cb = layer->contentBounds();
@@ -379,8 +383,11 @@ void SelectTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Tool
                     const QTransform mat = layerToDocumentMatrix(*ctx.document, *layer, initialT);
                     const QRectF docBounds = mat.mapRect(cb);
                     if (!docBounds.isEmpty()) {
-                        // O ponto fixo é o canto/lado oposto ao handle ativo.
-                        switch (m_activeHandle) {
+                        // O ponto fixo é o canto/lado oposto ao handle ativo
+                        // (ou o centro dos bounds com Alt).
+                        if (altHeld) {
+                            anchor = docBounds.center();
+                        } else switch (m_activeHandle) {
                         case 0: anchor = docBounds.bottomRight(); break; // TL <-> BR
                         case 1: anchor = QPointF(docBounds.center().x(), docBounds.bottom()); break; // T <-> base
                         case 2: anchor = docBounds.bottomLeft(); break; // TR <-> BL
@@ -394,7 +401,7 @@ void SelectTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const Tool
                     }
                 }
             }
-            applyScale(layer, *ctx.document, initialT, t, delta, m_activeHandle, anchor, shiftHeld);
+            applyScale(layer, *ctx.document, initialT, t, delta, m_activeHandle, anchor, shiftHeld, altHeld);
             ctx.document->setLayerTransform(id, t);
         } else if (m_gesture == Gesture::Rotate) {
             applyRotate(layer, *ctx.document, initialT, t, docPos, m_dragStartDocPos, selectionCenter, shiftHeld);
