@@ -37,7 +37,11 @@ enum class CanvasTool {
     VectorNodes, // edição de nós do caminho (avançado)
     QuickSelection, // seleção rápida por pincel edge-aware
     Hand,      // deslocar a vista (pan)
-    Zoom       // zoom por clique/arrasto
+    Zoom,      // zoom por clique/arrasto
+    HistoryBrush, // pinta a partir de um estado anterior do histórico
+    Liquify,    // deformação livre (forward warp/twirl/pucker/bloat)
+    TypeMask,   // texto como seleção de píxeis
+    Frame       // quadro placeholder de imagem
 };
 
 /// Individual color-channel painting target (Channels panel).
@@ -62,6 +66,7 @@ struct ToolContext {
     bool snapToGrid = false;
     bool paintIntoMask = false; // brush paints into selected layer's alphaMask
     qreal eventPressure = 1.0; // pressão da caneta do evento actual (tablet); 1 = rato
+    bool brushTipCursor = false; // cursor com a forma real da ponta (Caps Lock)
     PaintChannel paintIntoChannel = PaintChannel::None; // paint one color channel
     int gridSpacing = 20;
     int safeZoneMode = 0;
@@ -77,6 +82,10 @@ struct ToolContext {
     /// renderiza por cima da camada sem criar assets no documento.
     std::function<void(const LayerId&, const QImage&)> setLayerPreview;
     std::function<void()> clearLayerPreview;
+    /// Pedido de preenchimento de quadro (MainWindow abre o diálogo de ficheiro).
+    std::function<void(const LayerId&)> requestFrameFill;
+    /// Pedido de máscara de tipo (MainWindow abre o diálogo de texto).
+    std::function<void(const QPointF&)> requestTypeMask;
     /// Navegação da vista (ferramentas Mão/Zoom), via CanvasView.
     std::function<void(const QPointF&)> panByWidget;
     std::function<void(const QPointF&, qreal)> zoomAtWidget;

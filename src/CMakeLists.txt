@@ -248,6 +248,10 @@ add_library(cc_tools STATIC
     tools/QuickSelectTool.cpp
     tools/ViewTools.h
     tools/ViewTools.cpp
+    tools/EffectBrushTools.h
+    tools/EffectBrushTools.cpp
+    tools/FrameTool.h
+    tools/FrameTool.cpp
 )
 target_link_libraries(cc_tools PUBLIC Qt6::Core Qt6::Gui cc_core cc_localization)
 target_include_directories(cc_tools PUBLIC ${PROJECT_SOURCE_DIR}/src)

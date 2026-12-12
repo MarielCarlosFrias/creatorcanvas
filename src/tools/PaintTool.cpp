@@ -427,6 +427,7 @@ void PaintTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
         return;
     // Pressão do tablet (1.0 com rato): multiplica a opacidade do traço.
     m_params.pressure = ctx.eventPressure;
+    m_mixerLoaded = false;
     if (ctx.paintIntoMask) { mousePressMask(event, docPos, ctx); return; }
     if (ctx.paintIntoChannel != PaintChannel::None) { mousePressChannel(event, docPos, ctx); return; }
 
@@ -500,9 +501,12 @@ void PaintTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
     m_prevPointLocal = localPos;
     m_isPainting = true;
 
-    ImageProcessing::paintStrokeInPlace(
-        m_workingImage, m_prevPointLocal, localPos,
-        m_params);
+    if (m_params.type == ImageProcessing::BrushType::MixerBrush)
+        paintMixerSegment(m_prevPointLocal, localPos);
+    else
+        ImageProcessing::paintStrokeInPlace(
+            m_workingImage, m_prevPointLocal, localPos,
+            m_params);
 
     if (ctx.setLayerPreview)
         ctx.setLayerPreview(m_activeLayerId, m_workingImage);
@@ -510,6 +514,55 @@ void PaintTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
     if (ctx.requestUpdate)
         ctx.requestUpdate();
     event->accept();
+}
+
+void PaintTool::paintMixerSegment(const QPointF& prevLocal, const QPointF& curLocal)
+{
+    if (m_workingImage.isNull())
+        return;
+    const int r = std::max(1, m_params.size / 2);
+    auto sampleAverage = [this, r](const QPointF& center) {
+        long sr = 0, sg = 0, sb = 0, sa = 0, count = 0;
+        const int cx = qRound(center.x());
+        const int cy = qRound(center.y());
+        for (int y = std::max(0, cy - r); y <= std::min(m_workingImage.height() - 1, cy + r); ++y) {
+            for (int x = std::max(0, cx - r); x <= std::min(m_workingImage.width() - 1, cx + r); ++x) {
+                if (std::hypot(x - center.x(), y - center.y()) > r)
+                    continue;
+                const QColor c = m_workingImage.pixelColor(x, y);
+                sr += c.red(); sg += c.green(); sb += c.blue(); sa += c.alpha();
+                ++count;
+            }
+        }
+        if (count == 0)
+            return m_params.color;
+        return QColor(static_cast<int>(sr / count), static_cast<int>(sg / count),
+                      static_cast<int>(sb / count), static_cast<int>(sa / count));
+    };
+
+    const double dist = QLineF(prevLocal, curLocal).length();
+    const double spacing = std::max(1.0, m_params.size * 0.5);
+    const int stamps = std::max(1, static_cast<int>(std::ceil(dist / spacing)));
+    const double wet = std::clamp(m_params.mixWetness, 0.0, 1.0);
+    for (int i = 0; i <= stamps; ++i) {
+        const double t = stamps > 0 ? static_cast<double>(i) / stamps : 0.0;
+        const QPointF pt = prevLocal + (curLocal - prevLocal) * t;
+        const QColor sampled = sampleAverage(pt);
+        if (!m_mixerLoaded) {
+            m_mixerColor = sampled;
+            m_mixerLoaded = true;
+        } else {
+            m_mixerColor = QColor(
+                qRound(m_mixerColor.red() * (1.0 - wet) + sampled.red() * wet),
+                qRound(m_mixerColor.green() * (1.0 - wet) + sampled.green() * wet),
+                qRound(m_mixerColor.blue() * (1.0 - wet) + sampled.blue() * wet),
+                qRound(m_mixerColor.alpha() * (1.0 - wet) + sampled.alpha() * wet));
+        }
+        ImageProcessing::BrushParams p = m_params;
+        p.type = ImageProcessing::BrushType::Brush;
+        p.color = m_mixerColor;
+        ImageProcessing::paintStrokeInPlace(m_workingImage, pt, pt, p);
+    }
 }
 
 void PaintTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
@@ -526,9 +579,12 @@ void PaintTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolC
         if (layer && layer->type() == LayerType::Image) {
             const QPointF localPos = documentToLayerPoint(*ctx.document, *layer, docPos);
 
-            ImageProcessing::paintStrokeInPlace(
-                m_workingImage, m_prevPointLocal, localPos,
-                m_params);
+            if (m_params.type == ImageProcessing::BrushType::MixerBrush)
+                paintMixerSegment(m_prevPointLocal, localPos);
+            else
+                ImageProcessing::paintStrokeInPlace(
+                    m_workingImage, m_prevPointLocal, localPos,
+                    m_params);
 
             m_prevPointLocal = localPos;
 
@@ -637,6 +693,38 @@ void PaintTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
     if (ctx.document && !m_activeLayerId.isNull()) {
         if (Layer* layer = ctx.document->findLayer(m_activeLayerId); layer)
             radius = layerBrushScreenRadius(ctx, *layer, m_params.size * 0.5);
+    }
+
+    if (ctx.brushTipCursor) {
+        // Cursor com a forma real da ponta: miniatura da textura (com
+        // rotação para o pincel Rotation) ou disco sólido na cor actual.
+        const int diam = std::max(2, static_cast<int>(std::round(radius * 2.0)));
+        const bool textured = (m_params.type == ImageProcessing::BrushType::Texture
+                               || m_params.type == ImageProcessing::BrushType::PatternStamp
+                               || m_params.type == ImageProcessing::BrushType::Rotation)
+                              && !m_params.texture.isNull();
+        if (textured) {
+            const QImage thumb = m_params.texture.scaled(
+                diam, diam, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            painter->save();
+            painter->translate(devP);
+            if (m_params.type == ImageProcessing::BrushType::Rotation)
+                painter->rotate(m_params.rotation);
+            QPainterPath clip;
+            clip.addEllipse(QPointF(0, 0), radius, radius);
+            painter->setClipPath(clip);
+            painter->setOpacity(std::clamp(m_params.opacity * m_params.pressure, 0.0, 1.0));
+            painter->drawImage(QPointF(-thumb.width() / 2.0, -thumb.height() / 2.0), thumb);
+            painter->restore();
+        } else {
+            QColor c = m_params.color;
+            c.setAlphaF(0.45 * std::clamp(m_params.opacity * m_params.pressure, 0.0, 1.0));
+            painter->setPen(QPen(QColor(255, 255, 255, 200), 1.0));
+            painter->setBrush(c);
+            painter->drawEllipse(devP, radius, radius);
+        }
+        painter->restore();
+        return;
     }
 
     QPen cursorPen(QColor(255, 255, 255, 200), 1.0);

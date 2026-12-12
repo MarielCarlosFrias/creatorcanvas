@@ -496,6 +496,28 @@ void CloneStampTool::cancel(const ToolContext& ctx)
 }
 
 // ============================================================================
+// --- Type Mask Tool ---
+// ============================================================================
+
+void TypeMaskTool::activate(const ToolContext& ctx)
+{
+    if (ctx.requestStatusMessage) {
+        const QString msg = ctx.i18n ? ctx.i18n->t("editor", "canvas.status.typeMaskHelp")
+                                     : QStringLiteral("Type Mask: click where the text selection should start.");
+        ctx.requestStatusMessage(msg);
+    }
+}
+
+void TypeMaskTool::mousePress(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx)
+{
+    if (!ctx.document || !event || event->button() != Qt::LeftButton)
+        return;
+    if (ctx.requestTypeMask)
+        ctx.requestTypeMask(docPos);
+    event->accept();
+}
+
+// ============================================================================
 // --- Flood Fill Tool ---
 // ============================================================================
 

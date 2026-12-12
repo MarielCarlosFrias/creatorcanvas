@@ -182,7 +182,8 @@ void GradientTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const To
         const QPointF localEnd = toLocal(ctx, img, m_endDoc);
 
         const QImage result = ImageProcessing::paintGradient(
-            m_origBitmap, localStart, localEnd, m_startColor, m_endColor, m_radial,
+            m_origBitmap, localStart, localEnd, m_startColor, m_endColor,
+            static_cast<ImageProcessing::GradientMode>(m_mode),
             m_opacity, previewMask);
         if (!result.isNull()) {
             ctx.setLayerPreview(m_layerId, result);
@@ -233,7 +234,8 @@ void GradientTool::mouseRelease(QMouseEvent* event, const QPointF& docPos, const
     const QPointF localEnd = toLocal(ctx, img, m_endDoc);
 
     const QImage result = ImageProcessing::paintGradient(
-        bitmap, localStart, localEnd, m_startColor, m_endColor, m_radial,
+        bitmap, localStart, localEnd, m_startColor, m_endColor,
+        static_cast<ImageProcessing::GradientMode>(m_mode),
         m_opacity, mask);
     if (!result.isNull() && result != bitmap) {
         commitImageBitmap(ctx, m_layerId, m_origAssetId, m_origWidth, m_origHeight,
@@ -272,7 +274,7 @@ void GradientTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
     QPen pen(QColor(255, 255, 255, 230), 1.5, Qt::DashLine);
     painter->setPen(pen);
     painter->setBrush(Qt::NoBrush);
-    if (m_radial) {
+    if (m_mode == 1) {
         const double r = QLineF(start, end).length();
         painter->drawEllipse(start, r, r);
     } else {
@@ -280,7 +282,7 @@ void GradientTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
     }
 
     painter->setPen(QPen(QColor(0, 0, 0, 140), 1.0, Qt::DotLine));
-    if (m_radial) {
+    if (m_mode == 1) {
         const double r = QLineF(start, end).length();
         painter->drawEllipse(start, r + 1.0, r + 1.0);
     } else {

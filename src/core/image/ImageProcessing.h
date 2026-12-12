@@ -38,7 +38,8 @@ public:
 
     enum class BrushType {
         Brush, Pencil, Highlighter, Airbrush, Eraser,
-        Texture, Scatter, Rotation
+        Texture, Scatter, Rotation,
+        ColorReplacement, PatternStamp, MixerBrush
     };
 
     struct BrushParams {
@@ -54,6 +55,11 @@ public:
         qreal hardness = 1.0; // 1 = borda sólida, 0 = mancha totalmente suave
         QImage texture;
         qreal textureScale = 1.0;
+        /// ColorReplacement: 0=Hue, 1=Saturation, 2=Color, 3=Luminosity.
+        int replacementMode = 2;
+        /// MixerBrush wetness (0..1): quão depressa o reservatório de tinta
+        /// se mistura com a cor amostrada do canvas (usado pela ferramenta).
+        qreal mixWetness = 0.25;
     };
 
     static QImage paintStroke(const QImage& target, const QPointF& prevPoint, const QPointF& curPoint,
@@ -67,6 +73,11 @@ public:
                                    const BrushParams& params);
     static QImage floodFill(const QImage& source, const QPoint& seedPoint,
                             const QColor& fillColor, int tolerance = 20);
+
+    /// Content-Aware Scale: seam carving resize. Removes/inserts the
+    /// lowest-energy seams first, preserving high-energy (important)
+    /// content. Falls back to smooth scaling for very large deltas.
+    static QImage contentAwareScale(const QImage& source, int newWidth, int newHeight);
 
     enum class RetouchMode {
         Blur, Sharpen, Smudge, Dodge, Burn, Sponge
@@ -93,9 +104,10 @@ public:
     /// antes de chamar; em caso de incompatibilidade preferem substituir.
     static QImage combineSelections(const QImage& base, const QImage& overlay,
                                     bool subtract);
+    enum class GradientMode { Linear, Radial, Angular, Reflected, Diamond };
     static QImage paintGradient(const QImage& target, const QPointF& start,
                                 const QPointF& end, const QColor& startColor,
-                                const QColor& endColor, bool radial = false,
+                                const QColor& endColor, GradientMode mode = GradientMode::Linear,
                                 qreal opacity = 1.0, const QImage& mask = {});
 
     static QImage adjustColors(const QImage& source, double brightness, double contrast,

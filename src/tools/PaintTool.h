@@ -46,11 +46,17 @@ public:
     void setRotation(qreal degrees) { m_params.rotation = degrees; }
     void setRotationJitter(qreal degrees) { m_params.rotationJitter = degrees; }
     void setTextureScale(qreal scale) { m_params.textureScale = scale; }
+    void setReplacementMode(int mode) { m_params.replacementMode = qBound(0, mode, 3); }
+    void setMixWetness(qreal wetness) { m_params.mixWetness = qBound(0.0, wetness, 1.0); }
     void setTexture(const QImage& texture) { m_params.texture = texture; }
     const QImage& texture() const { return m_params.texture; }
 
 private:
     ImageProcessing::BrushParams m_params;
+    // Misturador: reservatório de tinta que se mistura com o canvas.
+    QColor m_mixerColor;
+    bool m_mixerLoaded = false;
+    void paintMixerSegment(const QPointF& prevLocal, const QPointF& curLocal);
 
     bool m_isPainting = false;
     bool m_hoverValid = false;

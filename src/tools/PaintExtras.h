@@ -29,8 +29,10 @@ public:
     void drawOverlay(QPainter* painter, const ToolContext& ctx) override;
     void cancel(const ToolContext& ctx) override;
 
-    void setRadial(bool radial) { m_radial = radial; }
-    bool isRadial() const { return m_radial; }
+    void setRadial(bool radial) { m_mode = radial ? 1 : 0; }
+    bool isRadial() const { return m_mode == 1; }
+    void setMode(int mode) { m_mode = qBound(0, mode, 4); }
+    int mode() const { return m_mode; }
     void setStartColor(const QColor& color) { m_startColor = color; }
     QColor startColor() const { return m_startColor; }
     void setEndColor(const QColor& color) { m_endColor = color; }
@@ -39,7 +41,7 @@ public:
     qreal opacity() const { return m_opacity; }
 
 private:
-    bool m_radial = false;
+    int m_mode = 0; // GradientMode: 0 linear, 1 radial, 2 angular, 3 reflected, 4 diamond
     QColor m_startColor = QColor(61, 126, 255);
     QColor m_endColor = QColor(0, 0, 0, 0);
     qreal m_opacity = 1.0;

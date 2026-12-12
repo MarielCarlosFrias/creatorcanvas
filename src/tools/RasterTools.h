@@ -95,6 +95,20 @@ private:
     AffineTransform m_origTransform;
 };
 
+/// Type Mask: click asks (via MainWindow) for text and turns it into a
+/// pixel selection in the shape of the glyphs.
+class TypeMaskTool final : public ICanvasTool
+{
+public:
+    TypeMaskTool() = default;
+    ~TypeMaskTool() override = default;
+
+    CanvasToolType type() const override { return CanvasToolType::TypeMask; }
+
+    void activate(const ToolContext& ctx) override;
+    void mousePress(QMouseEvent* event, const QPointF& docPos, const ToolContext& ctx) override;
+};
+
 /// Modular Tool for Flood Fill bucket
 class FloodFillTool final : public ICanvasTool
 {

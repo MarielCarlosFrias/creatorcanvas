@@ -543,6 +543,93 @@ void ImageProcessing::paintStrokeInPlace(QImage& target, const QPointF& prevPoin
     const int clampedSize = std::clamp(params.size, 1, 300);
     const qreal clampedOpacity = std::clamp(params.opacity * params.pressure, 0.0, 1.0);
 
+    if (params.type == BrushType::ColorReplacement) {
+        // Substituição de cor: mantém a textura/luminosidade do alvo e troca
+        // os canais HSL escolhidos pela cor do pincel, carimbo a carimbo.
+        const QColor brushColor = params.color;
+        const int brushH = brushColor.hue();
+        const int brushS = brushColor.saturation();
+        const int brushL = brushColor.lightness();
+        const double dist = QLineF(prevPoint, curPoint).length();
+        const double spacing = std::max(1.0, clampedSize * 0.25);
+        const int stamps = std::max(1, static_cast<int>(std::ceil(dist / spacing)));
+        const int r = clampedSize / 2;
+        for (int s = 0; s <= stamps; ++s) {
+            const double t = stamps > 0 ? static_cast<double>(s) / stamps : 0.0;
+            const QPointF pt = prevPoint + (curPoint - prevPoint) * t;
+            const int cx = qRound(pt.x());
+            const int cy = qRound(pt.y());
+            const int x0 = std::max(0, cx - r);
+            const int x1 = std::min(target.width() - 1, cx + r);
+            const int y0 = std::max(0, cy - r);
+            const int y1 = std::min(target.height() - 1, cy + r);
+            for (int y = y0; y <= y1; ++y) {
+                QRgb* row = reinterpret_cast<QRgb*>(target.scanLine(y));
+                for (int x = x0; x <= x1; ++x) {
+                    const double d = std::hypot(x - pt.x(), y - pt.y());
+                    if (d > r + 0.5)
+                        continue;
+                    const double edge = std::clamp(r + 0.5 - d, 0.0, 1.0);
+                    const double a = clampedOpacity * edge;
+                    if (a <= 0.0)
+                        continue;
+                    const QRgb dst = row[x];
+                    const int da = qAlpha(dst);
+                    if (da == 0)
+                        continue;
+                    // target está premultiplied: desfazer para ler o HSL real.
+                    const QColor tc = QColor::fromRgba(qRgba(
+                        qRed(dst) * 255 / da, qGreen(dst) * 255 / da, qBlue(dst) * 255 / da, da));
+                    int th = tc.hue();
+                    int ts = tc.saturation();
+                    int tl = tc.lightness();
+                    switch (params.replacementMode) {
+                    case 0: if (brushH >= 0) th = brushH; break;              // Hue
+                    case 1: ts = brushS; break;                               // Saturation
+                    case 3: tl = brushL; break;                               // Luminosity
+                    case 2:
+                    default: if (brushH >= 0) th = brushH; ts = brushS; break; // Color
+                    }
+                    const QColor replaced = QColor::fromHsl(th < 0 ? 0 : th, ts, tl);
+                    const int orr = qRound(qRed(dst) + (replaced.red() * da / 255.0 - qRed(dst)) * a);
+                    const int ogg = qRound(qGreen(dst) + (replaced.green() * da / 255.0 - qGreen(dst)) * a);
+                    const int obb = qRound(qBlue(dst) + (replaced.blue() * da / 255.0 - qBlue(dst)) * a);
+                    row[x] = qRgba(std::clamp(orr, 0, da), std::clamp(ogg, 0, da),
+                                   std::clamp(obb, 0, da), da);
+                }
+            }
+        }
+        return;
+    }
+
+    if (params.type == BrushType::PatternStamp && !params.texture.isNull()) {
+        // Carimbo de padrão: a textura ladrilha a imagem inteira (origem em
+        // 0,0 -> alinhamento estável entre segmentos); o pincel recorta com
+        // elipses ao longo do traço.
+        QPainter painter(&target);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setOpacity(clampedOpacity);
+        const int stampSize = std::max(1, static_cast<int>(
+            clampedSize * std::clamp(params.textureScale, 0.05, 4.0)));
+        // O ladrilho tem de cobrir o pincel: escala a textura para o tamanho
+        // do carimbo; a origem fixa mantém o padrão estável no canvas.
+        const QImage tile = params.texture.scaled(stampSize, stampSize,
+                                                  Qt::KeepAspectRatio,
+                                                  Qt::SmoothTransformation);
+        painter.setBrushOrigin(QPointF(0, 0));
+        painter.setBrush(QBrush(tile));
+        painter.setPen(Qt::NoPen);
+        const double dist = QLineF(prevPoint, curPoint).length();
+        const double spacing = std::max(1.0, clampedSize * 0.5);
+        const int stamps = std::max(1, static_cast<int>(std::ceil(dist / spacing)));
+        for (int s = 0; s <= stamps; ++s) {
+            const double t = stamps > 0 ? static_cast<double>(s) / stamps : 0.0;
+            const QPointF pt = prevPoint + (curPoint - prevPoint) * t;
+            painter.drawEllipse(pt, clampedSize / 2.0, clampedSize / 2.0);
+        }
+        return;
+    }
+
     // Os tipos clássicos compartilham o rasterizador consolidado acima. A
     // versão anterior deste overload apenas desenhava o tipo Brush e fazia os
     // demais aparentarem funcionar, mas sem alterar um único pixel.
@@ -825,6 +912,143 @@ QImage ImageProcessing::adjustColors(const QImage& source, double brightness, do
     }
 
     return result;
+}
+
+namespace {
+
+QImage transposeImage(const QImage& img)
+{
+    QImage out(img.height(), img.width(), img.format());
+    for (int y = 0; y < img.height(); ++y) {
+        const QRgb* row = reinterpret_cast<const QRgb*>(img.constScanLine(y));
+        for (int x = 0; x < img.width(); ++x) {
+            QRgb* orow = reinterpret_cast<QRgb*>(out.scanLine(x));
+            orow[y] = row[x];
+        }
+    }
+    return out;
+}
+
+std::vector<int> lowestEnergyVerticalSeam(const QImage& img)
+{
+    const int w = img.width();
+    const int h = img.height();
+    std::vector<double> cost(static_cast<std::size_t>(w) * h, 0.0);
+    std::vector<int> back(static_cast<std::size_t>(w) * h, 0);
+    auto lum = [&img](int x, int y) {
+        const QRgb p = img.pixel(x, y);
+        return (qRed(p) * 299 + qGreen(p) * 587 + qBlue(p) * 114) / 1000.0;
+    };
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const double dx = lum(std::min(x + 1, w - 1), y) - lum(std::max(x - 1, 0), y);
+            const double dy = lum(x, std::min(y + 1, h - 1)) - lum(x, std::max(y - 1, 0));
+            const double e = std::abs(dx) + std::abs(dy);
+            const std::size_t i = static_cast<std::size_t>(y) * w + x;
+            if (y == 0) {
+                cost[i] = e;
+                continue;
+            }
+            double best = std::numeric_limits<double>::max();
+            int bestX = x;
+            for (int nx = std::max(0, x - 1); nx <= std::min(w - 1, x + 1); ++nx) {
+                const double c = cost[static_cast<std::size_t>(y - 1) * w + nx];
+                if (c < best) { best = c; bestX = nx; }
+            }
+            cost[i] = e + best;
+            back[i] = bestX;
+        }
+    }
+    int bestX = 0;
+    double best = std::numeric_limits<double>::max();
+    for (int x = 0; x < w; ++x) {
+        const double c = cost[static_cast<std::size_t>(h - 1) * w + x];
+        if (c < best) { best = c; bestX = x; }
+    }
+    std::vector<int> seam(h, 0);
+    int cx = bestX;
+    for (int y = h - 1; y >= 0; --y) {
+        seam[y] = cx;
+        cx = back[static_cast<std::size_t>(y) * w + cx];
+    }
+    return seam;
+}
+
+QImage removeVerticalSeams(QImage img, int count)
+{
+    for (int s = 0; s < count && img.width() > 1; ++s) {
+        const std::vector<int> seam = lowestEnergyVerticalSeam(img);
+        QImage out(img.width() - 1, img.height(), img.format());
+        for (int y = 0; y < img.height(); ++y) {
+            const QRgb* inRow = reinterpret_cast<const QRgb*>(img.constScanLine(y));
+            QRgb* outRow = reinterpret_cast<QRgb*>(out.scanLine(y));
+            const int sx = seam[y];
+            std::memcpy(outRow, inRow, static_cast<std::size_t>(sx) * sizeof(QRgb));
+            std::memcpy(outRow + sx, inRow + sx + 1,
+                        static_cast<std::size_t>(img.width() - sx - 1) * sizeof(QRgb));
+        }
+        img = std::move(out);
+    }
+    return img;
+}
+
+QImage insertVerticalSeams(QImage img, int count)
+{
+    for (int s = 0; s < count; ++s) {
+        const std::vector<int> seam = lowestEnergyVerticalSeam(img);
+        QImage out(img.width() + 1, img.height(), img.format());
+        for (int y = 0; y < img.height(); ++y) {
+            const QRgb* inRow = reinterpret_cast<const QRgb*>(img.constScanLine(y));
+            QRgb* outRow = reinterpret_cast<QRgb*>(out.scanLine(y));
+            const int sx = seam[y];
+            std::memcpy(outRow, inRow, static_cast<std::size_t>(sx + 1) * sizeof(QRgb));
+            const QRgb left = inRow[sx];
+            const QRgb right = inRow[std::min(sx + 1, img.width() - 1)];
+            outRow[sx + 1] = qRgba((qRed(left) + qRed(right)) / 2,
+                                   (qGreen(left) + qGreen(right)) / 2,
+                                   (qBlue(left) + qBlue(right)) / 2,
+                                   (qAlpha(left) + qAlpha(right)) / 2);
+            std::memcpy(outRow + sx + 2, inRow + sx + 1,
+                        static_cast<std::size_t>(img.width() - sx - 1) * sizeof(QRgb));
+        }
+        img = std::move(out);
+    }
+    return img;
+}
+
+} // namespace
+
+QImage ImageProcessing::contentAwareScale(const QImage& source, int newWidth, int newHeight)
+{
+    if (source.isNull() || newWidth <= 0 || newHeight <= 0)
+        return source;
+    if (newWidth == source.width() && newHeight == source.height())
+        return source;
+
+    const int dx = newWidth - source.width();
+    const int dy = newHeight - source.height();
+    const qint64 estimatedOps = static_cast<qint64>(std::abs(dx) + std::abs(dy))
+                                * source.width() * source.height();
+    if (estimatedOps > 150'000'000) {
+        // Delta enorme: seam carving custaria minutos; escala suave é honesta.
+        return source.scaled(newWidth, newHeight, Qt::IgnoreAspectRatio,
+                             Qt::SmoothTransformation);
+    }
+
+    QImage result = source.convertToFormat(QImage::Format_ARGB32);
+    if (dx < 0)
+        result = removeVerticalSeams(result, -dx);
+    else if (dx > 0)
+        result = insertVerticalSeams(result, dx);
+    if (dy != 0) {
+        QImage transposed = transposeImage(result);
+        transposed = dy < 0 ? removeVerticalSeams(transposed, -dy)
+                            : insertVerticalSeams(transposed, dy);
+        result = transposeImage(transposed);
+    }
+    return result.format() == source.format()
+               ? result
+               : result.convertToFormat(source.format());
 }
 
 QImage ImageProcessing::applyBlur(const QImage& source, double radius)
@@ -1788,87 +2012,85 @@ QImage ImageProcessing::combineSelections(const QImage& base, const QImage& over
 
 QImage ImageProcessing::paintGradient(const QImage& target, const QPointF& start,
                                       const QPointF& end, const QColor& startColor,
-                                      const QColor& endColor, bool radial,
+                                      const QColor& endColor, GradientMode mode,
                                       qreal opacity, const QImage& mask)
 {
     if (target.isNull() || opacity <= 0.0)
         return target;
 
-    // Caminho rápido (sem máscara — o comum): UM único buffer, o gradiente
-    // é desenhado direto sobre a cópia do alvo. Evita alocar uma segunda
-    // imagem full-size por chamada (a prévia em tempo real chamava isto a
-    // cada mouse-move e travava a UI).
-    if (mask.isNull()) {
-        QImage result = target.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-        QPainter p(&result);
-        p.setRenderHint(QPainter::Antialiasing, true);
-        p.setPen(Qt::NoPen);
-        p.setOpacity(std::clamp(opacity, 0.0, 1.0));
-        if (radial) {
-            const qreal radius = std::max<qreal>(1.0, QLineF(start, end).length());
-            QRadialGradient g(start, radius);
-            g.setColorAt(0.0, startColor);
-            g.setColorAt(1.0, endColor);
-            p.setBrush(QBrush(g));
-        } else {
-            QPointF s = start, e = end;
-            if (QLineF(s, e).length() < 0.5)
-                e = s + QPointF(1.0, 0.0);
-            QLinearGradient g(s, e);
-            g.setColorAt(0.0, startColor);
-            g.setColorAt(1.0, endColor);
-            p.setBrush(QBrush(g));
-        }
-        p.drawRect(result.rect());
-        p.end();
-        return result;
-    }
-
-    QImage gradient(target.size(), QImage::Format_ARGB32_Premultiplied);
-    gradient.fill(Qt::transparent);
-    {
-        QPainter gp(&gradient);
-        gp.setRenderHint(QPainter::Antialiasing, true);
-        gp.setPen(Qt::NoPen);
-        if (radial) {
-            const qreal radius = std::max<qreal>(1.0, QLineF(start, end).length());
-            QRadialGradient g(start, radius);
-            g.setColorAt(0.0, startColor);
-            g.setColorAt(1.0, endColor);
-            gp.setBrush(QBrush(g));
-        } else {
-            QPointF s = start, e = end;
-            if (QLineF(s, e).length() < 0.5)
-                e = s + QPointF(1.0, 0.0);
-            QLinearGradient g(s, e);
-            g.setColorAt(0.0, startColor);
-            g.setColorAt(1.0, endColor);
-            gp.setBrush(QBrush(g));
-        }
-        gp.drawRect(gradient.rect());
-    }
-
-    if (mask.size() == gradient.size()) {
-        const QImage alpha = mask.convertToFormat(QImage::Format_Alpha8);
-        for (int y = 0; y < gradient.height(); ++y) {
-            QRgb* row = reinterpret_cast<QRgb*>(gradient.scanLine(y));
-            const uchar* mrow = alpha.constScanLine(y);
-            for (int x = 0; x < gradient.width(); ++x) {
-                const uchar ma = mrow[x];
-                if (ma >= 255)
-                    continue;
-                const QRgb px = row[x];
-                const int a = qAlpha(px) * ma / 255;
-                row[x] = qRgba(qRed(px), qGreen(px), qBlue(px), a);
-            }
-        }
-    }
-
     QImage result = target.convertToFormat(QImage::Format_ARGB32_Premultiplied);
-    QPainter p(&result);
-    p.setOpacity(std::clamp(opacity, 0.0, 1.0));
-    p.drawImage(0, 0, gradient);
-    p.end();
+    const QImage alphaMask = (mask.size() == target.size())
+                                 ? mask.convertToFormat(QImage::Format_Alpha8)
+                                 : QImage();
+    const double op = std::clamp(opacity, 0.0, 1.0);
+    const QPointF axis = end - start;
+    const double axisLen = std::hypot(axis.x(), axis.y());
+    const QPointF axisUnit = axisLen > 0.5 ? axis / axisLen : QPointF(1, 0);
+    const double axisLenSafe = std::max(1.0, axisLen);
+    const double baseAngle = std::atan2(axis.y(), axis.x());
+
+    auto clampByte = [](double v) { return static_cast<int>(std::clamp(v, 0.0, 255.0)); };
+    const int sr = startColor.red(), sg = startColor.green(), sb = startColor.blue(), sa = startColor.alpha();
+    const int er = endColor.red(), eg = endColor.green(), eb = endColor.blue(), ea = endColor.alpha();
+
+    for (int y = 0; y < result.height(); ++y) {
+        QRgb* row = reinterpret_cast<QRgb*>(result.scanLine(y));
+        const uchar* mrow = alphaMask.isNull() ? nullptr : alphaMask.constScanLine(y);
+        for (int x = 0; x < result.width(); ++x) {
+            const double dx = x - start.x();
+            const double dy = y - start.y();
+            double tt = 0.0;
+            switch (mode) {
+            case GradientMode::Radial:
+                tt = std::clamp(std::hypot(dx, dy) / axisLenSafe, 0.0, 1.0);
+                break;
+            case GradientMode::Angular: {
+                double a = std::atan2(dy, dx) - baseAngle;
+                while (a < 0.0) a += 2.0 * M_PI;
+                while (a >= 2.0 * M_PI) a -= 2.0 * M_PI;
+                tt = a / (2.0 * M_PI);
+                break;
+            }
+            case GradientMode::Diamond: {
+                const double c45 = std::cos(M_PI / 4.0);
+                const double s45 = std::sin(M_PI / 4.0);
+                const double u = dx * c45 + dy * s45;
+                const double v = -dx * s45 + dy * c45;
+                tt = std::clamp((std::abs(u) + std::abs(v)) / axisLenSafe, 0.0, 1.0);
+                break;
+            }
+            case GradientMode::Reflected: {
+                double proj = (dx * axisUnit.x() + dy * axisUnit.y()) / axisLenSafe;
+                double m = std::fmod(proj, 2.0);
+                if (m < 0.0) m += 2.0;
+                tt = m <= 1.0 ? m : 2.0 - m;
+                break;
+            }
+            case GradientMode::Linear:
+            default:
+                tt = std::clamp((dx * axisUnit.x() + dy * axisUnit.y()) / axisLenSafe, 0.0, 1.0);
+                break;
+            }
+            const double maskVal = mrow ? mrow[x] / 255.0 : 1.0;
+            const double a = op * maskVal;
+            if (a <= 0.0)
+                continue;
+            const QRgb dst = row[x];
+            const int da = qAlpha(dst);
+            const int gr = clampByte(sr + (er - sr) * tt);
+            const int gg = clampByte(sg + (eg - sg) * tt);
+            const int gb = clampByte(sb + (eb - sb) * tt);
+            const int ga = clampByte(sa + (ea - sa) * tt);
+            // Fonte premultiplied sobre o destino (source-over com opacidade).
+            const double srcA = ga / 255.0 * a;
+            const double inv = 1.0 - srcA;
+            const int orr = clampByte(gr * srcA + qRed(dst) * inv);
+            const int ogg = clampByte(gg * srcA + qGreen(dst) * inv);
+            const int obb = clampByte(gb * srcA + qBlue(dst) * inv);
+            const int oa = clampByte(ga * a + da * inv);
+            row[x] = qRgba(std::min(orr, oa), std::min(ogg, oa), std::min(obb, oa), oa);
+        }
+    }
     return result;
 }
 
