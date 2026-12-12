@@ -728,6 +728,35 @@ private slots:
         QVERIFY(qRed(out.pixel(55, 15)) > 200); // far right untouched
     }
 
+    void cropAltDragAdjustsFromCenter()
+    {
+        // Alt while dragging the BR crop handle: the TL corner moves
+        // symmetrically (box grows from its centre).
+        Document doc(100, 80);
+        QImage bitmap(100, 80, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        auto layer = makeImageLayer(doc, 100, 80, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        CropTool tool;
+        tool.activate(ctx);
+        tool.setCropRect(QRectF(30, 30, 40, 40)); // centre (50,50), BR at (70,70)
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(70, 70));
+        auto moveAlt = makeMouse(QEvent::MouseMove, QPointF(80, 75), Qt::AltModifier);
+        auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(80, 75));
+        tool.mousePress(&press, QPointF(70, 70), ctx);
+        tool.mouseMove(&moveAlt, QPointF(80, 75), ctx);
+        tool.mouseRelease(&release, QPointF(80, 75), ctx);
+        // BR (+10,+5) from centre -> box (20,25)..(80,75).
+        QCOMPARE(tool.cropRect(), QRectF(20, 25, 60, 50));
+    }
+
     void marqueeAltMidDragCentersRect()
     {
         // Alt pressed MID-drag (not at press, where it means subtract):

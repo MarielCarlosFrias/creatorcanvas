@@ -37,6 +37,25 @@ private slots:
     void testCursorDetermination();
     void testMoveGesture();
     void testRotateGesture();
+    void testRotateSnap15()
+    {
+        // Shift during rotate (snapRotate15) rounds the delta to 15 degrees.
+        cc::CanvasGestureHandler handler;
+        cc::ShapeLayer layer;
+        layer.points = {QPointF(0, 0), QPointF(100, 100)};
+        layer.transform.position = QPointF(100, 100);
+        const QRectF bounds = layer.contentBounds();
+        const QPointF center = layer.transform.matrix(bounds).map(bounds.center());
+        handler.startRotate(layer, QPointF(center.x(), center.y() - 50));
+        // Aim 20 degrees clockwise from straight up: unsnapped would be ~20.
+        const double a = (-90.0 + 20.0) * 3.14159265358979323846 / 180.0;
+        const QPointF now(center.x() + 50 * std::cos(a), center.y() + 50 * std::sin(a));
+        const cc::AffineTransform snapped = handler.updateTransform(now, false, false, true);
+        QVERIFY(qAbs(snapped.rotationDeg - 15.0) < 0.6);
+        const cc::AffineTransform free = handler.updateTransform(now);
+        QVERIFY(qAbs(free.rotationDeg - 20.0) < 1.0);
+    }
+
     void testScaleGesture();
     void testFinishReset();
 };

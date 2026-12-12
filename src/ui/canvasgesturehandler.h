@@ -56,7 +56,7 @@ public:
     /// `fromCenter` (Alt durante a escala): o ponto fixo passa a ser o
     /// centro dos bounds em vez do canto/lado oposto ao handle.
     AffineTransform updateTransform(const QPointF& docNow, bool proportional = false,
-                                    bool fromCenter = false) const;
+                                    bool fromCenter = false, bool snapRotate15 = false) const;
 
     /// Computa o delta de movimento para multi-seleção ou translação
     QPointF computeMoveDelta(const QPointF& docNow) const;

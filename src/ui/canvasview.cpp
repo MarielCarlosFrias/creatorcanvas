@@ -1665,7 +1665,8 @@ void CanvasView::mouseMoveEvent(QMouseEvent* event)
             const QPointF docNow = deviceToDoc().map(QPointF(event->pos()));
             AffineTransform t = m_gestureHandler.updateTransform(
                 docNow, event->modifiers().testFlag(Qt::ShiftModifier),
-                event->modifiers().testFlag(Qt::AltModifier));
+                event->modifiers().testFlag(Qt::AltModifier),
+                event->modifiers().testFlag(Qt::ShiftModifier));
 
             if (m_gestureHandler.gestureType() == CanvasGestureType::Move) {
                 if (m_multiSelection.size() > 1) {

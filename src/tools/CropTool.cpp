@@ -238,6 +238,29 @@ void CropTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolCo
         const double minBottom = top + 10.0;
         bottom = std::clamp(bottom, minBottom, std::max(minBottom, maxH));
 
+        // Alt durante o arrasto: ajustar a partir do CENTRO do rect
+        // inicial (o lado oposto move-se simetricamente).
+        if (event && event->modifiers().testFlag(Qt::AltModifier)
+            && m_activeCropHandle >= 0 && m_activeCropHandle <= 7) {
+            const double scx = (m_cropStartRect.left() + m_cropStartRect.right()) / 2.0;
+            const double scy = (m_cropStartRect.top() + m_cropStartRect.bottom()) / 2.0;
+            switch (m_activeCropHandle) {
+            case 0: right = 2.0 * scx - left; bottom = 2.0 * scy - top; break; // TL
+            case 1: left = 2.0 * scx - right; bottom = 2.0 * scy - top; break;  // TR
+            case 2: left = 2.0 * scx - right; top = 2.0 * scy - bottom; break;  // BR
+            case 3: right = 2.0 * scx - left; top = 2.0 * scy - bottom; break;  // BL
+            case 4: bottom = 2.0 * scy - top; break;                            // T
+            case 5: left = 2.0 * scx - right; break;                            // R
+            case 6: top = 2.0 * scy - bottom; break;                            // B
+            case 7: right = 2.0 * scx - left; break;                            // L
+            default: break;
+            }
+            left = std::clamp(left, 0.0, maxW);
+            top = std::clamp(top, 0.0, maxH);
+            right = std::clamp(right, left + 10.0, maxW);
+            bottom = std::clamp(bottom, top + 10.0, maxH);
+        }
+
         const double effRatio = m_aspectRatio > 0.0 ? m_aspectRatio
             : (event && event->modifiers().testFlag(Qt::ShiftModifier)
                && m_activeCropHandle <= 3 && m_cropStartRect.height() > 0.0)

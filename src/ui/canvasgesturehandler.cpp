@@ -147,7 +147,7 @@ void CanvasGestureHandler::startMove(const Layer& layer, const QPointF& docPos, 
     }
 }
 
-AffineTransform CanvasGestureHandler::updateTransform(const QPointF& docNow, bool proportional, bool fromCenter) const
+AffineTransform CanvasGestureHandler::updateTransform(const QPointF& docNow, bool proportional, bool fromCenter, bool snapRotate15) const
 {
     AffineTransform t = m_gestureStart;
 
@@ -160,8 +160,10 @@ AffineTransform CanvasGestureHandler::updateTransform(const QPointF& docNow, boo
     if (m_type == CanvasGestureType::Rotate) {
         const double angle = std::atan2(docNow.y() - m_rotateCenter.y(),
                                         docNow.x() - m_rotateCenter.x());
-        t.rotationDeg = m_gestureStart.rotationDeg
-                        + qRadiansToDegrees(angle - m_rotateStartAngle);
+        double deltaDeg = qRadiansToDegrees(angle - m_rotateStartAngle);
+        if (snapRotate15)
+            deltaDeg = std::round(deltaDeg / 15.0) * 15.0;
+        t.rotationDeg = m_gestureStart.rotationDeg + deltaDeg;
         t.position = m_gestureStart.position;
         return t;
     }
