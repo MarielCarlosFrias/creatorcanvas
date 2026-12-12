@@ -11,6 +11,8 @@
 #include "core/layers/Layer.h"
 #include "tools/MarqueeTool.h"
 #include "tools/QuickSelectTool.h"
+#include "tools/EffectBrushTools.h"
+#include "tools/FrameTool.h"
 #include "tools/LassoTool.h"
 #include "core/selection/SelectionOperations.h"
 #include "core/selection/SelectionState.h"
@@ -136,7 +138,7 @@ private slots:
         base.fill(QColor(30, 30, 30));
         const QImage out = ImageProcessing::paintGradient(
             base, QPointF(0, 10), QPointF(39, 10), QColor(255, 0, 0),
-            QColor(0, 0, 255), false, 1.0);
+            QColor(0, 0, 255), ImageProcessing::GradientMode::Linear, 1.0);
         QCOMPARE(out.size(), base.size());
         const QColor left = QColor::fromRgba(qUnpremultiply(out.pixel(0, 10)));
         const QColor right = QColor::fromRgba(qUnpremultiply(out.pixel(39, 10)));
@@ -153,7 +155,7 @@ private slots:
             base.size(), QRectF(0, 0, 20, 20), false);
         const QImage out = ImageProcessing::paintGradient(
             base, QPointF(0, 10), QPointF(39, 10), Qt::white, Qt::white,
-            false, 1.0, mask);
+            ImageProcessing::GradientMode::Linear, 1.0, mask);
         QVERIFY(QColor::fromRgba(qUnpremultiply(out.pixel(5, 10))).red() > 200);
         QVERIFY(QColor::fromRgba(qUnpremultiply(out.pixel(35, 10))).red() < 40);
     }
@@ -224,6 +226,44 @@ private slots:
         QVERIFY(sel.constScanLine(2)[2] == 0);    // fora
     }
 
+    void mixerBrushBlendsBoundaryColors()
+    {
+        // Mixer reservoir: starting on black and crossing into white leaves
+        // intermediate grey at the boundary (colour is picked up & mixed).
+        Document doc(60, 30);
+        QImage bitmap(60, 30, QImage::Format_ARGB32);
+        for (int y = 0; y < 30; ++y)
+            for (int x = 0; x < 60; ++x)
+                bitmap.setPixel(x, y, x < 30 ? qRgb(0, 0, 0) : qRgb(255, 255, 255));
+        auto layer = makeImageLayer(doc, 60, 30, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        PaintTool tool;
+        tool.setBrushType(static_cast<int>(ImageProcessing::BrushType::MixerBrush));
+        tool.setSize(8);
+        tool.setOpacity(1.0);
+        tool.setMixWetness(0.5);
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(10, 15));
+        auto move = makeMouse(QEvent::MouseMove, QPointF(50, 15));
+        auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(50, 15));
+        tool.mousePress(&press, QPointF(10, 15), ctx);
+        tool.mouseMove(&move, QPointF(50, 15), ctx);
+        tool.mouseRelease(&release, QPointF(50, 15), ctx);
+
+        const auto* result = static_cast<const ImageLayer*>(doc.findLayer(layerId));
+        const QImage out = doc.assets().decodedImage(result->assetId);
+        const int boundary = qRed(out.pixel(30, 15));
+        QVERIFY2(boundary > 60 && boundary < 200,
+                 qPrintable(QStringLiteral("boundary red=%1").arg(boundary)));
+        QVERIFY(qRed(out.pixel(10, 15)) < 60); // start stays black
+    }
+
     void tabletPressureScalesStrokeOpacity()
     {
         // ctx.eventPressure (tablet) multiplies stroke opacity: a 0.4
@@ -254,6 +294,99 @@ private slots:
         const QRgb light = paintDot(0.4);
         QVERIFY(qRed(full) < 60);
         QVERIFY(qRed(light) > 120 && qRed(light) < 210);
+    }
+
+    void frameToolCreatesFrameLayer()
+    {
+        Document doc(100, 80);
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.requestUpdate = [] {};
+
+        FrameTool tool;
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(10, 10));
+        auto move = makeMouse(QEvent::MouseMove, QPointF(50, 40));
+        auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(50, 40));
+        tool.mousePress(&press, QPointF(10, 10), ctx);
+        tool.mouseMove(&move, QPointF(50, 40), ctx);
+        tool.mouseRelease(&release, QPointF(50, 40), ctx);
+
+        const Layer* found = nullptr;
+        for (const auto& child : doc.rootGroup()->children) {
+            if (child->type() == LayerType::Frame)
+                found = child.get();
+        }
+        QVERIFY(found != nullptr);
+        const auto* frame = static_cast<const FrameLayer*>(found);
+        QCOMPARE(frame->frameRect, QRectF(0, 0, 40, 30));
+        QVERIFY(frame->imageAssetId.isNull());
+    }
+
+    void historyBrushPaintsFromSnapshot()
+    {
+        Document doc(40, 40);
+        QImage black(40, 40, QImage::Format_ARGB32);
+        black.fill(Qt::black);
+        auto layer = makeImageLayer(doc, 40, 40, black);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        QImage white(40, 40, QImage::Format_ARGB32);
+        white.fill(Qt::white);
+        const LayerId snapshotAsset = doc.assets().addImage(white);
+
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        HistoryBrushTool tool;
+        tool.setSnapshots({snapshotAsset});
+        tool.setBrushSize(12);
+        tool.setOpacity(1.0);
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(20, 20));
+        auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(20, 20));
+        tool.mousePress(&press, QPointF(20, 20), ctx);
+        tool.mouseRelease(&release, QPointF(20, 20), ctx);
+
+        const auto* result = static_cast<const ImageLayer*>(doc.findLayer(layerId));
+        const QImage out = doc.assets().decodedImage(result->assetId);
+        QVERIFY(qRed(out.pixel(20, 20)) > 200); // painted back from the white state
+        QVERIFY(qRed(out.pixel(2, 2)) < 60);    // untouched corner stays black
+    }
+
+    void liquifyForwardWarpPushesPixels()
+    {
+        Document doc(60, 30);
+        QImage bitmap(60, 30, QImage::Format_ARGB32);
+        for (int y = 0; y < 30; ++y)
+            for (int x = 0; x < 60; ++x)
+                bitmap.setPixel(x, y, x < 30 ? qRgb(0, 0, 0) : qRgb(255, 255, 255));
+        auto layer = makeImageLayer(doc, 60, 30, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        LiquifyTool tool;
+        tool.setMode(0); // Forward Warp
+        tool.setBrushSize(20);
+        tool.setStrength(1.0);
+        auto press = makeMouse(QEvent::MouseButtonPress, QPointF(28, 15));
+        auto move = makeMouse(QEvent::MouseMove, QPointF(48, 15));
+        auto release = makeMouse(QEvent::MouseButtonRelease, QPointF(48, 15));
+        tool.mousePress(&press, QPointF(28, 15), ctx);
+        tool.mouseMove(&move, QPointF(48, 15), ctx);
+        tool.mouseRelease(&release, QPointF(48, 15), ctx);
+
+        const auto* result = static_cast<const ImageLayer*>(doc.findLayer(layerId));
+        const QImage out = doc.assets().decodedImage(result->assetId);
+        // Content pushed right: just right of the old edge now samples black.
+        QVERIFY(qRed(out.pixel(35, 15)) < 128);
+        QVERIFY(qRed(out.pixel(55, 15)) > 200); // far right untouched
     }
 
     void quickSelectionGrowsAlongEdgesAndSubtracts()

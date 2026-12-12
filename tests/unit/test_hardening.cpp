@@ -337,6 +337,112 @@ private slots:
         QVERIFY(stampPixel(90.0) > 180); // rotated: white texels move to the left
     }
 
+    void colorReplacementKeepsLightness()
+    {
+        // Grey target (L~0.5) + pure red brush in Color mode -> red kept at
+        // the target's lightness; the grey texture survives as lightness.
+        QImage img(32, 32, QImage::Format_ARGB32_Premultiplied);
+        img.fill(QColor(128, 128, 128, 255));
+        ImageProcessing::BrushParams params;
+        params.type = ImageProcessing::BrushType::ColorReplacement;
+        params.color = QColor(255, 0, 0);
+        params.size = 12;
+        params.opacity = 1.0;
+        params.replacementMode = 2; // Color (H+S)
+        ImageProcessing::paintStrokeInPlace(img, QPointF(16, 16), QPointF(16, 16), params);
+        const QRgb px = img.pixel(16, 16);
+        QVERIFY(qRed(px) > 200);
+        QVERIFY(qGreen(px) < 90 && qBlue(px) < 90);
+        QCOMPARE(qRed(img.pixel(2, 2)), 128); // outside stamp untouched
+    }
+
+    void patternStampTiles()
+    {
+        QImage tile(8, 8, QImage::Format_ARGB32);
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x)
+                tile.setPixel(x, y, ((x + y) % 2 == 0) ? qRgb(0, 0, 0) : qRgb(255, 255, 255));
+        ImageProcessing::BrushParams params;
+        params.type = ImageProcessing::BrushType::PatternStamp;
+        params.texture = tile;
+        params.size = 16;
+        params.opacity = 1.0;
+        QImage canvas(32, 32, QImage::Format_ARGB32_Premultiplied);
+        canvas.fill(Qt::transparent);
+        ImageProcessing::paintStrokeInPlace(canvas, QPointF(16, 16), QPointF(16, 16), params);
+        const int a = qRed(canvas.pixel(12, 16));
+        const int b = qRed(canvas.pixel(16, 16));
+        QVERIFY(std::abs(a - b) > 40);
+    }
+
+    void angularAndDiamondGradients()
+    {
+        QImage base(33, 33, QImage::Format_ARGB32_Premultiplied);
+        base.fill(Qt::black);
+        const QImage angular = ImageProcessing::paintGradient(
+            base, QPointF(16, 16), QPointF(32, 16), Qt::black, Qt::white,
+            ImageProcessing::GradientMode::Angular, 1.0);
+        QVERIFY(qRed(angular.pixel(24, 16)) < 40);        // 0°
+        const int below = qRed(angular.pixel(16, 24));    // 90°
+        QVERIFY(below > 30 && below < 100);
+        QVERIFY(qRed(angular.pixel(8, 16)) > 90);         // 180°
+
+        const QImage diamond = ImageProcessing::paintGradient(
+            base, QPointF(16, 16), QPointF(32, 16), Qt::black, Qt::white,
+            ImageProcessing::GradientMode::Diamond, 1.0);
+        QVERIFY(qRed(diamond.pixel(16, 16)) < 10);         // centro = início
+        QVERIFY(qRed(diamond.pixel(30, 16)) > 120);        // perto da ponta = fim
+    }
+
+    void contentAwareScalePreservesImportantStripe()
+    {
+        // 40x20: black background with a white vertical stripe at x=18..21.
+        // Shrinking width by 10 must remove background seams, keeping white.
+        QImage img(40, 20, QImage::Format_ARGB32);
+        img.fill(Qt::black);
+        for (int y = 0; y < 20; ++y)
+            for (int x = 18; x <= 21; ++x)
+                img.setPixel(x, y, qRgb(255, 255, 255));
+        const QImage out = ImageProcessing::contentAwareScale(img, 30, 20);
+        QCOMPARE(out.size(), QSize(30, 20));
+        int whiteCols = 0;
+        for (int x = 0; x < out.width(); ++x) {
+            if (qRed(out.pixel(x, 10)) > 200)
+                ++whiteCols;
+        }
+        QVERIFY2(whiteCols >= 3, qPrintable(QStringLiteral("white columns left: %1").arg(whiteCols)));
+    }
+
+    void frameLayerSerializationRoundTrip()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("frame.creatorcanvas");
+        Document doc(80, 60);
+        QImage red(8, 8, QImage::Format_ARGB32);
+        red.fill(QColor(255, 0, 0, 255));
+        const LayerId assetId = doc.assets().addImage(red);
+        auto frame = std::make_unique<FrameLayer>();
+        frame->frameRect = QRectF(0, 0, 40, 30);
+        frame->imageAssetId = assetId;
+        frame->transform.position = QPointF(40, 30);
+        QVERIFY(doc.addLayer(std::move(frame)));
+        QString error;
+        QVERIFY2(saveDocument(doc, path, &error), qPrintable(error));
+        auto loaded = loadDocument(path, &error);
+        QVERIFY2(loaded != nullptr, qPrintable(error));
+        const Layer* found = nullptr;
+        for (const auto& child : loaded->rootGroup()->children) {
+            if (child->type() == LayerType::Frame)
+                found = child.get();
+        }
+        QVERIFY(found != nullptr);
+        const auto* loadedFrame = static_cast<const FrameLayer*>(found);
+        QCOMPARE(loadedFrame->frameRect, QRectF(0, 0, 40, 30));
+        QVERIFY(!loadedFrame->imageAssetId.isNull());
+        QVERIFY(!loaded->assets().decodedImage(loadedFrame->imageAssetId).isNull());
+    }
+
     void combineSelectionsMismatchReturnsBaseUnchanged()
     {
         QImage base(8, 8, QImage::Format_Alpha8);

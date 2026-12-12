@@ -698,6 +698,35 @@ private slots:
         QCOMPARE(doc.assets().previewImage(assetId, 1200).width(), 2000);
     }
 
+    void verticalTextStacksCharacters()
+    {
+        Document doc(100, 100);
+        auto bg = std::make_unique<BackgroundLayer>();
+        bg->fill = QColor(255, 255, 255);
+        QVERIFY(doc.addLayer(std::move(bg)));
+        auto text = std::make_unique<TextLayer>();
+        text->content = QStringLiteral("AB");
+        text->sizePt = 20.0;
+        text->color = QColor(0, 0, 0);
+        text->vertical = true;
+        text->transform.position = QPointF(10, 10);
+        QVERIFY(doc.addLayer(std::move(text)));
+
+        QImage out(100, 100, QImage::Format_RGB32);
+        out.fill(Qt::white);
+        renderTo(out, doc);
+        int topInk = 0, bottomInk = 0, leftInk = 0, rightInk = 0;
+        for (int y = 0; y < 100; ++y)
+            for (int x = 0; x < 100; ++x) {
+                if (qRed(out.pixel(x, y)) > 128) continue;
+                if (y < 50) ++topInk; else ++bottomInk;
+                if (x < 50) ++leftInk; else ++rightInk;
+            }
+        QVERIFY(topInk > 0);    // first glyph on top
+        QVERIFY(bottomInk > 0); // second glyph below it (stacked, not side-by_side)
+        QVERIFY(leftInk > rightInk * 3);
+    }
+
     void layerCacheReappliesBlendModeOnEveryBlit()
     {
         Document doc(16, 16);

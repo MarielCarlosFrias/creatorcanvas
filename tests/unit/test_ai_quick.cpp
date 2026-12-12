@@ -34,6 +34,7 @@ private slots:
     void testPaintSizeBracketKeys();
     void testAltEyedropperDoesNotStealSelectionGestures();
     void testEyedropperSampleSizeAverages();
+    void testColorSamplerPinsAddMoveRemove();
     void testSharedInstanceCachesSessionPerModelPath();
     void testApplyMatteSubjectHoleSpecksAndCancel();
 };
@@ -383,6 +384,47 @@ void TestAiQuick::testEyedropperSampleSizeAverages()
     clickCenter();
     QCOMPARE(pickedSpy.count(), 1);
     QVERIFY(pickedSpy.last().at(0).value<QColor>().red() < 100); // 255/9 ≈ 28
+}
+
+void TestAiQuick::testColorSamplerPinsAddMoveRemove()
+{
+    Document doc(64, 64);
+    QImage img(64, 64, QImage::Format_ARGB32);
+    img.fill(QColor(200, 30, 30, 255));
+    auto layer = std::make_unique<ImageLayer>();
+    layer->assetId = doc.assets().addImage(img);
+    layer->naturalWidth = 64;
+    layer->naturalHeight = 64;
+    layer->transform.position = QPointF(32, 32);
+    const LayerId layerId = layer->id();
+    QVERIFY(doc.addLayer(std::move(layer)));
+
+    CanvasView view;
+    view.setDocument(&doc);
+    view.resize(256, 256);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setSelectedLayer(layerId);
+    view.setTool(CanvasTool::Eyedropper);
+
+    auto sendClick = [&view](const QPointF& docPos, Qt::MouseButton btn, Qt::KeyboardModifiers mods) {
+        const QPoint devPos = view.docToDevice().map(docPos).toPoint();
+        QMouseEvent press(QEvent::MouseButtonPress, devPos, devPos, btn, btn, mods);
+        QApplication::sendEvent(&view, &press);
+    };
+
+    sendClick(QPointF(20, 20), Qt::LeftButton, Qt::ShiftModifier);
+    QCOMPARE(view.colorSamplers().size(), 1);
+    QVERIFY(qAbs(view.colorSamplers().first().x() - 20.0) <= 2.0);
+
+    // Shift+click near the pin moves it instead of adding another.
+    sendClick(QPointF(22, 21), Qt::LeftButton, Qt::ShiftModifier);
+    QCOMPARE(view.colorSamplers().size(), 1);
+    QVERIFY(qAbs(view.colorSamplers().first().x() - 22.0) <= 2.0);
+
+    // Right-click on the pin removes it.
+    sendClick(view.colorSamplers().first(), Qt::RightButton, Qt::NoModifier);
+    QCOMPARE(view.colorSamplers().size(), 0);
 }
 
 void TestAiQuick::testSharedInstanceCachesSessionPerModelPath()
