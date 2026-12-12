@@ -44,6 +44,7 @@ public:
     QMenu* arrangeMenu = nullptr;
     QMenu* layerMaskMenu = nullptr;
     QMenu* mergeMenu = nullptr;
+    QMenu* smartObjectMenu = nullptr;
     QMenu* versionsMenu = nullptr;
     QMenu* addShapeMenu = nullptr;
     QMenu* alignMenu = nullptr;

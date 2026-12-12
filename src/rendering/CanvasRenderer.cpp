@@ -1159,6 +1159,53 @@ void drawLayerContent(QPainter* painter, const Layer& layer, const Document& doc
     case LayerType::Group:
         //tratado antes do switch (compose/direto) — nada a desenhar aqui.
         break;
+    case LayerType::Frame: {
+        const auto& frame = static_cast<const FrameLayer&>(layer);
+        const QRectF rect = frame.frameRect;
+        if (!rect.isEmpty()) {
+            painter->save();
+            QPainterPath clip;
+            clip.addRect(rect);
+            painter->setClipPath(clip);
+            const QImage img = frame.imageAssetId.isNull()
+                                   ? QImage()
+                                   : doc.assets().decodedImage(frame.imageAssetId);
+            if (!img.isNull()) {
+                // Cover-fit centrado, recortado ao rect do quadro.
+                const double scale = std::max(rect.width() / img.width(),
+                                               rect.height() / img.height());
+                const QSizeF scaled(img.width() * scale, img.height() * scale);
+                const QPointF topLeft = rect.center() - QPointF(scaled.width() / 2.0, scaled.height() / 2.0);
+                painter->drawImage(QRectF(topLeft, scaled), img);
+            } else {
+                // Placeholder: xadrez + cruz diagonal.
+                const int cell = 12;
+                painter->fillRect(rect, QColor(210, 210, 210));
+                painter->setBrush(QColor(185, 185, 185));
+                painter->setPen(Qt::NoPen);
+                for (int y = 0; y < rect.height(); y += cell) {
+                    for (int x = 0; x < rect.width(); x += cell) {
+                        if (((x / cell) + (y / cell)) % 2 == 0)
+                            continue;
+                        painter->fillRect(QRectF(rect.x() + x, rect.y() + y,
+                                                  std::min<double>(cell, rect.width() - x),
+                                                  std::min<double>(cell, rect.height() - y)),
+                                          QColor(185, 185, 185));
+                    }
+                }
+                painter->setPen(QPen(QColor(120, 120, 120), 1.0));
+                painter->drawLine(rect.topLeft(), rect.bottomRight());
+                painter->drawLine(rect.topRight(), rect.bottomLeft());
+            }
+            painter->restore();
+            painter->save();
+            painter->setPen(QPen(QColor(140, 140, 140), 1.0));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRect(rect);
+            painter->restore();
+        }
+        break;
+    }
     case LayerType::Background: {
         const auto& background = static_cast<const BackgroundLayer&>(layer);
         if (background.gradient.isValid())
@@ -1266,7 +1313,7 @@ void drawLayerContent(QPainter* painter, const Layer& layer, const Document& doc
             // Vínculo inválido (caminho removido): cai no desenho normal.
         }
 
-        if (!hasBadge && !hasOutline && !hasShadow && !hasGradient && !hasTexture && !isHollow && !isKnockout && !customLineHeight) {
+        if (!text.vertical && !hasBadge && !hasOutline && !hasShadow && !hasGradient && !hasTexture && !isHollow && !isKnockout && !customLineHeight) {
             painter->setFont(font);
             painter->setPen(text.color);
             painter->drawText(drawRect,
@@ -1312,8 +1359,43 @@ void drawLayerContent(QPainter* painter, const Layer& layer, const Document& doc
         }
         const double lineSpacing = metrics.lineSpacing() * (text.lineHeightMult > 0.0 ? text.lineHeightMult : 1.0);
         QPainterPath path;
+        if (text.vertical) {
+            // Colunas da direita para a esquerda; cada coluna empilha os
+            // caracteres de cima para baixo, centrados na célula.
+            const QStringList columns = text.content.split(QLatin1Char('\n'));
+            double cellW = 0.0;
+            for (const QString& col : columns)
+                for (const QChar ch : col)
+                    cellW = qMax(cellW, double(metrics.horizontalAdvance(QString(ch))));
+            cellW = qMax(cellW, 1.0);
+            const double blockW = cellW * columns.size();
+            double blockX = 0.0;
+            if (alignFlag == Qt::AlignHCenter)
+                blockX = qMax(0.0, (drawRect.width() - blockW) / 2.0);
+            else if (alignFlag == Qt::AlignRight)
+                blockX = qMax(0.0, drawRect.width() - blockW);
+            for (int ci = 0; ci < columns.size(); ++ci) {
+                const QString& col = columns[ci];
+                const double colX = blockX + (columns.size() - 1 - ci) * cellW;
+                double charY = metrics.ascent();
+                for (int i = 0; i < col.size(); ) {
+                    // Agrupa surrogate pairs para não partir glifos.
+                    QString glyph(col.at(i));
+                    if (col.at(i).isHighSurrogate() && i + 1 < col.size()
+                        && col.at(i + 1).isLowSurrogate()) {
+                        glyph.append(col.at(i + 1));
+                        i += 2;
+                    } else {
+                        ++i;
+                    }
+                    const double gw = metrics.horizontalAdvance(glyph);
+                    path.addText(QPointF(colX + (cellW - gw) / 2.0, charY), font, glyph);
+                    charY += lineSpacing;
+                }
+            }
+        }
         double lineY = metrics.ascent();
-        for (const QString& lineText : lines) {
+        for (const QString& lineText : text.vertical ? QStringList() : lines) {
             double lineX = 0.0;
             const double lw = metrics.horizontalAdvance(lineText);
             if (alignFlag == Qt::AlignHCenter)
