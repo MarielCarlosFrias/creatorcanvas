@@ -492,6 +492,43 @@ private slots:
         QCOMPARE(fillCalls, 0);
     }
 
+    void paintShiftClickDrawsStraightLine()
+    {
+        // Classic brush behaviour: after a dot/stroke, Shift+click paints a
+        // straight segment from the previous stroke end to the click.
+        Document doc(60, 30);
+        QImage bitmap(60, 30, QImage::Format_ARGB32);
+        bitmap.fill(Qt::white);
+        auto layer = makeImageLayer(doc, 60, 30, bitmap);
+        const LayerId layerId = layer->id();
+        QVERIFY(doc.addLayer(std::move(layer)));
+
+        ToolContext ctx;
+        ctx.document = &doc;
+        ctx.selectedLayerId = layerId;
+        ctx.requestUpdate = [] {};
+
+        PaintTool tool;
+        tool.setColor(Qt::black);
+        tool.setSize(4);
+        tool.setOpacity(1.0);
+        auto press1 = makeMouse(QEvent::MouseButtonPress, QPointF(10, 15));
+        auto rel1 = makeMouse(QEvent::MouseButtonRelease, QPointF(10, 15));
+        tool.mousePress(&press1, QPointF(10, 15), ctx);
+        tool.mouseRelease(&rel1, QPointF(10, 15), ctx);
+
+        auto pressShift = makeMouse(QEvent::MouseButtonPress, QPointF(50, 15), Qt::ShiftModifier);
+        auto rel2 = makeMouse(QEvent::MouseButtonRelease, QPointF(50, 15));
+        tool.mousePress(&pressShift, QPointF(50, 15), ctx);
+        tool.mouseRelease(&rel2, QPointF(50, 15), ctx);
+
+        const auto* result = static_cast<const ImageLayer*>(doc.findLayer(layerId));
+        const QImage out = doc.assets().decodedImage(result->assetId);
+        QVERIFY2(qRed(out.pixel(30, 15)) < 60,
+                 qPrintable(QStringLiteral("midline red=%1").arg(qRed(out.pixel(30, 15)))));
+        QVERIFY(qRed(out.pixel(30, 5)) > 200); // off the line: untouched
+    }
+
     void tabletPressureScalesStrokeOpacity()
     {
         // ctx.eventPressure (tablet) multiplies stroke opacity: a 0.4

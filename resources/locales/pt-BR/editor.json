@@ -963,7 +963,7 @@
     "tool.scissors": "Tesoura - clique ponto a ponto; Enter, duplo-clique ou clicar no primeiro ponto fecha. Backspace remove o último ponto, Esc cancela.",
     "tool.wand": "Varinha mágica - clique numa cor para selecionar áreas similares. Shift adiciona, Alt subtrai, Shift+Alt interseta (ou use o Modo nas opções).",
     "tool.clone": "Carimbo - botão direito, Alt, Shift ou Ctrl+clique define a origem; depois arraste para copiar.",
-    "tool.paint": "Pincel - arraste para pintar. [ e ] mudam o tamanho do pincel.",
+    "tool.paint": "Pincel - arraste para pintar. [ e ] mudam o tamanho do pincel. Shift+clique desenha uma reta a partir do fim do último traço.",
     "tool.gradient": "Gradiente - arraste para aplicar um gradiente linear ou radial. Segure Shift para alinhar o ângulo a 45°. Esc cancela.",
     "tool.flood": "Balde - clique para preencher com a cor de frente.",
     "tool.eyedropper": "Conta-gotas - clique para amostrar uma cor. Alt+clique com a maioria das ferramentas também amostra (exceto Caneta, Nós, Carimbo, Reparo e as ferramentas de seleção, onde Alt combina).",

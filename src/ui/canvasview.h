@@ -6,6 +6,7 @@
 #include <QWidget>
 
 #include <QPointer>
+#include <QMap>
 class QTimer;
 #include <QThread>
 #include <atomic>
@@ -393,6 +394,7 @@ private:
     bool m_draggingGuide = false;
     bool m_dragGuideHorizontal = true;
     double m_dragGuidePosition = 0.0;
+    int m_dragGuideIndex = -1; // >=0: a arrastar uma guia existente
 
     bool m_mockupPlacementActive = false;
     QPolygonF m_mockupCorners;
@@ -447,6 +449,11 @@ private:
     QImage m_selectionOverlay;
     qint64 m_selectionOverlayKey = 0;
     QTimer* m_antsTimer = nullptr;   // anima as "marching ants" da seleção
+    // Nudge coalescido: setas repetidas aplicam já, mas só geram UM passo
+    // de undo (flush no timer, no rato ou na troca de ferramenta).
+    QMap<LayerId, AffineTransform> m_pendingNudgeOld;
+    QTimer* m_nudgeTimer = nullptr;
+    void flushPendingNudge();
     int m_antsPhase = 0;             // fase atual das formigas (0/1)
 
     QPixmap m_shadowCache;

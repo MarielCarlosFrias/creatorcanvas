@@ -17,6 +17,9 @@
 #include "core/image/BackgroundRemover.h"
 #include "ui/aibackgrounddialog.h"
 #include "ui/canvasview.h"
+#include "core/history/CommandStack.h"
+#include "core/commands/LayerTransformCommands.h"
+#include <QWheelEvent>
 
 using namespace cc;
 
@@ -35,6 +38,9 @@ private slots:
     void testAltEyedropperDoesNotStealSelectionGestures();
     void testEyedropperSampleSizeAverages();
     void testColorSamplerPinsAddMoveRemove();
+    void testGuideDragMovesAndRemoves();
+    void testArrowNudgeCoalescesToOneUndoStep();
+    void testShiftWheelPansHorizontally();
     void testSharedInstanceCachesSessionPerModelPath();
     void testApplyMatteSubjectHoleSpecksAndCancel();
 };
@@ -474,6 +480,134 @@ void TestAiQuick::testApplyMatteSubjectHoleSpecksAndCancel()
     // Cancelamento presetado aborta e devolve imagem nula.
     std::atomic<bool> cancelFlag(true);
     QVERIFY(BackgroundRemover::applyMatte(input, raw, {}, &cancelFlag).isNull());
+}
+
+namespace {
+std::unique_ptr<ImageLayer> makeRed64Layer(Document& doc, LayerId& outId)
+{
+    QImage red(64, 64, QImage::Format_ARGB32);
+    red.fill(QColor(200, 30, 30, 255));
+    auto layer = std::make_unique<ImageLayer>();
+    layer->assetId = doc.assets().addImage(red);
+    layer->naturalWidth = 64;
+    layer->naturalHeight = 64;
+    layer->transform.position = QPointF(32, 32);
+    outId = layer->id();
+    return layer;
+}
+QPoint toDev(CanvasView& view, const QPointF& doc)
+{
+    return view.docToDevice().map(doc).toPoint();
+}
+void sendMouse(CanvasView& view, QEvent::Type type, const QPoint& pos,
+               Qt::MouseButtons buttons)
+{
+    QMouseEvent ev(type, QPointF(pos), QPointF(pos), Qt::LeftButton, buttons,
+                   Qt::NoModifier);
+    QApplication::sendEvent(&view, &ev);
+}
+} // namespace
+
+void TestAiQuick::testGuideDragMovesAndRemoves()
+{
+    Document doc(64, 64);
+    LayerId layerId;
+    QVERIFY(doc.addLayer(makeRed64Layer(doc, layerId)));
+    doc.addGuide(Guide{false, 20.0}); // vertical at x=20
+
+    CanvasView view;
+    view.setDocument(&doc);
+    view.resize(256, 256);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setShowRulers(true);
+
+    // Drag the existing guide from x=20 to x=34: it moves (no copy left).
+    const QPoint from = toDev(view, QPointF(20, 32));
+    const QPoint to = toDev(view, QPointF(34, 32));
+    sendMouse(view, QEvent::MouseButtonPress, from, Qt::LeftButton);
+    sendMouse(view, QEvent::MouseMove, to, Qt::LeftButton);
+    sendMouse(view, QEvent::MouseButtonRelease, to, Qt::NoButton);
+    QCOMPARE(doc.guides().size(), size_t(1));
+    QVERIFY(std::abs(doc.guides().front().position - 34.0) < 1.0);
+
+    // Drag it off-canvas: removed.
+    const QPoint from2 = toDev(view, QPointF(doc.guides().front().position, 32));
+    const QPoint out = toDev(view, QPointF(-40, 32));
+    sendMouse(view, QEvent::MouseButtonPress, from2, Qt::LeftButton);
+    sendMouse(view, QEvent::MouseMove, out, Qt::LeftButton);
+    sendMouse(view, QEvent::MouseButtonRelease, out, Qt::NoButton);
+    QVERIFY(doc.guides().empty());
+}
+
+void TestAiQuick::testArrowNudgeCoalescesToOneUndoStep()
+{
+    Document doc(64, 64);
+    LayerId layerId;
+    QVERIFY(doc.addLayer(makeRed64Layer(doc, layerId)));
+
+    CommandStack history;
+    CanvasView view;
+    view.setDocument(&doc);
+    view.setHistory(&history);
+    view.resize(256, 256);
+    view.show();
+    view.setFocus();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setSelectedLayer(layerId);
+    connect(&view, &CanvasView::transformCommitted, this,
+            [&](const LayerId& id, const AffineTransform& oldT,
+                const AffineTransform& newT) {
+                history.execute(std::make_unique<SetLayerTransformCommand>(
+                    doc, id, oldT, newT));
+            });
+    QSignalSpy committedSpy(&view, &CanvasView::transformCommitted);
+    QVERIFY(committedSpy.isValid());
+
+    const double startX = doc.findLayer(layerId)->transform.position.x();
+    auto sendKey = [&view](int key) {
+        QKeyEvent ev(QEvent::KeyPress, key, Qt::NoModifier);
+        ev.ignore(); // synthetic events start accepted; view checks isAccepted()
+        QApplication::sendEvent(&view, &ev);
+    };
+    sendKey(Qt::Key_Right);
+    sendKey(Qt::Key_Right);
+    sendKey(Qt::Key_Right);
+    // Applied immediately, but still one pending burst (no undo step yet).
+    QCOMPARE(doc.findLayer(layerId)->transform.position.x(), startX + 3.0);
+    QCOMPARE(committedSpy.count(), 0);
+
+    // A non-arrow key flushes the burst as a single commit.
+    sendKey(Qt::Key_F);
+    QCOMPARE(committedSpy.count(), 1);
+    QCOMPARE(history.undoCount(), 1);
+    history.undo();
+    QCOMPARE(doc.findLayer(layerId)->transform.position.x(), startX);
+}
+
+void TestAiQuick::testShiftWheelPansHorizontally()
+{
+    Document doc(64, 64);
+    LayerId layerId;
+    QVERIFY(doc.addLayer(makeRed64Layer(doc, layerId)));
+
+    CanvasView view;
+    view.setDocument(&doc);
+    view.resize(256, 256);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    const double zoom0 = view.zoom();
+    const double tx0 = view.docToDevice().m11() * 0 + view.docToDevice().m31();
+    const double ty0 = view.docToDevice().m32();
+    QWheelEvent ev(QPointF(128, 128), QPointF(128, 128), QPoint(),
+                   QPoint(0, 120), Qt::NoButton, Qt::ShiftModifier,
+                   Qt::ScrollPhase::NoScrollPhase, false);
+    QApplication::sendEvent(&view, &ev);
+    // One notch (120) pans 60 px horizontally; zoom and Y unchanged.
+    QVERIFY(std::abs(view.docToDevice().m31() - tx0 - 60.0) < 0.01);
+    QVERIFY(std::abs(view.docToDevice().m32() - ty0) < 0.01);
+    QVERIFY(std::abs(view.zoom() - zoom0) < 1e-9);
 }
 
 QTEST_MAIN(TestAiQuick)

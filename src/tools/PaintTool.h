@@ -62,6 +62,11 @@ private:
     bool m_isPainting = false;
     bool m_hoverValid = false;
     QPointF m_prevPointLocal;
+    // Âncora da linha reta (Shift+clique): fim do último traço na mesma
+    // camada; o próximo Shift+clique desenha uma reta a partir daqui.
+    bool m_hasLineAnchor = false;
+    QPointF m_lineAnchorLocal;
+    LayerId m_lineAnchorLayerId;
     QPointF m_currentDocPos;
     QImage m_workingImage;
     QImage m_originalImage;

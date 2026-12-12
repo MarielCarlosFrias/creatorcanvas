@@ -499,7 +499,14 @@ void PaintTool::mousePress(QMouseEvent* event, const QPointF& docPos, const Tool
     }
     m_originalImage = m_workingImage.copy();
 
-    m_prevPointLocal = localPos;
+    // Shift+clique: reta do fim do traço anterior até este ponto
+    // (comportamento clássico das ferramentas de pincel).
+    const bool shiftLine = event->modifiers().testFlag(Qt::ShiftModifier)
+        && m_hasLineAnchor && m_lineAnchorLayerId == layer->id();
+    m_prevPointLocal = shiftLine ? m_lineAnchorLocal : localPos;
+    m_lineAnchorLocal = localPos;
+    m_lineAnchorLayerId = layer->id();
+    m_hasLineAnchor = true;
     m_isPainting = true;
 
     if (m_params.type == ImageProcessing::BrushType::MixerBrush)
@@ -598,6 +605,9 @@ void PaintTool::mouseMove(QMouseEvent* event, const QPointF& docPos, const ToolC
                     m_params);
 
             m_prevPointLocal = localPos;
+            m_lineAnchorLocal = localPos;
+            m_lineAnchorLayerId = m_activeLayerId;
+            m_hasLineAnchor = true;
 
             if (ctx.setLayerPreview)
                 ctx.setLayerPreview(m_activeLayerId, m_workingImage);
@@ -753,6 +763,7 @@ void PaintTool::drawOverlay(QPainter* painter, const ToolContext& ctx)
 
 void PaintTool::cancel(const ToolContext& ctx)
 {
+    m_hasLineAnchor = false;
     // Se estávamos a pintar numa máscara, o live-preview escreveu
     // img->alphaMask directamente (sem comando no histórico). Restaurar o
     // snapshot — senão trocar de ferramenta/Esc no meio do traço deixava a

@@ -136,6 +136,11 @@ CanvasView::CanvasView(QWidget* parent)
         update();
     });
 
+    m_nudgeTimer = new QTimer(this);
+    m_nudgeTimer->setSingleShot(true);
+    m_nudgeTimer->setInterval(800);
+    connect(m_nudgeTimer, &QTimer::timeout, this, [this] { flushPendingNudge(); });
+
     m_inlineTextEditor = new InlineTextEditor(this);
     connect(m_inlineTextEditor, &InlineTextEditor::textCommitted, this,
             [this](const LayerId& id, const QString& oldContent, const QString& newContent) {
@@ -216,6 +221,8 @@ void CanvasView::setDocument(Document* document)
 {
     if (m_document == document)
         return;
+    m_pendingNudgeOld.clear();
+    if (m_nudgeTimer) m_nudgeTimer->stop();
     hideTextEdit();
     m_document = document;
     m_selectedId = LayerId();
@@ -1250,6 +1257,30 @@ void CanvasView::clearImagePreview()
 void CanvasView::wheelEvent(QWheelEvent* event)
 {
     const double delta = event->angleDelta().y();
+    const QPointF pixels = event->pixelDelta();
+    const bool shift = event->modifiers().testFlag(Qt::ShiftModifier);
+    const bool ctrl = event->modifiers().testFlag(Qt::ControlModifier);
+    // Trackpad (pixelDelta sem passos de 120) e Shift+roda fazem PAN;
+    // a roda vertical clássica mantém o zoom habitual da aplicação.
+    const bool trackpadPan = pixels.y() != 0.0 || pixels.x() != 0.0;
+    if (shift || (trackpadPan && !ctrl)) {
+        QPointF pan;
+        if (!pixels.isNull())
+            pan = pixels; // 1:1 com o gesto do trackpad
+        else
+            pan = QPointF(event->angleDelta().x(), delta) * 0.5; // um entalhe ~= 60 px
+        if (shift)
+            pan = QPointF(pan.y(), 0.0); // Shift+roda: pan horizontal
+        if (pan.isNull()) {
+            event->ignore();
+            return;
+        }
+        m_transform->setAutoFit(false);
+        m_transform->panBy(pan);
+        update();
+        event->accept();
+        return;
+    }
     if (delta == 0) {
         event->ignore();
         return;
@@ -1265,6 +1296,7 @@ void CanvasView::wheelEvent(QWheelEvent* event)
 
 void CanvasView::mousePressEvent(QMouseEvent* event)
 {
+    flushPendingNudge();
     if (event->button() == Qt::MiddleButton
         || (event->button() == Qt::LeftButton && m_spacePanning)) {
         m_panning = true;
@@ -1282,6 +1314,31 @@ void CanvasView::mousePressEvent(QMouseEvent* event)
 
     const QPointF docPos = deviceToDoc().map(QPointF(event->pos()));
 
+    // Agarrar uma guia existente (mover; largar fora da tela remove).
+    if (event->button() == Qt::LeftButton && m_showGuides && m_document
+        && !m_document->guides().empty()) {
+        const double tolDoc = 6.0 / std::max(0.01, m_transform->zoom());
+        const auto& guides = m_document->guides();
+        for (int i = 0; i < static_cast<int>(guides.size()); ++i) {
+            const Guide& g = guides[static_cast<size_t>(i)];
+            const bool hit = g.horizontal
+                ? (std::abs(docPos.y() - g.position) <= tolDoc
+                   && docPos.x() >= 0.0 && docPos.x() <= m_document->width())
+                : (std::abs(docPos.x() - g.position) <= tolDoc
+                   && docPos.y() >= 0.0 && docPos.y() <= m_document->height());
+            if (hit) {
+                m_draggingGuide = true;
+                m_dragGuideIndex = i;
+                m_dragGuideHorizontal = g.horizontal;
+                m_dragGuidePosition = g.position;
+                setCursor(g.horizontal ? Qt::SplitHCursor : Qt::SplitVCursor);
+                update();
+                event->accept();
+                return;
+            }
+        }
+    }
+
     // Arrastar guias a partir das réguas (faixas de 18 px desenhadas pelo
     // CanvasOverlayRenderer). O documento só muda no release; durante o gesto
     // mostramos apenas a prévia da linha.
@@ -1290,6 +1347,7 @@ void CanvasView::mousePressEvent(QMouseEvent* event)
         const bool onLeftRuler = event->pos().x() <= 18 && event->pos().y() > 18;
         if (onTopRuler || onLeftRuler) {
             m_draggingGuide = true;
+            m_dragGuideIndex = -1;
             m_dragGuideHorizontal = onTopRuler;
             m_dragGuidePosition = onTopRuler ? docPos.y() : docPos.x();
             setCursor(onTopRuler ? Qt::SplitHCursor : Qt::SplitVCursor);
@@ -1660,18 +1718,50 @@ void CanvasView::mouseMoveEvent(QMouseEvent* event)
 void CanvasView::mouseReleaseEvent(QMouseEvent* event)
 {
     if (m_draggingGuide) {
-        const bool valid = m_document
-            && (m_dragGuideHorizontal
-                    ? (m_dragGuidePosition >= 0.0 && m_dragGuidePosition <= m_document->height())
-                    : (m_dragGuidePosition >= 0.0 && m_dragGuidePosition <= m_document->width()));
-        if (valid) {
-            Guide guide;
-            guide.horizontal = m_dragGuideHorizontal;
-            guide.position = m_dragGuidePosition;
-            m_document->addGuide(guide);
-            m_showGuides = true;
+        if (m_document) {
+            const double extent = m_dragGuideHorizontal
+                                      ? static_cast<double>(m_document->height())
+                                      : static_cast<double>(m_document->width());
+            const double tolDoc = 6.0 / std::max(0.01, m_transform->zoom());
+            // Encaixe magnético: bordas e centro do documento; senão inteiro.
+            double pos = m_dragGuidePosition;
+            for (double target : {0.0, extent / 2.0, extent}) {
+                if (std::abs(pos - target) <= tolDoc) {
+                    pos = target;
+                    break;
+                }
+            }
+            if (pos == m_dragGuidePosition)
+                pos = std::round(pos);
+            const bool valid = pos >= 0.0 && pos <= extent;
+            std::vector<Guide> guides = m_document->guides();
+            if (m_dragGuideIndex >= 0
+                && m_dragGuideIndex < static_cast<int>(guides.size())) {
+                // Mover/remove: fora da tela apaga; duplicada apaga (fica a outra).
+                guides.erase(guides.begin() + m_dragGuideIndex);
+                const bool dup = std::any_of(guides.begin(), guides.end(),
+                    [&](const Guide& g) {
+                        return g.horizontal == m_dragGuideHorizontal
+                            && std::abs(g.position - pos) < 0.01;
+                    });
+                if (valid && !dup)
+                    guides.push_back(Guide{m_dragGuideHorizontal, pos});
+                m_document->setGuides(guides);
+            } else if (valid) {
+                const bool dup = std::any_of(guides.begin(), guides.end(),
+                    [&](const Guide& g) {
+                        return g.horizontal == m_dragGuideHorizontal
+                            && std::abs(g.position - pos) < 0.01;
+                    });
+                if (!dup) {
+                    guides.push_back(Guide{m_dragGuideHorizontal, pos});
+                    m_document->setGuides(guides);
+                }
+                m_showGuides = true;
+            }
         }
         m_draggingGuide = false;
+        m_dragGuideIndex = -1;
         updateCursor(event->pos());
         update();
         event->accept();
@@ -1825,8 +1915,43 @@ bool CanvasView::eventFilter(QObject* watched, QEvent* event)
     return QWidget::eventFilter(watched, event);
 }
 
+void CanvasView::flushPendingNudge()
+{
+    if (m_nudgeTimer) m_nudgeTimer->stop();
+    if (m_pendingNudgeOld.isEmpty())
+        return;
+    struct Entry { LayerId id; AffineTransform oldT; AffineTransform newT; };
+    QList<Entry> moves;
+    if (m_document) {
+        for (auto it = m_pendingNudgeOld.constBegin();
+             it != m_pendingNudgeOld.constEnd(); ++it) {
+            Layer* layer = m_document->findLayer(it.key());
+            if (layer && layer->transform != it.value())
+                moves.append({it.key(), it.value(), layer->transform});
+        }
+    }
+    m_pendingNudgeOld.clear();
+    if (moves.size() == 1) {
+        emit transformCommitted(moves.first().id, moves.first().oldT,
+                                moves.first().newT);
+    } else if (moves.size() > 1 && m_history) {
+        auto compound = std::make_unique<CompoundCommand>(QStringLiteral("layer.nudge"));
+        for (const auto& m : moves)
+            compound->addCommand(std::make_unique<SetLayerTransformCommand>(
+                *m_document, m.id, m.oldT, m.newT));
+        m_history->execute(std::move(compound));
+    } else {
+        for (const auto& m : moves)
+            emit transformCommitted(m.id, m.oldT, m.newT);
+    }
+}
+
 void CanvasView::keyPressEvent(QKeyEvent* event)
 {
+    // Qualquer tecla que não seja seta fecha a rajada de nudge pendente.
+    const int k = event ? event->key() : 0;
+    if (k != Qt::Key_Left && k != Qt::Key_Right && k != Qt::Key_Up && k != Qt::Key_Down)
+        flushPendingNudge();
     // Mockup: Esc cancela (equivale ao botão direito), Enter confirma.
     // Verificado ANTES da ferramenta ativa — senão a ferramenta consumia o
     // Esc e o posicionamento nunca era cancelável pelo teclado.
@@ -1918,12 +2043,16 @@ void CanvasView::keyPressEvent(QKeyEvent* event)
         if (!m_selectedId.isNull() && !targets.contains(m_selectedId))
             targets.prepend(m_selectedId);
 
-        struct NudgeEntry {
-            LayerId id;
-            AffineTransform oldT;
-            AffineTransform newT;
-        };
-        QList<NudgeEntry> moves;
+        // Mudança de seleção entre setas fecha a rajada anterior.
+        {
+            QSet<LayerId> targetSet(targets.begin(), targets.end());
+            targetSet.remove(LayerId());
+            const QList<LayerId> pendingKeys = m_pendingNudgeOld.keys();
+            if (!m_pendingNudgeOld.isEmpty()
+                && QSet<LayerId>(pendingKeys.begin(), pendingKeys.end()) != targetSet)
+                flushPendingNudge();
+        }
+        bool moved = false;
         QSet<LayerId> seen;
         for (const LayerId& id : targets) {
             if (id.isNull() || seen.contains(id))
@@ -1932,32 +2061,17 @@ void CanvasView::keyPressEvent(QKeyEvent* event)
             Layer* layer = m_document->findLayer(id);
             const auto locks = m_document->effectiveLocks(id);
             if (layer && !locks.position && !locks.all && layer->type() != LayerType::Background) {
-                const AffineTransform oldT = layer->transform;
-                AffineTransform newT = oldT;
+                if (!m_pendingNudgeOld.contains(id))
+                    m_pendingNudgeOld.insert(id, layer->transform);
+                AffineTransform newT = layer->transform;
                 newT.position.rx() += dx;
                 newT.position.ry() += dy;
-                moves.append({id, oldT, newT});
+                m_document->setLayerTransform(id, newT);
+                moved = true;
             }
         }
-
-        if (!moves.isEmpty()) {
-            if (moves.size() == 1) {
-                const auto& m = moves.first();
-                m_document->setLayerTransform(m.id, m.newT);
-                emit transformCommitted(m.id, m.oldT, m.newT);
-            } else if (m_history) {
-                auto compound = std::make_unique<CompoundCommand>(QStringLiteral("layer.nudge"));
-                for (const auto& m : moves) {
-                    compound->addCommand(std::make_unique<SetLayerTransformCommand>(
-                        *m_document, m.id, m.oldT, m.newT));
-                }
-                m_history->execute(std::move(compound));
-            } else {
-                for (const auto& m : moves) {
-                    m_document->setLayerTransform(m.id, m.newT);
-                    emit transformCommitted(m.id, m.oldT, m.newT);
-                }
-            }
+        if (moved) {
+            if (m_nudgeTimer) m_nudgeTimer->start(); // rajada: reinicia o prazo
             update();
             event->accept();
             return;
@@ -2124,6 +2238,7 @@ void CanvasView::setTool(CanvasTool tool)
 {
     if (m_tool == tool)
         return;
+    flushPendingNudge();
 
     const ToolContext ctx = makeToolContext();
     if (m_activeTool) {

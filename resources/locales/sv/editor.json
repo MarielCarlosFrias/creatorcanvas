@@ -963,7 +963,7 @@
     "tool.scissors": "Sax - klicka punkt för punkt; Enter, dubbelklick eller klicka på första punkten stänger. Backspace tar bort senaste punkten, Esc avbryter.",
     "tool.wand": "Trollstav - klicka på en färg för att markera liknande områden. Shift lägger till, Alt subtraherar, Shift+Alt skär (eller använd Läge i alternativen).",
     "tool.clone": "Klonstämpel - högerklick, Alt, Shift eller Ctrl+klick anger källan; dra sedan för att kopiera.",
-    "tool.paint": "Pensel - dra för att måla. [ och ] ändrar penselstorleken.",
+    "tool.paint": "Pensel - dra för att måla. [ och ] ändrar penselstorleken. Skift+klick ritar en rak linje från slutet av förra draget.",
     "tool.gradient": "Gradient - dra för att måla en linjär eller radiell gradient. Håll Shift för att snäppa vinkeln till 45°. Esc avbryter.",
     "tool.flood": "Färgbehållare - klicka för att fylla med förgrundsfärgen.",
     "tool.eyedropper": "Pipett - klicka för att plocka upp en färg. Alt+klick med de flesta verktyg samplar också (utom Penna, Noder, Klon, Reparation och markeringsverktygen, där Alt kombinerar).",
