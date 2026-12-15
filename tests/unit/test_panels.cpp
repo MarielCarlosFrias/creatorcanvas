@@ -13,6 +13,7 @@
 #include "ui/actionmanager.h"
 #include "ui/frameinspector.h"
 #include <QComboBox>
+#include <QLabel>
 #include <QDoubleSpinBox>
 #include "services/settingsservice.h"
 #include "localization/i18nservice.h"
@@ -33,6 +34,7 @@ private slots:
     void variantActionsAreRegisteredAndExclusive();
     void frameInspectorSyncsWithLayer();
     void optionsScrollRangeFollowsCurrentPage();
+    void toolReadoutAndBackgroundContext();
 };
 
 static Document* makeRedDocument()
@@ -285,6 +287,36 @@ void TestPanels::optionsScrollRangeFollowsCurrentPage()
     options.setCurrentTool(CanvasTool::Select);
     QCoreApplication::processEvents();
     QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+}
+
+void TestPanels::toolReadoutAndBackgroundContext()
+{
+    // F2: the context row names the active tool. F5: with only the
+    // Background as base and nothing selected, the context title says so
+    // instead of the misleading "No layer selected".
+    ToolOptionsBar options;
+    options.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&options));
+    auto* readout = options.findChild<QLabel*>(QStringLiteral("ToolNameReadout"));
+    QVERIFY(readout != nullptr);
+
+    options.setCurrentTool(CanvasTool::Paint);
+    QCOMPARE(readout->text(), QStringLiteral("Paint"));
+    options.setCurrentTool(CanvasTool::Marquee);
+    QCOMPARE(readout->text(), QStringLiteral("Marquee"));
+
+    ToolOptionsBar::ContextState state;
+    state.hasDocument = true;
+    state.hasLayers = true;
+    state.layerKind = 0;
+    state.hasBackground = true;
+    options.refreshContextActions(state);
+    bool foundBackgroundTitle = false;
+    for (QLabel* lbl : options.findChildren<QLabel*>()) {
+        if (lbl->text().contains(QStringLiteral("Background is the base layer")))
+            foundBackgroundTitle = true;
+    }
+    QVERIFY(foundBackgroundTitle);
 }
 
 void TestPanels::frameInspectorSyncsWithLayer()

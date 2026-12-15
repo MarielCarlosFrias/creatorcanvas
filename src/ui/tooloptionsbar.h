@@ -32,6 +32,8 @@ public:
     void setI18n(I18nService* i18n);
 
     void setCurrentTool(CanvasTool tool);
+    void updateToolReadout();
+    bool eventFilter(QObject* watched, QEvent* event) override;
     int currentToolIndex() const;
     /// Reflects lasso state set elsewhere (Select menu) into page controls.
     void syncLassoControls();
@@ -63,6 +65,7 @@ public:
         bool hasMultipleLayers = false;
         bool textBehindReady = false; // 1 texto + 1 imagem no mesmo grupo
         bool layerLocked = false;
+        bool hasBackground = false;
     };
     /// Rebuilds the contextual suggestion buttons for the current state and
     /// emits contextActionRequested when one is clicked.
@@ -102,6 +105,8 @@ private:
 
     QLabel* m_selectHintLabel = nullptr;
     QLabel* m_contextLabel = nullptr;
+    QLabel* m_toolNameLabel = nullptr; // readout do nome da ferramenta (critique F2)
+    CanvasTool m_currentTool = CanvasTool::Select;
     SettingsService* m_settings = nullptr;
     QPushButton* m_selectAiBgBtn = nullptr;
     QHBoxLayout* m_selectContextLayout = nullptr;

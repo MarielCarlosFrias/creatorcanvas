@@ -11,6 +11,8 @@
 #include <QStackedWidget>
 #include <QScrollArea>
 #include <QColorDialog>
+#include <QInputDialog>
+#include <QMouseEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QSignalBlocker>
@@ -311,6 +313,9 @@ void ToolOptionsBar::refreshContextActions(const ContextState& state)
         title = text(QStringLiteral("tools.context.empty"), QStringLiteral("Empty document - start here:"));
     else if (state.hasPixelSelection)
         title = text(QStringLiteral("tools.context.selectionTitle"), QStringLiteral("Selection active:"));
+    else if (state.layerKind == 0 && state.hasBackground)
+        title = text(QStringLiteral("tools.context.backgroundOnly"),
+                     QStringLiteral("Background is the base layer — select a layer above it to edit blending:"));
     else if (state.layerKind == 0)
         title = text(QStringLiteral("tools.context.noLayer"), QStringLiteral("No layer selected:"));
     else
@@ -352,6 +357,8 @@ void ToolOptionsBar::setI18n(I18nService* i18n)
 
 void ToolOptionsBar::setCurrentTool(CanvasTool tool)
 {
+    m_currentTool = tool;
+    updateToolReadout();
     if (m_stack) {
         m_stack->setCurrentIndex(toolOptionsPageIndex(tool));
     }
@@ -372,6 +379,59 @@ void ToolOptionsBar::setCurrentTool(CanvasTool tool)
         }
     }
     updateStackWidthLimits();
+}
+
+bool ToolOptionsBar::eventFilter(QObject* watched, QEvent* event)
+{
+    if (event->type() == QEvent::MouseButtonDblClick) {
+        struct EditSpec { QLabel* label; QSlider* slider; };
+        const EditSpec specs[] = {
+            {m_paintSizeValueLabel, m_paintSizeSlider},
+            {m_paintOpacityValueLabel, m_paintOpacitySlider},
+            {m_paintSpacingValueLabel, m_paintSpacingSlider},
+            {m_paintJitterValueLabel, m_paintJitterSlider},
+            {m_paintHardnessValueLabel, m_paintHardnessSlider},
+        };
+        for (const auto& spec : specs) {
+            if (watched == spec.label && spec.slider) {
+                bool ok = false;
+                const int entered = QInputDialog::getInt(
+                    this, m_i18n ? m_i18n->t("editor", "tools.paint.editValueHint") : QStringLiteral("Value"),
+                    spec.label->text(), spec.slider->value(),
+                    spec.slider->minimum(), spec.slider->maximum(), 1, &ok);
+                if (ok)
+                    spec.slider->setValue(entered); // emite valueChanged (canvas + etiqueta)
+                return true;
+            }
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void ToolOptionsBar::updateToolReadout()
+{
+    if (!m_toolNameLabel)
+        return;
+    // Chave por ferramenta (ordem do enum CanvasTool estendida a TypeMask/Frame).
+    static const char* const kKeys[] = {
+        "readout.select", "readout.crop", "readout.scissors", "readout.magicWand",
+        "readout.cloneStamp", "readout.paint", "readout.floodFill", "readout.eyedropper",
+        "readout.marquee", "readout.lasso", "readout.gradient", "readout.retouch",
+        "readout.healing", "readout.vector", "readout.vectorNodes", "readout.quickSelection",
+        "readout.hand", "readout.zoom", "readout.historyBrush", "readout.liquify",
+        "readout.typeMask", "readout.frame",
+    };
+    static const char* const kFallback[] = {
+        "Select", "Crop", "Scissors", "Magic Wand", "Clone Stamp", "Paint", "Paint Bucket",
+        "Eyedropper", "Marquee", "Lasso", "Gradient", "Retouch", "Healing", "Pen",
+        "Node Editing", "Quick Selection", "Hand", "Zoom", "History Brush", "Liquify",
+        "Type Mask", "Frame",
+    };
+    const int idx = static_cast<int>(m_currentTool);
+    if (idx < 0 || idx >= int(sizeof(kKeys) / sizeof(kKeys[0])))
+        return;
+    m_toolNameLabel->setText(m_i18n ? m_i18n->t("editor", QString::fromLatin1(kKeys[idx]))
+                                    : QString::fromLatin1(kFallback[idx]));
 }
 
 void ToolOptionsBar::updateLassoHint()
@@ -471,6 +531,9 @@ void ToolOptionsBar::buildUi()
     auto* contextRowLayout = new QHBoxLayout(contextRow);
     contextRowLayout->setContentsMargins(8, 2, 8, 2);
     contextRowLayout->setSpacing(6);
+    m_toolNameLabel = new QLabel(this);
+    m_toolNameLabel->setObjectName(QStringLiteral("ToolNameReadout"));
+    contextRowLayout->addWidget(m_toolNameLabel);
     m_contextLabel = new QLabel(this);
     contextRowLayout->addWidget(m_contextLabel);
     m_selectContextLayout = new QHBoxLayout();
@@ -1022,6 +1085,15 @@ void ToolOptionsBar::buildUi()
     m_paintHintLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     m_paintHintLabel->setMinimumWidth(0);
     paintLayout->addWidget(m_paintHintLabel);
+    // Valores do Paint editáveis por duplo-clique (critique F16).
+    for (QLabel* lbl : {m_paintSizeValueLabel, m_paintOpacityValueLabel,
+                        m_paintSpacingValueLabel, m_paintJitterValueLabel,
+                        m_paintHardnessValueLabel}) {
+        if (lbl) {
+            lbl->installEventFilter(this);
+            lbl->setCursor(Qt::PointingHandCursor);
+        }
+    }
     paintLayout->addStretch();
     m_stack->addWidget(paintPage);
 
@@ -1940,6 +2012,12 @@ void ToolOptionsBar::retranslateUi()
         m_paintBrushLabel->setText(m_i18n->t("editor", "tools.paint.brush"));
     if (m_paintHintLabel)
         m_paintHintLabel->setText(m_i18n->t("editor", "hints.tool.paint"));
+        m_paintHintLabel->setToolTip(m_i18n->t("editor", "hints.tool.paint"));
+        for (QLabel* lbl : {m_paintSizeValueLabel, m_paintOpacityValueLabel,
+                            m_paintSpacingValueLabel, m_paintJitterValueLabel,
+                            m_paintHardnessValueLabel})
+            if (lbl)
+                lbl->setToolTip(m_i18n->t("editor", "tools.paint.editValueHint"));
     if (m_floodHintLabel)
         m_floodHintLabel->setText(m_i18n->t("editor", "hints.tool.flood"));
     if (m_paintBrushCombo && m_paintBrushCombo->count() >= 10) {
@@ -1973,8 +2051,8 @@ void ToolOptionsBar::retranslateUi()
         m_paintSpacingLabel->setText(m_i18n->t("editor", "tools.paint.spacing") + QStringLiteral(":"));
     if (m_paintJitterLabel)
         m_paintJitterLabel->setText(m_i18n->t("editor", "tools.paint.jitter") + QStringLiteral(":"));
-    tipSlider(m_paintSpacingSlider, m_i18n->t("editor", "tools.paint.spacing"));
-    tipSlider(m_paintJitterSlider, m_i18n->t("editor", "tools.paint.jitter"));
+    tipSlider(m_paintSpacingSlider, m_i18n->t("editor", "tools.paint.spacingHint"));
+    tipSlider(m_paintJitterSlider, m_i18n->t("editor", "tools.paint.jitterHint"));
     if (m_paintHardnessLabel)
         m_paintHardnessLabel->setText(m_i18n->t("editor", "tools.paint.hardness") + QStringLiteral(":"));
     tipSlider(m_paintHardnessSlider, m_i18n->t("editor", "tools.paint.hardness"));
@@ -2171,6 +2249,7 @@ void ToolOptionsBar::retranslateUi()
     tipSlider(m_liquifyStrengthSlider, m_i18n->t("editor", "tools.retouch.strength"));
     if (m_penWidthLabel)
         m_penWidthLabel->setText(m_i18n->t("editor", "shape.strokeWidth") + QStringLiteral(":"));
+    updateToolReadout();
     updateStackWidthLimits();
 }
 

@@ -40,6 +40,9 @@ void CollapsibleSection::setTitle(const QString& title)
 {
     m_title = title;
     updateHeader();
+    // Título elidido em painéis estreitos continua legível no hover (F8).
+    if (m_headerButton)
+        m_headerButton->setToolTip(title);
 }
 
 QString CollapsibleSection::title() const

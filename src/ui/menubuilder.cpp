@@ -356,6 +356,8 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     settingsMenu = m_menuBar->addMenu(QString());
     settingsMenu->addAction(m_actions->settingsAction);
     settingsMenu->addAction(m_actions->shortcutsAction);
+    settingsMenu->addSeparator();
+    settingsMenu->addAction(m_actions->aboutQtAction);
 
     helpMenu = m_menuBar->addMenu(QString());
     helpMenu->addAction(m_actions->commandPaletteAction);
@@ -365,7 +367,6 @@ void MenuBuilder::buildMenus(I18nService* i18n)
     helpMenu->addAction(m_actions->sampleProjectsAction);
     helpMenu->addSeparator();
     helpMenu->addAction(m_actions->aboutAction);
-    helpMenu->addAction(m_actions->aboutQtAction);
 
     retranslate(i18n);
 }

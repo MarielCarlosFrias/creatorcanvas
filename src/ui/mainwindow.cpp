@@ -536,9 +536,11 @@ void MainWindow::updateResponsiveLayout()
     if (m_quickToolBar)
         m_quickToolBar->setVisible(true);
     if (m_toolsBar) {
-        m_toolsBar->setVisible(!plan.narrowTools && toolsEnabled);
+        // Rail vertical mantém-se até ao layout ultra-compacto: rodar
+        // 90° a meio (geografia nova + faixa extra) custava canvas (F17).
+        m_toolsBar->setVisible(!plan.ultraCompact && toolsEnabled);
         if (m_toolsBarCompact)
-            m_toolsBarCompact->setVisible(plan.narrowTools && toolsEnabled);
+            m_toolsBarCompact->setVisible(plan.ultraCompact && toolsEnabled);
         m_toolsBar->setIconSize(QSize(plan.verticalIconSize, plan.verticalIconSize));
         if (m_toolsBarCompact)
             m_toolsBarCompact->setIconSize(QSize(plan.compactIconSize, plan.compactIconSize));
@@ -1223,21 +1225,21 @@ void MainWindow::buildCentralWidget()
                 if (m_textBehindSubjectAction)
                     m_textBehindSubjectAction->setEnabled(false);
                 const Layer* selected = m_document ? m_document->findLayer(id) : nullptr;
+                // Gate: o GRUPO de docks está visível? (isVisible() no dock
+                // tabificado é falso quando ele não é a aba da frente — com
+                // esse gate o raise nunca disparava e ficava a aba errada.)
+                auto groupVisible = [](QDockWidget* dock) {
+                    if (!dock) return false;
+                    if (dock->isVisible())
+                        return true;
+                    // Dock tabificado não-frontal: o pai é o contentor do
+                    // grupo (não a janela) e está visível se o grupo está.
+                    QWidget* parent = dock->parentWidget();
+                    return parent && parent != dock->window() && parent->isVisible();
+                };
                 if (selected) {
                     // O inspetor contextual vive no split superior e não esconde
                     // as Camadas (split inferior), então pode alternar sozinho.
-                    // Gate: o GRUPO de docks está visível? (isVisible() no dock
-                    // tabificado é falso quando ele não é a aba da frente — com
-                    // esse gate o raise nunca disparava e ficava a aba errada.)
-                    auto groupVisible = [](QDockWidget* dock) {
-                        if (!dock) return false;
-                        if (dock->isVisible())
-                            return true;
-                        // Dock tabificado não-frontal: o pai é o contentor do
-                        // grupo (não a janela) e está visível se o grupo está.
-                        QWidget* parent = dock->parentWidget();
-                        return parent && parent != dock->window() && parent->isVisible();
-                    };
                     if (selected->type() == LayerType::Text && groupVisible(m_textDock))
                         m_textDock->raise();
                     else if (selected->type() == LayerType::Shape && groupVisible(m_shapeDock))
@@ -1246,6 +1248,10 @@ void MainWindow::buildCentralWidget()
                         m_imageDock->raise();
                     else if (selected->type() == LayerType::Frame && groupVisible(m_frameDock))
                         m_frameDock->raise();
+                } else if (groupVisible(m_imageDock)) {
+                    // Sem seleção: o inspetor útil por omissão é o de Imagem,
+                    // não o de Texto vazio (critique F7).
+                    m_imageDock->raise();
                 }
                 const bool imageSelected = selected && selected->type() == LayerType::Image;
                 if (m_smartConvertAction || m_smartResetAction) {
@@ -3789,6 +3795,14 @@ void MainWindow::refreshContextualActions()
             }
         }
     }
+    if (state.hasDocument && m_document->rootGroup()) {
+        for (const auto& child : m_document->rootGroup()->children) {
+            if (child && child->type() == LayerType::Background) {
+                state.hasBackground = true;
+                break;
+            }
+        }
+    }
     state.hasPixelSelection = state.hasDocument
         && !m_document->pixelSelection().isNull();
     if (state.hasDocument && m_canvas) {
@@ -4530,7 +4544,7 @@ void MainWindow::mergeSelectedLayers()
     const QList<LayerId> ids = m_canvas->selectedLayers();
     const LayerId mergedId = LayerOperations::mergeSelected(*m_document, m_history.get(), ids, i18nText("layer.merge", "Merged layers"));
     if (mergedId.isNull()) {
-        statusBar()->showMessage(i18nText("layer.mergeNeedSelection", "Select two or more layers in the same group, or a layer above another, to merge."), 3500);
+        statusBar()->showMessage(i18nText("layer.mergeNeedSelection", "Select two or more layers in the same group, or a layer above another, to merge."), 0);
         return;
     }
     m_canvas->setSelectedLayer(mergedId);
@@ -4545,7 +4559,7 @@ void MainWindow::mergeVisibleLayers()
         return;
     const LayerId mergedId = LayerOperations::mergeVisible(*m_document, m_history.get(), i18nText("layer.mergeVisible", "Visible merge"));
     if (mergedId.isNull()) {
-        statusBar()->showMessage(i18nText("layer.mergeVisibleNeedLayers", "At least two visible unlocked layers are required."), 3500);
+        statusBar()->showMessage(i18nText("layer.mergeVisibleNeedLayers", "At least two visible unlocked layers are required."), 0);
         return;
     }
     m_canvas->setSelectedLayer(mergedId);
@@ -4560,7 +4574,7 @@ void MainWindow::flattenDocument()
         return;
     const LayerId flatId = LayerOperations::flatten(*m_document, m_history.get(), i18nText("layer.flatten", "Flattened image"));
     if (flatId.isNull()) {
-        statusBar()->showMessage(i18nText("layer.flattenAllLocked", "All layers are locked — nothing to flatten."), 3500);
+        statusBar()->showMessage(i18nText("layer.flattenAllLocked", "All layers are locked — nothing to flatten."), 0);
         return;
     }
     m_canvas->setSelectedLayer(flatId);
@@ -5011,7 +5025,7 @@ void MainWindow::completeExport(bool success, const QString& path, const QString
     }
 
     // Confirmação não modal: o progresso desaparece e o destino fica visível.
-    statusBar()->showMessage(i18nText("export.success", "Exported to %1").arg(path), 4000);
+    statusBar()->showMessage(i18nText("export.success", "Exported to %1").arg(path), 10000);
 }
 
 void MainWindow::openBatchDialog()

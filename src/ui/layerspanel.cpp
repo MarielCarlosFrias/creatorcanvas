@@ -1725,10 +1725,18 @@ void LayersPanel::retranslateUi()
 
     m_blendLabel->setText(m_i18n->t("common", "panel.blendMode"));
     m_opacityLabel->setText(m_i18n->t("common", "panel.opacity"));
+    if (m_opacitySlider)
+        m_opacitySlider->setToolTip(m_i18n->t("editor", "layers.opacityHint"));
+    if (m_opacitySpin)
+        m_opacitySpin->setToolTip(m_i18n->t("editor", "layers.opacityHint"));
 
     // Novos controles: Fill, Locks, Clipped (tooltips estilo Photoshop)
     if (m_fillOpacityLabel)
         m_fillOpacityLabel->setText(m_i18n->t("common", "panel.fillOpacity"));
+    if (m_fillOpacitySlider)
+        m_fillOpacitySlider->setToolTip(m_i18n->t("editor", "layers.fillHint"));
+    if (m_fillOpacitySpin)
+        m_fillOpacitySpin->setToolTip(m_i18n->t("editor", "layers.fillHint"));
     if (m_lockTransparencyBtn)
         m_lockTransparencyBtn->setToolTip(
             m_i18n->t("common", "panel.lockTransparency"));
@@ -1743,7 +1751,7 @@ void LayersPanel::retranslateUi()
             m_i18n->t("common", "panel.lockAll"));
     if (m_clippedBtn)
         m_clippedBtn->setToolTip(
-            m_i18n->t("common", "panel.clipped"));
+            m_i18n->t("editor", "layers.clipHint"));
     if (m_clippedLabel)
         m_clippedLabel->setText(m_i18n->t("common", "panel.clippedLabel"));
 
