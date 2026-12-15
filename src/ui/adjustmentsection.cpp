@@ -44,7 +44,7 @@ AdjustmentsSection::AdjustmentsSection(I18nService* i18n, QWidget* parent)
     auto makeSlider = [this, layout](QLabel*& label, int lo, int hi, int value) {
         auto* row = new QHBoxLayout;
         label = new QLabel(this);
-        label->setMinimumWidth(72);
+        label->setMinimumWidth(84);
         auto* slider = new QSlider(Qt::Horizontal, this);
         slider->setRange(lo, hi);
         slider->setValue(value);
@@ -144,24 +144,28 @@ void AdjustmentsSection::loadFromLayer()
     // parâmetros por brightness/contrast indevidamente.
     QString keyA = QStringLiteral("brightness");
     QString keyB = QStringLiteral("contrast");
-    QString labelA = tr("sliderA", "A");
-    QString labelB = tr("sliderB", "B");
+    auto adjLabel = [this](const char* key, const char* fallback) {
+        return m_i18n ? m_i18n->t("editor", QString::fromLatin1(key))
+                      : QString::fromLatin1(fallback);
+    };
+    QString labelA = adjLabel("adjustment.brightness", "Brightness:");
+    QString labelB = adjLabel("adjustment.contrast", "Contrast:");
     switch (type) {
     case AdjustmentType::HueSaturation:
         keyA = QStringLiteral("hue");
         keyB = QStringLiteral("saturation");
-        labelA = QStringLiteral("H");
-        labelB = QStringLiteral("S");
+        labelA = adjLabel("adjustment.hue", "Hue:");
+        labelB = adjLabel("adjustment.saturation", "Saturation:");
         break;
     case AdjustmentType::ShadowsHighlights:
         keyA = QStringLiteral("shadows");
         keyB = QStringLiteral("highlights");
-        labelA = QStringLiteral("Sh");
-        labelB = QStringLiteral("Hi");
+        labelA = adjLabel("adjustment.shadows", "Shadows:");
+        labelB = adjLabel("adjustment.highlights", "Highlights:");
         break;
     case AdjustmentType::Vignette:
         keyA = QStringLiteral("vignette");
-        labelA = QStringLiteral("V");
+        labelA = adjLabel("adjustments.vignette", "Vignette");
         break;
     case AdjustmentType::ChannelMixer:
         keyA = QStringLiteral("redGain");

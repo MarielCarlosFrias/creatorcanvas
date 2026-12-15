@@ -690,6 +690,8 @@
     "rasterizedToast": "Camada rasterizada"
   },
   "adjustment.brightness": "Brilho:",
+  "adjustment.shadows": "Sombras:",
+  "adjustment.highlights": "Realces:",
   "layers.fillHint": "O preenchimento desvanece só os pixels da camada; os efeitos ficam totalmente opacos.",
   "layers.opacityHint": "A opacidade desvanece a camada inteira, incluindo os efeitos.",
   "layers.clipHint": "Recortar à camada abaixo: esta camada só aparece onde a de baixo tem pixels.",

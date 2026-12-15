@@ -690,6 +690,8 @@
     "rasterizedToast": "Layer rasterized"
   },
   "adjustment.brightness": "Brightness:",
+  "adjustment.shadows": "Shadows:",
+  "adjustment.highlights": "Highlights:",
   "layers.fillHint": "Fill fades the layer pixels only; effects stay fully opaque.",
   "layers.opacityHint": "Opacity fades the whole layer, including its effects.",
   "layers.clipHint": "Clip to the layer below: this layer only shows where the one beneath has pixels.",

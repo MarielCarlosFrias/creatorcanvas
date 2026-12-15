@@ -690,6 +690,8 @@
     "rasterizedToast": "Lager rastrerat"
   },
   "adjustment.brightness": "Ljusstyrka:",
+  "adjustment.shadows": "Skuggor:",
+  "adjustment.highlights": "Högdagrar:",
   "layers.fillHint": "Fyllning bleknar bara lagrets pixlar; effekter förblir helt ogenomskinliga.",
   "layers.opacityHint": "Opacitet bleknar hela lagret, inklusive dess effekter.",
   "layers.clipHint": "Klipp till lagret under: detta lager visas bara där lagret under har pixlar.",
