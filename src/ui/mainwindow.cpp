@@ -3939,6 +3939,29 @@ void MainWindow::buildStatusBar()
     statusGap->setObjectName(QStringLiteral("StatusGap"));
     statusBar()->addPermanentWidget(statusGap);
 
+    // Mensagens persistentes (erros que exigem decisão) têm botão ✕ próprio;
+    // a label interna de mensagens é elidida com tooltip do texto completo
+    // em vez de cortar a meio da palavra (critique F8/F9).
+    m_statusClearBtn = new QToolButton(this);
+    m_statusClearBtn->setObjectName(QStringLiteral("StatusClearButton"));
+    m_statusClearBtn->setIcon(ThemeIcons::actionCancel());
+    m_statusClearBtn->setIconSize(QSize(12, 12));
+    m_statusClearBtn->setAutoRaise(true);
+    m_statusClearBtn->setVisible(false);
+    statusBar()->addPermanentWidget(m_statusClearBtn);
+    connect(m_statusClearBtn, &QToolButton::clicked, this, [this] {
+        m_persistentStatusText.clear();
+        statusBar()->clearMessage();
+        m_statusClearBtn->hide();
+    });
+    connect(statusBar(), &QStatusBar::messageChanged, this, [this](const QString& msg) {
+        m_statusFullText = msg;
+        captureStatusMsgLabel(); // a label interna só nasce no 1.º showMessage
+        elideStatusMessage();
+        if (msg != m_persistentStatusText && m_statusClearBtn)
+            m_statusClearBtn->hide();
+    });
+
     // Tosta: chip de confirmação proprio, criado desde o início (e não na
     // primeira mensagem) para estar sempre disponível.
     m_toastLabel = new QLabel(this);
@@ -4544,7 +4567,7 @@ void MainWindow::mergeSelectedLayers()
     const QList<LayerId> ids = m_canvas->selectedLayers();
     const LayerId mergedId = LayerOperations::mergeSelected(*m_document, m_history.get(), ids, i18nText("layer.merge", "Merged layers"));
     if (mergedId.isNull()) {
-        statusBar()->showMessage(i18nText("layer.mergeNeedSelection", "Select two or more layers in the same group, or a layer above another, to merge."), 0);
+        showPersistentStatus(i18nText("layer.mergeNeedSelection", "Select two or more layers in the same group, or a layer above another, to merge."));
         return;
     }
     m_canvas->setSelectedLayer(mergedId);
@@ -4559,7 +4582,7 @@ void MainWindow::mergeVisibleLayers()
         return;
     const LayerId mergedId = LayerOperations::mergeVisible(*m_document, m_history.get(), i18nText("layer.mergeVisible", "Visible merge"));
     if (mergedId.isNull()) {
-        statusBar()->showMessage(i18nText("layer.mergeVisibleNeedLayers", "At least two visible unlocked layers are required."), 0);
+        showPersistentStatus(i18nText("layer.mergeVisibleNeedLayers", "At least two visible unlocked layers are required."));
         return;
     }
     m_canvas->setSelectedLayer(mergedId);
@@ -4574,7 +4597,7 @@ void MainWindow::flattenDocument()
         return;
     const LayerId flatId = LayerOperations::flatten(*m_document, m_history.get(), i18nText("layer.flatten", "Flattened image"));
     if (flatId.isNull()) {
-        statusBar()->showMessage(i18nText("layer.flattenAllLocked", "All layers are locked — nothing to flatten."), 0);
+        showPersistentStatus(i18nText("layer.flattenAllLocked", "All layers are locked — nothing to flatten."));
         return;
     }
     m_canvas->setSelectedLayer(flatId);
@@ -6585,6 +6608,54 @@ void MainWindow::showUndoToast(const QString& text, int msec)
     if (statusBar())
         statusBar()->insertPermanentWidget(1, m_toastUndo);
     m_toastTimer.start(qMax(500, msec));
+}
+
+void MainWindow::showPersistentStatus(const QString& msg)
+{
+    // Mensagem que fica até ser dispensada (✕) ou substituída: para erros
+    // que exigem decisão do utilizador (critique F9).
+    m_persistentStatusText = msg;
+    statusBar()->showMessage(msg, 0);
+    if (m_statusClearBtn)
+        m_statusClearBtn->show();
+}
+
+void MainWindow::captureStatusMsgLabel()
+{
+    if (m_statusMsgLabel)
+        return;
+    const QSet<QLabel*> permanent = {m_savedStateLabel, m_docInfoLabel, m_positionLabel,
+                                     m_languageLabel, m_versionLabel, m_toastLabel,
+                                     m_exportProgressLabel};
+    for (QLabel* lbl : statusBar()->findChildren<QLabel*>()) {
+        if (!permanent.contains(lbl) && lbl->objectName() != QStringLiteral("StatusChip")
+            && lbl->objectName() != QStringLiteral("ToastLabel")) {
+            m_statusMsgLabel = lbl;
+            break;
+        }
+    }
+    if (m_statusMsgLabel)
+        m_statusMsgLabel->installEventFilter(this);
+}
+
+void MainWindow::elideStatusMessage()
+{
+    if (!m_statusMsgLabel)
+        return;
+    const int w = m_statusMsgLabel->width();
+    const QString shown = w > 4
+        ? m_statusMsgLabel->fontMetrics().elidedText(m_statusFullText, Qt::ElideRight, w)
+        : m_statusFullText;
+    if (m_statusMsgLabel->text() != shown)
+        m_statusMsgLabel->setText(shown);
+    m_statusMsgLabel->setToolTip(m_statusFullText);
+}
+
+bool MainWindow::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_statusMsgLabel && event->type() == QEvent::Resize)
+        elideStatusMessage();
+    return QMainWindow::eventFilter(watched, event);
 }
 
 void MainWindow::updateWindowTitle()

@@ -156,7 +156,7 @@ void ToolSlotButton::paintEvent(QPaintEvent* event)
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing, true);
 
-        const int sz = 5;
+        const int sz = 7;
         const int m = 3;
         QPolygon poly;
         poly << QPoint(width() - m - sz, height() - m)
@@ -164,7 +164,7 @@ void ToolSlotButton::paintEvent(QPaintEvent* event)
              << QPoint(width() - m, height() - m - sz);
 
         p.setPen(Qt::NoPen);
-        p.setBrush(isChecked() ? QColor(255, 255, 255, 220) : QColor(160, 165, 175, 180));
+        p.setBrush(isChecked() ? QColor(255, 255, 255, 235) : QColor(190, 196, 208, 220));
         p.drawPolygon(poly);
     }
 }

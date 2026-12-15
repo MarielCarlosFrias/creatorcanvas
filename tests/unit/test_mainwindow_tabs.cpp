@@ -1089,6 +1089,47 @@ private slots:
         QCoreApplication::processEvents();
     }
 
+    void persistentStatusMessageCanBeDismissed()
+    {
+        // F9: prerequisite errors stay until dismissed with the ✕ button,
+        // and the full text is available as tooltip when elided (F8).
+        QTemporaryDir tmpDir;
+        SettingsService settings(tmpDir.path() + "/settings.json");
+        I18nService i18n(&settings, {":/locales"});
+        QVERIFY(i18n.loadAvailableLanguages());
+        MainWindow window(&settings, &i18n, nullptr, true);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        window.createDemoDocumentForSnapshot();
+        QCoreApplication::processEvents();
+        QVERIFY(window.document());
+        for (const auto& child : window.document()->rootGroup()->children)
+            window.document()->setLayerLocked(child->id(), true);
+        QAction* flatten = nullptr;
+        for (QAction* act : window.findChildren<QAction*>()) {
+            if (act->text().contains(QStringLiteral("Flatten"))) { flatten = act; break; }
+        }
+        QVERIFY(flatten != nullptr);
+        flatten->trigger();
+        QCoreApplication::processEvents();
+        auto* clearBtn = window.findChild<QToolButton*>(QStringLiteral("StatusClearButton"));
+        QVERIFY(clearBtn != nullptr);
+        QVERIFY(clearBtn->isVisible());
+        const QString expected = i18n.t("editor", "layer.flattenAllLocked");
+        QVERIFY(window.statusBar()->currentMessage().contains(expected.left(20)));
+        bool tooltipFound = false;
+        for (QLabel* lbl : window.statusBar()->findChildren<QLabel*>()) {
+            if (lbl->toolTip() == expected)
+                tooltipFound = true;
+        }
+        QVERIFY(tooltipFound);
+        emit clearBtn->clicked();
+        QCoreApplication::processEvents();
+        QVERIFY(!clearBtn->isVisible());
+        window.close();
+        QCoreApplication::processEvents();
+    }
+
     // ---- Painel "Primeiros passos": fechar tem de ser definitivo ----
     void onboardingPanelDismissPersists()
     {

@@ -136,6 +136,7 @@ public:
 
 protected:
     void closeEvent(QCloseEvent*) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void resizeEvent(QResizeEvent*) override;
     void changeEvent(QEvent*) override;
     void showEvent(QShowEvent*) override;
@@ -631,6 +632,13 @@ private:
     QToolButton* m_zoomButton = nullptr;
     QLabel* m_savedStateLabel = nullptr;
     QLabel* m_docInfoLabel = nullptr; // chip "1280 × 720 · 16:9" (critique F4)
+    QLabel* m_statusMsgLabel = nullptr; // label interna de mensagens da status bar
+    QString m_statusFullText;
+    QString m_persistentStatusText;
+    QToolButton* m_statusClearBtn = nullptr;
+    void showPersistentStatus(const QString& msg);
+    void elideStatusMessage();
+    void captureStatusMsgLabel();
     bool m_tipsAutoDismissWired = false;
     // Tosta de confirmação (chip próprio na barra de estado).
     QLabel* m_toastLabel = nullptr;
