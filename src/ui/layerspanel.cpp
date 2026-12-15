@@ -16,6 +16,7 @@
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QFrame>
+#include <QScrollArea>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -587,7 +588,16 @@ void LayersPanel::buildUi()
     actionsLayout->addWidget(m_deleteBtn);
 
     layout->addWidget(actionsBar);
-    layout->addWidget(controlsFrame);
+    // Controlos em área de scroll: em alturas baixas a lista mantém-se
+    // visível e os controlos rolam em vez de transbordar (critique F19).
+    auto* controlsScroll = new QScrollArea(this);
+    controlsScroll->setObjectName(QStringLiteral("LayerControlsScroll"));
+    controlsScroll->setFrameShape(QFrame::NoFrame);
+    controlsScroll->setWidgetResizable(true);
+    controlsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    controlsScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    controlsScroll->setWidget(controlsFrame);
+    layout->addWidget(controlsScroll);
 
     // Eventos do Modo de Mesclagem
     connect(m_blendCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,
@@ -1305,10 +1315,13 @@ void LayersPanel::rebuild()
                     : QStringLiteral("color: #1e293b; background: transparent;"));
             }
             nameLabel->setFont(nf);
-            // Camada recortada: prefixo "↳" como no Photoshop, ligando
-            // visualmente a camada à base do recorte.
+            // Nome SEMPRE (critique F20: antes só recortadas tinham texto);
+            // recortadas levam o prefixo "↳" como no Photoshop.
+            nameLabel->setText(layer->clipped
+                                   ? QStringLiteral("↳ ") + fallbackName(*layer, m_i18n)
+                                   : fallbackName(*layer, m_i18n));
+            nameLabel->setToolTip(fallbackName(*layer, m_i18n));
             if (layer->clipped) {
-                nameLabel->setText(QStringLiteral("↳ ") + fallbackName(*layer, m_i18n));
                 nameLabel->setToolTip(
                     m_i18n ? m_i18n->t("common", "panel.clipped")
                            : QStringLiteral("Clipping mask: clip to layer below"));

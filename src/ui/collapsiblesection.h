@@ -33,6 +33,9 @@ signals:
 
 protected:
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void elideHeaderTitle();
 
 private:
     void updateHeader();

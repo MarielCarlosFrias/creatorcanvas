@@ -5,6 +5,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QFrame>
+#include <QTimer>
 
 namespace cc {
 
@@ -78,7 +79,32 @@ void CollapsibleSection::setContentLayout(QLayout* layout)
 void CollapsibleSection::updateHeader()
 {
     m_headerButton->setIcon(m_expanded ? ThemeIcons::iconChevronDown() : ThemeIcons::iconChevronRight());
-    m_headerButton->setText(m_title);
+    elideHeaderTitle();
+}
+
+void CollapsibleSection::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    // A largura do botão só estabiliza DEPOIS do layout: elidir já.
+    QTimer::singleShot(0, this, [this] { elideHeaderTitle(); });
+}
+
+void CollapsibleSection::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    QTimer::singleShot(0, this, [this] { elideHeaderTitle(); });
+}
+
+void CollapsibleSection::elideHeaderTitle()
+{
+    if (!m_headerButton)
+        return;
+    // Ícone + margens do botão: reserva ~28px; resto para o título elidido.
+    const int avail = std::max(0, m_headerButton->width() - 28);
+    m_headerButton->setText(avail > 4
+        ? m_headerButton->fontMetrics().elidedText(m_title, Qt::ElideRight, avail)
+        : m_title);
+    m_headerButton->setToolTip(m_title);
 }
 
 void CollapsibleSection::changeEvent(QEvent* event)

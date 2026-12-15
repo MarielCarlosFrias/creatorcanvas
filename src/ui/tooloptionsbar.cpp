@@ -408,6 +408,22 @@ bool ToolOptionsBar::eventFilter(QObject* watched, QEvent* event)
     return QWidget::eventFilter(watched, event);
 }
 
+void ToolOptionsBar::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    elidePaintHint();
+}
+
+void ToolOptionsBar::elidePaintHint()
+{
+    if (!m_paintHintLabel)
+        return;
+    const int w = m_paintHintLabel->width();
+    m_paintHintLabel->setText(w > 4
+        ? m_paintHintLabel->fontMetrics().elidedText(m_paintHintFull, Qt::ElideRight, w)
+        : m_paintHintFull);
+}
+
 void ToolOptionsBar::updateToolReadout()
 {
     if (!m_toolNameLabel)
@@ -1092,6 +1108,8 @@ void ToolOptionsBar::buildUi()
         if (lbl) {
             lbl->installEventFilter(this);
             lbl->setCursor(Qt::PointingHandCursor);
+            // Affordance visível do duplo-clique (critique F16).
+            lbl->setStyleSheet(QStringLiteral("text-decoration: underline;"));
         }
     }
     paintLayout->addStretch();
@@ -2011,8 +2029,9 @@ void ToolOptionsBar::retranslateUi()
     if (m_paintBrushLabel)
         m_paintBrushLabel->setText(m_i18n->t("editor", "tools.paint.brush"));
     if (m_paintHintLabel)
-        m_paintHintLabel->setText(m_i18n->t("editor", "hints.tool.paint"));
+        m_paintHintFull = m_i18n->t("editor", "hints.tool.paintShort");
         m_paintHintLabel->setToolTip(m_i18n->t("editor", "hints.tool.paint"));
+        elidePaintHint();
         for (QLabel* lbl : {m_paintSizeValueLabel, m_paintOpacityValueLabel,
                             m_paintSpacingValueLabel, m_paintJitterValueLabel,
                             m_paintHardnessValueLabel})

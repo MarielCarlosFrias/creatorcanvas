@@ -1069,6 +1069,7 @@
     "tool.wand": "Magic wand - click a colour to select similar areas. Shift adds, Alt subtracts, Shift+Alt intersects (or use Mode in the options).",
     "tool.clone": "Clone stamp - right-click, Alt, Shift or Ctrl+click sets the source, then drag to copy.",
     "tool.paint": "Brush - drag to paint. [ and ] change the brush size. Shift+click draws a straight line from the end of the last stroke.",
+    "tool.paintShort": "Brush: drag · [ ] size · Shift+click = straight line",
     "tool.gradient": "Gradient - drag to paint a linear or radial gradient. Hold Shift to snap the angle to 45°. Esc cancels.",
     "tool.flood": "Paint bucket - click to fill with the foreground colour.",
     "tool.eyedropper": "Eyedropper - click to pick a colour. Alt+click with most tools also picks (except Pen, Nodes, Clone, Healing and the selection tools, where Alt combines).",

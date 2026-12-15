@@ -34,6 +34,9 @@ public:
     void setCurrentTool(CanvasTool tool);
     void updateToolReadout();
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void elidePaintHint();
+    QString m_paintHintFull;
     int currentToolIndex() const;
     /// Reflects lasso state set elsewhere (Select menu) into page controls.
     void syncLassoControls();

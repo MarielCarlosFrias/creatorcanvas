@@ -646,8 +646,6 @@ void TextInspector::buildUi()
     auto* tiltLayout = new QVBoxLayout;
     tiltLayout->setContentsMargins(4, 4, 4, 4);
 
-    m_perspectiveLabel = new QLabel(this);
-
     m_tiltX = new QDoubleSpinBox(this);
     m_tiltX->setRange(-2.0, 2.0);
     m_tiltX->setSingleStep(0.05);
@@ -1184,7 +1182,6 @@ void TextInspector::retranslateUi()
     m_textureChooseBtn->setText(m_i18n ? m_i18n->t("editor", "effects.textureChoose") : QStringLiteral("Choose..."));
     m_textureClearBtn->setText(m_i18n ? m_i18n->t("editor", "effects.textureClear") : QStringLiteral("Clear"));
     m_textureOpacityLabel->setText(m_i18n ? m_i18n->t("editor", "effects.textureOpacity") : QStringLiteral("Opacity:"));
-    m_perspectiveLabel->setText(m_i18n ? m_i18n->t("editor", "effects.perspective") : QStringLiteral("3D Tilt / Perspective"));
 
     m_loading = true;
     m_align->clear();

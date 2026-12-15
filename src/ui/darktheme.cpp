@@ -137,6 +137,9 @@ QString buildQss(const Skin& k)
     s += "QPushButton:disabled { background-color: " + k.base3 + "; color: " + k.textLo + "; }";
     s += "QPushButton#PrimaryButton:disabled { background-color: " + k.base3 + "; border-color: " + k.line + "; color: " + k.textLo + "; }";
     s += "QSlider:disabled { color: " + k.textLo + "; }";
+    s += "QSlider::groove:horizontal:disabled { background: " + k.line + "; }";
+    s += "QSlider::handle:horizontal:disabled { background: " + k.textLo + "; border-color: " + k.line + "; }";
+    s += "QLabel#ToolNameReadout { background: " + k.base3 + "; color: " + k.textHi + "; border-radius: 4px; padding: 2px 8px; font-weight: 600; }";
     s += "QComboBox:disabled, QSpinBox:disabled { color: " + k.textLo + "; }";
     s += "QPushButton#SecondaryButton { background-color: " + k.base3 + "; color: " + k.textHi + "; }";
     s += "QPushButton#GhostButton { background: transparent; border: 1px dashed " + k.line + "; color: " + k.textMd + "; }";

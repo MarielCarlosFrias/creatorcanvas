@@ -159,7 +159,6 @@ private:
     QToolButton* m_caseLowerBtn = nullptr;
 
     // Perspectiva 3D / Inclinação (Tilt / Shear)
-    QLabel* m_perspectiveLabel = nullptr;
     QDoubleSpinBox* m_tiltX = nullptr;
     QDoubleSpinBox* m_tiltY = nullptr;
 

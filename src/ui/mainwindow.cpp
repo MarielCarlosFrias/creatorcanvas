@@ -4035,6 +4035,15 @@ void MainWindow::enterEditor()
     if (m_textDock) m_textDock->show();
     if (m_shapeDock) m_shapeDock->show();
     if (m_imageDock) m_imageDock->show();
+    // Sem seleção de texto, o inspetor por omissão é o de Imagem (F7).
+    // raise() síncrono não pega antes da janela mostrar: adia para o fim
+    // da fila de eventos, reavaliando a seleção atual.
+    QMetaObject::invokeMethod(this, [this] {
+        const Layer* sel = (m_document && !m_selectedId.isNull())
+                               ? m_document->findLayer(m_selectedId) : nullptr;
+        if ((!sel || sel->type() != LayerType::Text) && m_imageDock)
+            m_imageDock->raise();
+    }, Qt::QueuedConnection);
     if (m_frameDock) m_frameDock->show();
     if (m_historyDock) m_historyDock->show();
     if (m_toggleHistoryAction) m_toggleHistoryAction->setChecked(true);
@@ -6674,8 +6683,10 @@ void MainWindow::updateWindowTitle()
         QString savedText = m_i18n
             ? m_i18n->t("common", saved ? "statusbar.saved" : "statusbar.unsaved")
             : QString();
-        if (saved && !m_currentFilePath.isEmpty())
-            savedText += QStringLiteral(" · ") + QFileInfo(m_currentFilePath).fileName();
+        if (saved)
+            savedText += QStringLiteral(" · ") + (m_currentFilePath.isEmpty()
+                ? (m_i18n ? m_i18n->t("common", "statusbar.untitled") : QStringLiteral("Untitled"))
+                : QFileInfo(m_currentFilePath).fileName());
         m_savedStateLabel->setText(savedText);
     }
 
