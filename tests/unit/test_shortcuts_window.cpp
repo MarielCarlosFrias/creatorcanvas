@@ -206,8 +206,29 @@ private slots:
         auto* layers = window.findChild<QDockWidget*>(QStringLiteral("LayersDock"));
         auto* onboarding = window.findChild<QDockWidget*>(QStringLiteral("OnboardingDock"));
         QVERIFY(layers && onboarding);
-        QTRY_VERIFY(onboarding->isVisible());
-        QVERIFY(window.tabifiedDockWidgets(layers).contains(onboarding));
+        // Tabificado, mas NÃO elevado sobre as Layers (critique F3):
+        // o painel primário fica à frente; o onboarding é acessível pela tab.
+        QTRY_VERIFY(window.tabifiedDockWidgets(layers).contains(onboarding));
+        QVERIFY(layers->isVisible());
+        // A tab corrente do grupo é a Layers (em offscreen, isVisible()
+        // das duas docks tabificadas pode ser true ao mesmo tempo).
+        {
+            bool layersIsCurrentTab = false;
+            for (QTabBar* bar : window.findChildren<QTabBar*>()) {
+                const QStringList texts = [&bar] {
+                    QStringList out;
+                    for (int i = 0; i < bar->count(); ++i) out << bar->tabText(i);
+                    return out;
+                }();
+                if (texts.contains(layers->windowTitle())
+                    && texts.contains(onboarding->windowTitle())) {
+                    layersIsCurrentTab =
+                        bar->tabText(bar->currentIndex()) == layers->windowTitle();
+                    break;
+                }
+            }
+            QVERIFY(layersIsCurrentTab);
+        }
         QVERIFY(!settings.onboardingDismissed());
 
         onboarding->raise();

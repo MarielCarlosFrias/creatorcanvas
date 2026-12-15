@@ -506,9 +506,17 @@ void MainWindow::updateResponsiveLayout()
         && plan.tabbedOnboarding != currentlyTabbed) {
         const bool onboardingVisible = !m_onboardingDock->isHidden();
         if (plan.tabbedOnboarding) {
+            // tabify mantém a PRIMEIRA dock corrente: Layers à frente,
+            // onboarding na tab atrás, sem raise (critique F3).
             tabifyDockWidget(m_layersDock, m_onboardingDock);
-            if (onboardingVisible)
-                m_layersDock->raise(); // Layers é o painel primário: nunca a esconder atrás das dicas
+            if (onboardingVisible) {
+                // raise() síncrono durante o layout não pega (dock ainda
+                // escondida): ativa a tab Layers quando a fila assentar.
+                QMetaObject::invokeMethod(this, [this] {
+                    if (m_onboardingDock && m_layersDock && m_onboardingDock->isVisible())
+                        m_layersDock->raise();
+                }, Qt::QueuedConnection);
+            }
         } else {
             addDockWidget(Qt::RightDockWidgetArea, m_onboardingDock);
         }
@@ -5104,8 +5112,15 @@ void MainWindow::buildOnboardingDock()
     connect(m_onboardingPanel, &cc::OnboardingPanel::dismissed,
             this, dismissOnboarding);
     connect(m_onboardingDock, &QDockWidget::visibilityChanged, this,
-            [dismissOnboarding](bool visible) {
-                if (!visible)
+            [this, dismissOnboarding](bool visible) {
+                // Esconder por troca de tab NÃO é fecho do utilizador: o
+                // evento chega assíncrono (membro pode estar stale), por
+                // isso a guarda consulta o estado tabificado REAL.
+                // O fecho real continua a vir do botão Skip do painel.
+                bool tabbed = m_onboardingTabified;
+                if (auto* mw = qobject_cast<QMainWindow*>(window()))
+                    tabbed = !mw->tabifiedDockWidgets(m_onboardingDock).isEmpty();
+                if (!visible && !tabbed)
                     dismissOnboarding();
             });
 }
@@ -5215,11 +5230,19 @@ void MainWindow::updateOnboarding()
     // painel é passivo (não bloqueia nada), por isso aparece também nos modos
     // automatizados -- excepto o tutorial, que esse é modal.
     const bool shouldShow = isEditorVisible() && !m_onboardingDismissed;
-    if (m_onboardingDock) {
-        const bool wasHidden = m_onboardingDock->isHidden();
+    // Tabificado: NÃO mexer na visibilidade. setVisible(false) numa dock
+    // em tab remove-a do grupo (Qt) e raise() por cima das Layers era o
+    // comportamento que a critique F3 veio corrigir — a tab fica
+    // acessível ao clique, sem auto-elevação nem dismiss acidental.
+    // O estado é consultado LIVE (o membro pode estar stale a meio de um
+    // layout): se o onboarding for parar a tab corrente, as Layers voltam
+    // à frente.
+    const bool tabbedNow = m_onboardingDock && m_layersDock
+        && tabifiedDockWidgets(m_layersDock).contains(m_onboardingDock);
+    if (m_onboardingDock && !tabbedNow) {
         m_onboardingDock->setVisible(shouldShow);
-        if (shouldShow && wasHidden && m_onboardingTabified)
-            m_onboardingDock->raise();
+    } else if (tabbedNow && shouldShow && m_layersDock && m_onboardingDock->isVisible()) {
+        m_layersDock->raise();
     }
 }
 
