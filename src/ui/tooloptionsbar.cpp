@@ -149,22 +149,29 @@ void ToolOptionsBar::updatePaintConditionalControls(int brushEnum)
     const bool isReplacement = brushEnum == 8;
     const bool isMixer = brushEnum == 10;
     const bool usesTexture = brushEnum == 5 || brushEnum == 6 || brushEnum == 7 || brushEnum == 9;
-    const bool isRotation = brushEnum == 7;
-    if (m_paintReplacementLabel) m_paintReplacementLabel->setEnabled(isReplacement);
-    if (m_paintReplacementCombo) m_paintReplacementCombo->setEnabled(isReplacement);
-    if (m_paintWetnessLabel) m_paintWetnessLabel->setEnabled(isMixer);
-    if (m_paintWetnessSlider) m_paintWetnessSlider->setEnabled(isMixer);
-    if (m_paintWetnessValueLabel) m_paintWetnessValueLabel->setEnabled(isMixer);
-    if (m_paintPatternBtn) m_paintPatternBtn->setEnabled(brushEnum == 9);
-    if (m_paintTextureScaleLabel) m_paintTextureScaleLabel->setEnabled(usesTexture);
-    if (m_paintTextureScaleSlider) m_paintTextureScaleSlider->setEnabled(usesTexture);
-    if (m_paintTextureScaleValueLabel) m_paintTextureScaleValueLabel->setEnabled(usesTexture);
-    if (m_paintRotationLabel) m_paintRotationLabel->setEnabled(isRotation);
-    if (m_paintRotationSlider) m_paintRotationSlider->setEnabled(isRotation);
-    if (m_paintRotationValueLabel) m_paintRotationValueLabel->setEnabled(isRotation);
-    if (m_paintRotationJitterLabel) m_paintRotationJitterLabel->setEnabled(isRotation);
-    if (m_paintRotationJitterSlider) m_paintRotationJitterSlider->setEnabled(isRotation);
-    if (m_paintRotationJitterValueLabel) m_paintRotationJitterValueLabel->setEnabled(isRotation);
+    const bool isRotation = brushEnum == 6 || brushEnum == 7; // Scatter lê rotação/jitter
+    const bool usesHardness = brushEnum == 0 || brushEnum == 6; // Brush/Scatter
+    // Esconder (não só desativar) liberta a largura da barra: com tudo
+    // visível a linha cortava fora do ecrã mesmo a 1600px (critique F1/F13).
+    if (m_paintReplacementLabel) m_paintReplacementLabel->setVisible(isReplacement);
+    if (m_paintReplacementCombo) m_paintReplacementCombo->setVisible(isReplacement);
+    if (m_paintWetnessLabel) m_paintWetnessLabel->setVisible(isMixer);
+    if (m_paintWetnessSlider) m_paintWetnessSlider->setVisible(isMixer);
+    if (m_paintWetnessValueLabel) m_paintWetnessValueLabel->setVisible(isMixer);
+    if (m_paintPatternBtn) m_paintPatternBtn->setVisible(brushEnum == 9);
+    if (m_paintTextureBtn) m_paintTextureBtn->setVisible(usesTexture);
+    if (m_paintTextureScaleLabel) m_paintTextureScaleLabel->setVisible(usesTexture);
+    if (m_paintTextureScaleSlider) m_paintTextureScaleSlider->setVisible(usesTexture);
+    if (m_paintTextureScaleValueLabel) m_paintTextureScaleValueLabel->setVisible(usesTexture);
+    if (m_paintRotationLabel) m_paintRotationLabel->setVisible(isRotation);
+    if (m_paintRotationSlider) m_paintRotationSlider->setVisible(isRotation);
+    if (m_paintRotationValueLabel) m_paintRotationValueLabel->setVisible(isRotation);
+    if (m_paintRotationJitterLabel) m_paintRotationJitterLabel->setVisible(isRotation);
+    if (m_paintRotationJitterSlider) m_paintRotationJitterSlider->setVisible(isRotation);
+    if (m_paintRotationJitterValueLabel) m_paintRotationJitterValueLabel->setVisible(isRotation);
+    if (m_paintHardnessLabel) m_paintHardnessLabel->setVisible(usesHardness);
+    if (m_paintHardnessSlider) m_paintHardnessSlider->setVisible(usesHardness);
+    if (m_paintHardnessValueLabel) m_paintHardnessValueLabel->setVisible(usesHardness);
 }
 
 void ToolOptionsBar::syncMarqueeControls()
@@ -807,7 +814,7 @@ void ToolOptionsBar::buildUi()
     m_paintSizeSlider->setObjectName(QStringLiteral("PaintSizeSlider"));
     m_paintSizeSlider->setRange(1, 200);
     m_paintSizeSlider->setValue(20);
-    m_paintSizeSlider->setFixedWidth(78);
+    m_paintSizeSlider->setFixedWidth(60);
     m_paintSizeValueLabel = new QLabel(QStringLiteral("20px"), this);
     m_paintSizeValueLabel->setFixedWidth(36);
     connect(m_paintSizeSlider, &QSlider::valueChanged, this, [this](int val) {
@@ -820,7 +827,7 @@ void ToolOptionsBar::buildUi()
     m_paintOpacitySlider->setObjectName(QStringLiteral("PaintOpacitySlider"));
     m_paintOpacitySlider->setRange(10, 100);
     m_paintOpacitySlider->setValue(100);
-    m_paintOpacitySlider->setFixedWidth(78);
+    m_paintOpacitySlider->setFixedWidth(60);
     m_paintOpacityValueLabel = new QLabel(QStringLiteral("100%"), this);
     m_paintOpacityValueLabel->setFixedWidth(40);
     connect(m_paintOpacitySlider, &QSlider::valueChanged, this, [this](int val) {
@@ -842,7 +849,7 @@ void ToolOptionsBar::buildUi()
     m_paintSpacingSlider = new QSlider(Qt::Horizontal, this);
     m_paintSpacingSlider->setRange(5, 100);
     m_paintSpacingSlider->setValue(10);
-    m_paintSpacingSlider->setFixedWidth(78);
+    m_paintSpacingSlider->setFixedWidth(60);
     m_paintSpacingValueLabel = new QLabel(QStringLiteral("10%"), this);
     m_paintSpacingValueLabel->setFixedWidth(40);
     connect(m_paintSpacingSlider, &QSlider::valueChanged, this, [this](int val) {
@@ -857,7 +864,7 @@ void ToolOptionsBar::buildUi()
     m_paintJitterSlider = new QSlider(Qt::Horizontal, this);
     m_paintJitterSlider->setRange(0, 100);
     m_paintJitterSlider->setValue(0);
-    m_paintJitterSlider->setFixedWidth(78);
+    m_paintJitterSlider->setFixedWidth(60);
     m_paintJitterValueLabel = new QLabel(QStringLiteral("0%"), this);
     m_paintJitterValueLabel->setFixedWidth(40);
     connect(m_paintJitterSlider, &QSlider::valueChanged, this, [this](int val) {
@@ -872,7 +879,7 @@ void ToolOptionsBar::buildUi()
     m_paintHardnessSlider = new QSlider(Qt::Horizontal, this);
     m_paintHardnessSlider->setRange(0, 100);
     m_paintHardnessSlider->setValue(100);
-    m_paintHardnessSlider->setFixedWidth(78);
+    m_paintHardnessSlider->setFixedWidth(60);
     m_paintHardnessValueLabel = new QLabel(QStringLiteral("100%"), this);
     m_paintHardnessValueLabel->setFixedWidth(40);
     connect(m_paintHardnessSlider, &QSlider::valueChanged, this, [this](int val) {
@@ -907,7 +914,7 @@ void ToolOptionsBar::buildUi()
     m_paintTextureScaleSlider = new QSlider(Qt::Horizontal, this);
     m_paintTextureScaleSlider->setRange(10, 300);
     m_paintTextureScaleSlider->setValue(100);
-    m_paintTextureScaleSlider->setFixedWidth(78);
+    m_paintTextureScaleSlider->setFixedWidth(60);
     m_paintTextureScaleValueLabel = new QLabel(QStringLiteral("100%"), this);
     m_paintTextureScaleValueLabel->setFixedWidth(40);
     connect(m_paintTextureScaleSlider, &QSlider::valueChanged, this, [this](int val) {
@@ -922,7 +929,7 @@ void ToolOptionsBar::buildUi()
     m_paintRotationSlider = new QSlider(Qt::Horizontal, this);
     m_paintRotationSlider->setRange(-180, 180);
     m_paintRotationSlider->setValue(0);
-    m_paintRotationSlider->setFixedWidth(78);
+    m_paintRotationSlider->setFixedWidth(60);
     m_paintRotationValueLabel = new QLabel(QStringLiteral("0°"), this);
     m_paintRotationValueLabel->setFixedWidth(40);
     connect(m_paintRotationSlider, &QSlider::valueChanged, this, [this](int val) {
@@ -937,7 +944,7 @@ void ToolOptionsBar::buildUi()
     m_paintRotationJitterSlider = new QSlider(Qt::Horizontal, this);
     m_paintRotationJitterSlider->setRange(0, 180);
     m_paintRotationJitterSlider->setValue(0);
-    m_paintRotationJitterSlider->setFixedWidth(78);
+    m_paintRotationJitterSlider->setFixedWidth(60);
     m_paintRotationJitterValueLabel = new QLabel(QStringLiteral("0°"), this);
     m_paintRotationJitterValueLabel->setFixedWidth(40);
     connect(m_paintRotationJitterSlider, &QSlider::valueChanged, this, [this](int val) {
@@ -987,7 +994,7 @@ void ToolOptionsBar::buildUi()
     m_paintWetnessSlider = new QSlider(Qt::Horizontal, this);
     m_paintWetnessSlider->setRange(0, 100);
     m_paintWetnessSlider->setValue(25);
-    m_paintWetnessSlider->setFixedWidth(78);
+    m_paintWetnessSlider->setFixedWidth(60);
     m_paintWetnessValueLabel = new QLabel(QStringLiteral("25%"), this);
     m_paintWetnessValueLabel->setFixedWidth(40);
     connect(m_paintWetnessSlider, &QSlider::valueChanged, this, [this](int val) {
@@ -1010,6 +1017,10 @@ void ToolOptionsBar::buildUi()
     paintLayout->addWidget(m_paintTargetLabel);
     m_paintHintLabel = new QLabel(this);
     m_paintHintLabel->setObjectName(QStringLiteral("HintLabel"));
+    // Dica no fim e encolhível: com os controlos condicionais ocultos (F13)
+    // a fila cabe; em larguras pequenas é a dica que cede primeiro (F1/F9).
+    m_paintHintLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    m_paintHintLabel->setMinimumWidth(0);
     paintLayout->addWidget(m_paintHintLabel);
     paintLayout->addStretch();
     m_stack->addWidget(paintPage);

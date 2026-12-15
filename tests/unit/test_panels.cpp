@@ -275,10 +275,11 @@ void TestPanels::optionsScrollRangeFollowsCurrentPage()
     QCoreApplication::processEvents();
     QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
 
-    // The Paint page really is wider than 900 px: scrolling there is legit.
+    // The Paint page (Brush defaults, conditional controls hidden after
+    // critique F1/F13) now fits 900 px: no scroll range needed.
     options.setCurrentTool(CanvasTool::Paint);
     QCoreApplication::processEvents();
-    QVERIFY(scroll->horizontalScrollBar()->maximum() > 0);
+    QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
 
     // Back to Select: phantom range must disappear again.
     options.setCurrentTool(CanvasTool::Select);

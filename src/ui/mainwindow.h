@@ -630,6 +630,8 @@ private:
 
     QToolButton* m_zoomButton = nullptr;
     QLabel* m_savedStateLabel = nullptr;
+    QLabel* m_docInfoLabel = nullptr; // chip "1280 × 720 · 16:9" (critique F4)
+    bool m_tipsAutoDismissWired = false;
     // Tosta de confirmação (chip próprio na barra de estado).
     QLabel* m_toastLabel = nullptr;
     QToolButton* m_toastUndo = nullptr;

@@ -414,7 +414,8 @@ void LayersPanel::buildUi()
     m_adjustParamsWidget->hide(); // só aparece com adjustment layer selecionada
     controlsLayout->addWidget(m_adjustParamsWidget);
 
-    layout->addWidget(controlsFrame);
+    // controlsFrame entra no layout DEPOIS da lista (ver fim da construção):
+    // a lista é o objeto primário e não pode ficar enterrada sob controlos.
 
     m_searchEdit = new QLineEdit(this);
     m_searchEdit->setClearButtonEnabled(true);
@@ -586,6 +587,7 @@ void LayersPanel::buildUi()
     actionsLayout->addWidget(m_deleteBtn);
 
     layout->addWidget(actionsBar);
+    layout->addWidget(controlsFrame);
 
     // Eventos do Modo de Mesclagem
     connect(m_blendCombo, qOverload<int>(&QComboBox::currentIndexChanged), this,

@@ -1062,15 +1062,18 @@ private slots:
         QVERIFY(!tipsBar->isVisible());
         QVERIFY(settings.hintsBarDismissed());
 
-        // 2) Dica do canvas vazio Some quando o documento ganha camadas.
+        // 2) Dica do canvas vazio: visível sem conteúdo (incl. só-Background,
+        // critique F14) e some assim que existe uma camada de conteúdo.
         window.createDemoDocumentForSnapshot();
         QCoreApplication::processEvents();
         QVERIFY(window.document());
-        if (window.document()->rootGroup()->children.empty()) {
-            // Documento de demonstração pode vir vazio: cria uma camada.
-            auto layer = std::make_unique<cc::TextLayer>();
-            window.document()->addLayer(std::move(layer));
-        }
+        const auto& demoChildren = window.document()->rootGroup()->children;
+        const bool onlyBackground = demoChildren.size() == 1
+            && demoChildren.front()->type() == cc::LayerType::Background;
+        if (demoChildren.empty() || onlyBackground)
+            QVERIFY(emptyHint->isVisible());
+        auto layer = std::make_unique<cc::TextLayer>();
+        window.document()->addLayer(std::move(layer));
         QCoreApplication::processEvents();
         QVERIFY(!window.document()->rootGroup()->children.empty());
         QVERIFY(!emptyHint->isVisible());

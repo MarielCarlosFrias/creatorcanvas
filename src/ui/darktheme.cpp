@@ -134,6 +134,10 @@ QString buildQss(const Skin& k)
     s += "QPushButton#PrimaryButton { background-color: " + k.accent + "; border-color: " + k.accent + "; color: #ffffff; font-weight: 600; }";
     s += "QPushButton#PrimaryButton:hover { background-color: " + k.accentHover + "; border-color: " + k.accentHover + "; }";
     s += "QPushButton#PrimaryButton:pressed { background-color: " + k.accentPress + "; }";
+    s += "QPushButton:disabled { background-color: " + k.base3 + "; color: " + k.textLo + "; }";
+    s += "QPushButton#PrimaryButton:disabled { background-color: " + k.base3 + "; border-color: " + k.line + "; color: " + k.textLo + "; }";
+    s += "QSlider:disabled { color: " + k.textLo + "; }";
+    s += "QComboBox:disabled, QSpinBox:disabled { color: " + k.textLo + "; }";
     s += "QPushButton#SecondaryButton { background-color: " + k.base3 + "; color: " + k.textHi + "; }";
     s += "QPushButton#GhostButton { background: transparent; border: 1px dashed " + k.line + "; color: " + k.textMd + "; }";
     s += "QPushButton#GhostButton:hover { color: " + k.textHi + "; border-color: " + k.accent + "; }";

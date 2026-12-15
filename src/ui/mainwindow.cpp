@@ -94,6 +94,7 @@
 #include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <numeric>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QProgressDialog>
@@ -507,7 +508,7 @@ void MainWindow::updateResponsiveLayout()
         if (plan.tabbedOnboarding) {
             tabifyDockWidget(m_layersDock, m_onboardingDock);
             if (onboardingVisible)
-                m_onboardingDock->raise();
+                m_layersDock->raise(); // Layers é o painel primário: nunca a esconder atrás das dicas
         } else {
             addDockWidget(Qt::RightDockWidgetArea, m_onboardingDock);
         }
@@ -3905,7 +3906,11 @@ void MainWindow::buildStatusBar()
     m_savedStateLabel->setObjectName(QStringLiteral("StatusChip"));
     // Ordem semantica: estado do documento · posicao do cursor · escala ||
     // sistema (idioma, versao). O espaçador separa os dois grupos.
+    m_docInfoLabel = new QLabel(this);
+    m_docInfoLabel->setObjectName(QStringLiteral("StatusChip"));
+    m_docInfoLabel->setVisible(false);
     statusBar()->addPermanentWidget(m_savedStateLabel);
+    statusBar()->addPermanentWidget(m_docInfoLabel);
     statusBar()->addPermanentWidget(m_positionLabel);
     statusBar()->addPermanentWidget(m_zoomButton);
     auto* statusGap = new QLabel(this);
@@ -5298,10 +5303,12 @@ void MainWindow::updateCanvasEmptyHint()
     if (!m_canvasEmptyHint)
         return;
 
-    // Só faz sentido com o editor visível e um documento sem camadas.
-    const bool empty = isEditorVisible() && m_document
-                     && m_document->rootGroup()
-                     && m_document->rootGroup()->children.empty();
+    // Visível e sem conteúdo editável: vazio, ou só a camada Background
+    // (que visualmente é um canvas em branco — critique F14).
+    const auto* root = m_document && isEditorVisible() ? m_document->rootGroup() : nullptr;
+    const bool onlyBackground = root && root->children.size() == 1
+        && root->children.front()->type() == LayerType::Background;
+    const bool empty = root && (root->children.empty() || onlyBackground);
     if (!empty) {
         m_canvasEmptyHint->hide();
         return;
@@ -5344,6 +5351,18 @@ void MainWindow::showBeginnerTipsBar()
     m_tipsBarLabel->setText(m_i18n->t("editor", "hints.tipsBar"));
     m_tipsBarClose->setText(m_i18n->t("editor", "hints.tipsBarDismiss"));
     m_tipsBar->show();
+    // Primeira edição com sucesso dispensa o banner para sempre (critique F3):
+    // a ajuda inicial não deve competir com o trabalho real.
+    if (!m_tipsAutoDismissWired && m_history) {
+        m_tipsAutoDismissWired = true;
+        connect(m_history.get(), &CommandStack::stateChanged, this, [this] {
+            if (m_tipsBar && m_tipsBar->isVisible()) {
+                if (m_settings)
+                    m_settings->setHintsBarDismissed(true);
+                m_tipsBar->hide();
+            }
+        });
+    }
 }
 
 void MainWindow::quickExportSelectedLayerPng()
@@ -6544,9 +6563,25 @@ void MainWindow::updateWindowTitle()
 
     if (m_savedStateLabel) {
         const bool saved = !m_modified;
-        m_savedStateLabel->setText(m_i18n
+        QString savedText = m_i18n
             ? m_i18n->t("common", saved ? "statusbar.saved" : "statusbar.unsaved")
-            : QString());
+            : QString();
+        if (saved && !m_currentFilePath.isEmpty())
+            savedText += QStringLiteral(" · ") + QFileInfo(m_currentFilePath).fileName();
+        m_savedStateLabel->setText(savedText);
+    }
+
+    if (m_docInfoLabel) {
+        if (m_document && m_document->width() > 0 && m_document->height() > 0) {
+            const int w = m_document->width();
+            const int h = m_document->height();
+            const int g = std::gcd(w, h);
+            m_docInfoLabel->setText(QStringLiteral("%1 × %2 · %3:%4")
+                                        .arg(w).arg(h).arg(g > 0 ? w / g : w).arg(g > 0 ? h / g : h));
+            m_docInfoLabel->setVisible(true);
+        } else {
+            m_docInfoLabel->setVisible(false);
+        }
     }
 }
 
